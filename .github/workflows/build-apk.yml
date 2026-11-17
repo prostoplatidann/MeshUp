@@ -1,0 +1,76 @@
+name: Build MEShUp Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Show Flutter & Dart versions
+        run: flutter --version
+
+      - name: Generate Android wrapper & apply MEShUp overlay
+        run: |
+          rm -rf /tmp/fc
+          flutter create --org ru.meshup --project-name meshup_app --platforms=android /tmp/fc
+          rm -rf android
+          cp -r /tmp/fc/android ./android
+          python3 android_overlay/apply_overlay.py
+
+      - name: Install Dart dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run unit tests
+        run: flutter test
+
+      - name: Build universal release APK
+        run: flutter build apk --release
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p release_out
+          cp build/app/outputs/flutter-apk/app-release.apk release_out/MEShUp-android-release.apk
+          ls -lh release_out/MEShUp-android-release.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MEShUp-APK
+          path: release_out/MEShUp-android-release.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release_out/MEShUp-android-release.apk
+          generate_release_notes: true

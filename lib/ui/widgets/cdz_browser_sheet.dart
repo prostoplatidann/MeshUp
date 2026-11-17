@@ -1,0 +1,172 @@
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import '../../core/models/mesh_models.dart';
+import '../../state/app_controller.dart';
+
+Future<void> launchExternalUrl(BuildContext context, String rawUrl) async {
+  final trimmed = rawUrl.trim();
+  if (trimmed.isEmpty) return;
+  final uri = Uri.tryParse(trimmed.startsWith('http') ? trimmed : 'https://$trimmed');
+  if (uri == null) return;
+  try {
+    final launched = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+    if (!launched) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось открыть ссылку: $trimmed')),
+      );
+    }
+  }
+}
+
+Future<void> openCdzMaterial(
+  BuildContext context,
+  AppController ctrl, {
+  required CdzMaterial material,
+  int? homeworkEntryId,
+  LessonItem? lessonToRefreshLrs,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+
+  String? url;
+  try {
+    url = await ctrl.resolveCdzLaunchUrl(
+      material,
+      homeworkEntryId: homeworkEntryId ?? material.homeworkEntryId,
+    );
+  } catch (e) {
+    if (context.mounted) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Не удалось запустить материал: $e')),
+      );
+    }
+    return;
+  }
+
+  if (url == null || url.isEmpty) {
+    if (context.mounted) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Ссылка запуска ЦДЗ не найдена')),
+      );
+    }
+    return;
+  }
+
+  if (!context.mounted) return;
+  if (ctrl.settings.openCdzInApp && !ctrl.isDemo) {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => CdzBrowserPage(
+          title: material.title,
+          initialUrl: url!,
+        ),
+      ),
+    );
+  } else {
+    await launchExternalUrl(context, url);
+  }
+
+  if (lessonToRefreshLrs != null && material.isTest) {
+    await ctrl.refreshLessonLrs(lessonToRefreshLrs);
+  }
+}
+
+class CdzBrowserPage extends StatefulWidget {
+  final String title;
+  final String initialUrl;
+
+  const CdzBrowserPage({
+    super.key,
+    required this.title,
+    required this.initialUrl,
+  });
+
+  @override
+  State<CdzBrowserPage> createState() => _CdzBrowserPageState();
+}
+
+class _CdzBrowserPageState extends State<CdzBrowserPage> {
+  late final WebViewController _controller;
+  int _progress = 0;
+  String _currentUrl = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _currentUrl = widget.initialUrl;
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onProgress: (p) {
+            if (mounted) setState(() => _progress = p);
+          },
+          onPageStarted: (url) {
+            if (mounted) setState(() => _currentUrl = url);
+          },
+          onPageFinished: (url) {
+            if (mounted) setState(() => _currentUrl = url);
+          },
+        ),
+      )
+      ..loadRequest(Uri.parse(widget.initialUrl));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final host = Uri.tryParse(_currentUrl)?.host ?? 'uchebnik.mos.ru';
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: 'Закрыть',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+            Text(
+              host,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Обновить',
+            onPressed: () => _controller.reload(),
+          ),
+          IconButton(
+            icon: const Icon(Icons.open_in_browser_rounded),
+            tooltip: 'Открыть в браузере',
+            onPressed: () => launchExternalUrl(context, _currentUrl),
+          ),
+        ],
+        bottom: _progress > 0 && _progress < 100
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(3),
+                child: LinearProgressIndicator(value: _progress / 100),
+              )
+            : null,
+      ),
+      body: WebViewWidget(controller: _controller),
+    );
+  }
+}
