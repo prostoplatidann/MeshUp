@@ -2,6 +2,10 @@
 
 Красивое нативное Android-приложение электронного дневника МЭШ (`school.mos.ru`) в стиле **МЭШап** с облачной сборкой `.apk` на GitHub Actions — без установки Android SDK и Flutter на свой компьютер.
 
+## Скачать APK
+- **[Скачать архив `MEShUp-APK.zip` (внутри `MEShUp-android-release.apk`, ~24,2 МБ)](https://github.com/prostoplatidann/MeshUp/actions/runs/44180050112/artifacts/14371677813)** — прямая загрузка собранного артефакта (нужен вход в аккаунт GitHub; распакуйте `.zip` и установите `.apk` на Android).
+- [Страница этой сборки в GitHub Actions](https://github.com/prostoplatidann/MeshUp/actions/runs/44180050112) · [Все свежие сборки (Actions → `MEShUp-APK`)](https://github.com/prostoplatidann/MeshUp/actions/workflows/build-apk.yml) · [GitHub Releases (для релизов по тегам `v*`)](https://github.com/prostoplatidann/MeshUp/releases)
+
 ## Возможности
 - **Безопасный вход через официальный mos.ru** (WebView с автоматическим захватом сессии + поддержка нескольких детей в аккаунте родителя и офлайн демо-режим).
 - **Расписание**:
