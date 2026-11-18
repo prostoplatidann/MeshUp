@@ -61,12 +61,25 @@ def patch_gradle() -> None:
         text, n = re.subn(r"(?m)^android\s*\{", block, text, count=1)
         if n != 1:
             raise ValueError("Android Gradle plugin block not found")
-    # Test APKs are release-mode (Dart AOT), but need not shrink Java bytecode
-    # and resources. Leave the template's production settings intact on tags.
-    if os.environ.get("GITHUB_REF", "").startswith("refs/heads/") and "// MEShUp: branch APK" not in text:
-        flags = ("isMinifyEnabled = false; isShrinkResources = false"
-                 if target.suffix == ".kts" else "minifyEnabled false; shrinkResources false")
-        text += '\n// MEShUp: branch APK\nandroid { buildTypes.getByName("release") { ' + flags + ' } }\n'
+    # --target-platform selects Flutter AOT targets, but native dependencies in
+    # Android libraries can still contribute other ABIs. Match the actual APK
+    # packaging filters to the phone architectures chosen by the workflow.
+    # Local builds keep their usual debug/emulator configuration.
+    start, end = "// MEShUp: CI APK", "// MEShUp: end CI APK"
+    text = re.sub(rf"\n{re.escape(start)}\n.*?{re.escape(end)}\n", "\n", text, flags=re.S)
+    ref = os.environ.get("GITHUB_REF", "")
+    branch, tag = ref.startswith("refs/heads/"), ref.startswith("refs/tags/v")
+    if branch or tag:
+        abis = ["arm64-v8a", "armeabi-v7a"] if tag else ["arm64-v8a"]
+        lines = [start, "android {", "    defaultConfig {", "        ndk {", "            abiFilters.clear()"]
+        lines.extend(f'            abiFilters.add("{abi}")' for abi in abis)
+        lines.extend(["        }", "    }"])
+        if branch:
+            # Test APKs are still Dart AOT release, but do not need R8 shrinking.
+            flags = ("isMinifyEnabled = false; isShrinkResources = false"
+                     if target.suffix == ".kts" else "minifyEnabled false; shrinkResources false")
+            lines.append('    buildTypes.getByName("release") { ' + flags + ' }')
+        text = text.rstrip() + "\n\n" + "\n".join([*lines, "}", end]) + "\n"
     target.write_text(text, encoding="utf-8")
     print("Patched Gradle (minSdk=24 + androidx.biometric) in", target.relative_to(ROOT))
 

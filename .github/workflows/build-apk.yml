@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Check Android overlay for branch and tag builds
+        run: python3 -m unittest discover -s android_overlay
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -106,7 +108,9 @@ jobs:
               native = {p.split('/')[1] for p in apk.namelist() if p.startswith('lib/') and p.endswith('.so')}
               abis = {p.split('/')[1] for p in apk.namelist() if p.startswith('lib/') and p.endswith('/libapp.so')}
           expected = {'arm64-v8a', 'armeabi-v7a'} if os.environ['GITHUB_REF'].startswith('refs/tags/') else {'arm64-v8a'}
-          assert abis == native == expected, f'Unexpected native ABIs: {native}, Dart AOT: {abis}'
+          if abis != expected or native != expected:
+              print(f'::error title=APK architectures::Expected {expected}, found native {native}, Dart AOT {abis}')
+              raise SystemExit(1)
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
               print('Verified APK ABIs:', ', '.join(sorted(abis)), file=summary)
           PYAPK
