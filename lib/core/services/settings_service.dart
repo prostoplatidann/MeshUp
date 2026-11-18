@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_settings.dart';
 import '../models/auth_session.dart';
+import '../models/custom_event.dart';
 import '../models/mesh_models.dart';
 import 'native_bridge.dart';
 
@@ -52,6 +53,7 @@ class SettingsService {
   static const String _legacyPlaintextSessionKey = 'meshup.session.v1';
   static const String _cacheKeyV2 = 'meshup.cache.v2';
   static const String _legacyCacheKeyV1 = 'meshup.cache.v1';
+  static const String _customEventsKey = 'meshup.custom_events.v1';
   static const int _maxCachedDays = 60;
 
   bool _sessionEncryptedInKeystore = true;
@@ -257,5 +259,28 @@ class SettingsService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_cacheKeyV2);
     await prefs.remove(_legacyCacheKeyV1);
+  }
+
+  Future<List<CustomEvent>> loadCustomEvents() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_customEventsKey);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((m) => CustomEvent.fromJson(Map<String, dynamic>.from(m)))
+          .where((e) => e.id.isNotEmpty && e.title.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveCustomEvents(List<CustomEvent> events) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(events.map((e) => e.toJson()).toList());
+    await prefs.setString(_customEventsKey, encoded);
   }
 }

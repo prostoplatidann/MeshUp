@@ -1,8 +1,10 @@
 package ru.meshup.meshup_app
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -13,27 +15,49 @@ import android.util.Base64
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebStorage
-import io.flutter.embedding.android.FlutterActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val CHANNEL = "ru.meshup/native"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        private const val KEY_ALIAS = "ru.meshup.session_master_key.v1"
+        private const val SESSION_KEY_ALIAS = "ru.meshup.session_master_key.v1"
+        private const val PIN_KEY_ALIAS = "ru.meshup.pin_vault_key.v1"
         private const val VAULT_PREFS = "meshup_secure_vault"
         private const val VAULT_SESSION_KEY = "enc_session_v1"
+        private const val PIN_PREFS = "meshup_pin_vault"
+        private const val PIN_RECORD_KEY = "enc_pin_record_v1"
         private const val GCM_TAG_BITS = 128
 
+        // OWASP-grade PBKDF2-HMAC-SHA256 parameters for PIN one-way hashing
+        private const val PBKDF2_ALGO = "PBKDF2WithHmacSHA256"
+        private const val PBKDF2_ITERATIONS = 210_000
+        private const val PBKDF2_KEY_BITS = 256
+        private const val SALT_BYTES = 32
+
+        private const val REQ_POST_NOTIFICATIONS = 4410
+
         private val SAFE_COOKIE_NAME = Regex("^[A-Za-z0-9_.-]{1,64}$")
+        private val VALID_PIN_RE = Regex("^\\d{4,8}$")
         private val TRUSTED_COOKIE_HOSTS = listOf(
             "https://school.mos.ru",
             "https://dnevnik.mos.ru",
@@ -50,37 +74,49 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    private var pendingNotifPermissionResult: MethodChannel.Result? = null
+    private var biometricInFlight = false
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        NotificationReceiver.ensureChannel(applicationContext)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
+                // ---------------- SESSION KEYSTORE VAULT ----------------
                 "saveSecureSession" -> {
                     val payload = call.argument<String>("payload") ?: ""
                     try {
                         if (payload.isBlank()) {
-                            deleteEncryptedSession()
+                            deleteEncryptedEntry(VAULT_PREFS, VAULT_SESSION_KEY)
                         } else {
-                            saveEncryptedSession(payload)
+                            saveEncryptedEntry(
+                                SESSION_KEY_ALIAS,
+                                VAULT_PREFS,
+                                VAULT_SESSION_KEY,
+                                payload
+                            )
                         }
                         result.success(true)
-                    } catch (e: Exception) {
+                    } catch (_: Exception) {
                         result.error("VAULT_WRITE_ERR", "Secure storage write failed", null)
                     }
                 }
 
                 "loadSecureSession" -> {
                     try {
-                        result.success(loadEncryptedSession())
+                        result.success(
+                            loadEncryptedEntry(SESSION_KEY_ALIAS, VAULT_PREFS, VAULT_SESSION_KEY)
+                        )
                     } catch (_: Exception) {
-                        deleteEncryptedSession()
+                        deleteEncryptedEntry(VAULT_PREFS, VAULT_SESSION_KEY)
                         result.success(null)
                     }
                 }
 
                 "deleteSecureSession" -> {
                     try {
-                        deleteEncryptedSession()
+                        deleteEncryptedEntry(VAULT_PREFS, VAULT_SESSION_KEY)
                         result.success(true)
                     } catch (_: Exception) {
                         result.success(false)
@@ -103,6 +139,146 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                // ---------------- SECURE APP PIN & BIOMETRICS ----------------
+                "hasAppPin" -> {
+                    result.success(loadPinRecord() != null)
+                }
+
+                "getPinLockoutSec" -> {
+                    val rec = loadPinRecord()
+                    result.success(remainingLockoutSeconds(rec))
+                }
+
+                "setAppPin" -> {
+                    val pin = call.argument<String>("pin") ?: ""
+                    if (!VALID_PIN_RE.matches(pin)) {
+                        result.error("INVALID_PIN", "PIN must be 4-8 digits", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        try {
+                            setNewPinRecord(pin)
+                            runOnUiThread { result.success(true) }
+                        } catch (_: Exception) {
+                            runOnUiThread {
+                                result.error("PIN_SET_ERR", "Unable to store PIN securely", null)
+                            }
+                        }
+                    }.start()
+                }
+
+                "verifyAppPin" -> {
+                    val pin = call.argument<String>("pin") ?: ""
+                    Thread {
+                        val response = verifyPinAttempt(pin)
+                        runOnUiThread { result.success(response) }
+                    }.start()
+                }
+
+                "clearAppPin" -> {
+                    try {
+                        deleteEncryptedEntry(PIN_PREFS, PIN_RECORD_KEY)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "isBiometricAvailable" -> {
+                    try {
+                        val bm = BiometricManager.from(applicationContext)
+                        val status = bm.canAuthenticate(
+                            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                                BiometricManager.Authenticators.BIOMETRIC_WEAK
+                        )
+                        result.success(status == BiometricManager.BIOMETRIC_SUCCESS)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "authenticateBiometric" -> {
+                    if (biometricInFlight) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    val title = call.argument<String>("title") ?: "Вход в МЭШап"
+                    val subtitle = call.argument<String>("subtitle")
+                        ?: "Приложите палец к сканеру отпечатков"
+                    val negativeText = call.argument<String>("negativeText") ?: "Ввести ПИН-код"
+                    promptBiometric(title, subtitle, negativeText, result)
+                }
+
+                // ---------------- LOCAL EVENT NOTIFICATIONS ----------------
+                "areNotificationsEnabled" -> {
+                    try {
+                        val enabled = NotificationManagerCompat.from(applicationContext)
+                            .areNotificationsEnabled()
+                        result.success(enabled)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "requestNotificationPermission" -> {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        NotificationReceiver.ensureChannel(applicationContext)
+                        result.success(
+                            NotificationManagerCompat.from(applicationContext)
+                                .areNotificationsEnabled()
+                        )
+                    } else {
+                        val granted = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            NotificationReceiver.ensureChannel(applicationContext)
+                            result.success(true)
+                        } else {
+                            pendingNotifPermissionResult?.success(false)
+                            pendingNotifPermissionResult = result
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                REQ_POST_NOTIFICATIONS
+                            )
+                        }
+                    }
+                }
+
+                "scheduleNotifications" -> {
+                    val rawList = call.argument<List<Map<String, Any?>>>("items") ?: emptyList()
+                    try {
+                        NotificationReceiver.replaceScheduledAlarms(applicationContext, rawList)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "cancelAllNotifications" -> {
+                    try {
+                        NotificationReceiver.cancelAllAlarms(applicationContext, clearSaved = true)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "showTestNotification" -> {
+                    val title = call.argument<String>("title") ?: "МЭШап"
+                    val body = call.argument<String>("body")
+                        ?: "Уведомления о ваших событиях работают исправно!"
+                    try {
+                        NotificationReceiver.postNotification(applicationContext, 999_001, title, body)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                // ---------------- MESH COOKIES & DOWNLOADS ----------------
                 "getCookies" -> {
                     val requested = call.argument<List<String>>("urls") ?: DEFAULT_READ_COOKIE_URLS
                     try {
@@ -204,6 +380,205 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_POST_NOTIFICATIONS) {
+            val pending = pendingNotifPermissionResult
+            pendingNotifPermissionResult = null
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pending?.success(granted)
+        }
+    }
+
+    // ---------------- PIN PBKDF2-HMAC-SHA256 + KEYSTORE AES-GCM ----------------
+
+    private fun derivePinHash(pin: String, salt: ByteArray, iterations: Int): ByteArray {
+        val chars = pin.toCharArray()
+        val spec = PBEKeySpec(chars, salt, iterations, PBKDF2_KEY_BITS)
+        try {
+            val skf = SecretKeyFactory.getInstance(PBKDF2_ALGO)
+            return skf.generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+            chars.fill('\u0000')
+        }
+    }
+
+    private fun setNewPinRecord(pin: String) {
+        val salt = ByteArray(SALT_BYTES)
+        SecureRandom().nextBytes(salt)
+        val hash = derivePinHash(pin, salt, PBKDF2_ITERATIONS)
+        try {
+            val obj = JSONObject().apply {
+                put("v", 1)
+                put("iter", PBKDF2_ITERATIONS)
+                put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                put("hash", Base64.encodeToString(hash, Base64.NO_WRAP))
+                put("fails", 0)
+                put("lockUntil", 0L)
+            }
+            saveEncryptedEntry(PIN_KEY_ALIAS, PIN_PREFS, PIN_RECORD_KEY, obj.toString())
+        } finally {
+            hash.fill(0)
+            salt.fill(0)
+        }
+    }
+
+    private fun loadPinRecord(): JSONObject? {
+        return try {
+            val raw = loadEncryptedEntry(PIN_KEY_ALIAS, PIN_PREFS, PIN_RECORD_KEY) ?: return null
+            JSONObject(raw)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun remainingLockoutSeconds(record: JSONObject?): Int {
+        if (record == null) return 0
+        val until = record.optLong("lockUntil", 0L)
+        val diffMs = until - System.currentTimeMillis()
+        if (diffMs <= 0L) return 0
+        return ((diffMs + 999L) / 1000L).toInt()
+    }
+
+    private fun lockoutDurationMs(failedAttempts: Int): Long {
+        return when {
+            failedAttempts < 5 -> 0L
+            failedAttempts == 5 -> 30_000L
+            failedAttempts <= 7 -> 120_000L
+            failedAttempts <= 9 -> 600_000L
+            else -> 1_800_000L
+        }
+    }
+
+    private fun verifyPinAttempt(pin: String): Map<String, Any> {
+        val rec = loadPinRecord()
+            ?: return mapOf("ok" to false, "failedAttempts" to 0, "lockoutSec" to 0)
+
+        val currentLock = remainingLockoutSeconds(rec)
+        if (currentLock > 0) {
+            return mapOf(
+                "ok" to false,
+                "failedAttempts" to rec.optInt("fails", 0),
+                "lockoutSec" to currentLock
+            )
+        }
+
+        if (!VALID_PIN_RE.matches(pin)) {
+            return mapOf(
+                "ok" to false,
+                "failedAttempts" to rec.optInt("fails", 0),
+                "lockoutSec" to 0
+            )
+        }
+
+        return try {
+            val iter = rec.optInt("iter", PBKDF2_ITERATIONS).coerceAtLeast(100_000)
+            val salt = Base64.decode(rec.getString("salt"), Base64.NO_WRAP)
+            val expected = Base64.decode(rec.getString("hash"), Base64.NO_WRAP)
+            val actual = derivePinHash(pin, salt, iter)
+            val matched = MessageDigest.isEqual(expected, actual)
+            actual.fill(0)
+            expected.fill(0)
+            salt.fill(0)
+
+            if (matched) {
+                if (rec.optInt("fails", 0) != 0 || rec.optLong("lockUntil", 0L) != 0L) {
+                    rec.put("fails", 0)
+                    rec.put("lockUntil", 0L)
+                    saveEncryptedEntry(PIN_KEY_ALIAS, PIN_PREFS, PIN_RECORD_KEY, rec.toString())
+                }
+                mapOf("ok" to true, "failedAttempts" to 0, "lockoutSec" to 0)
+            } else {
+                val fails = rec.optInt("fails", 0) + 1
+                val penaltyMs = lockoutDurationMs(fails)
+                val until = if (penaltyMs > 0L) System.currentTimeMillis() + penaltyMs else 0L
+                rec.put("fails", fails)
+                rec.put("lockUntil", until)
+                saveEncryptedEntry(PIN_KEY_ALIAS, PIN_PREFS, PIN_RECORD_KEY, rec.toString())
+                mapOf(
+                    "ok" to false,
+                    "failedAttempts" to fails,
+                    "lockoutSec" to ((penaltyMs + 999L) / 1000L).toInt()
+                )
+            }
+        } catch (_: Exception) {
+            mapOf("ok" to false, "failedAttempts" to 0, "lockoutSec" to 0)
+        }
+    }
+
+    private fun resetPinLockoutAfterBiometric() {
+        try {
+            val rec = loadPinRecord() ?: return
+            if (rec.optInt("fails", 0) != 0 || rec.optLong("lockUntil", 0L) != 0L) {
+                rec.put("fails", 0)
+                rec.put("lockUntil", 0L)
+                saveEncryptedEntry(PIN_KEY_ALIAS, PIN_PREFS, PIN_RECORD_KEY, rec.toString())
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun promptBiometric(
+        title: String,
+        subtitle: String,
+        negativeText: String,
+        result: MethodChannel.Result
+    ) {
+        biometricInFlight = true
+        var replied = false
+
+        fun replyOnce(ok: Boolean) {
+            if (!replied) {
+                replied = true
+                biometricInFlight = false
+                result.success(ok)
+            }
+        }
+
+        try {
+            val executor = ContextCompat.getMainExecutor(this)
+            val prompt = BiometricPrompt(
+                this,
+                executor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(
+                        authResult: BiometricPrompt.AuthenticationResult
+                    ) {
+                        super.onAuthenticationSucceeded(authResult)
+                        resetPinLockoutAfterBiometric()
+                        replyOnce(true)
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        super.onAuthenticationError(errorCode, errString)
+                        replyOnce(false)
+                    }
+                }
+            )
+            val info = BiometricPrompt.PromptInfo.Builder()
+                .setTitle(title)
+                .setSubtitle(subtitle)
+                .setNegativeButtonText(negativeText)
+                .setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        BiometricManager.Authenticators.BIOMETRIC_WEAK
+                )
+                .setConfirmationRequired(false)
+                .build()
+            prompt.authenticate(info)
+        } catch (_: Exception) {
+            replyOnce(false)
+        }
+    }
+
+    // ---------------- ANDROID KEYSTORE AES-256-GCM HELPERS ----------------
+
     private fun stripCtl(input: String): String {
         return input.replace("\r", "").replace("\n", "").replace("\u0000", "").trim()
     }
@@ -219,9 +594,9 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun getOrCreateSecretKey(): SecretKey {
+    private fun getOrCreateSecretKey(alias: String): SecretKey {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+        val existing = ks.getEntry(alias, null) as? KeyStore.SecretKeyEntry
         if (existing != null) {
             return existing.secretKey
         }
@@ -230,7 +605,7 @@ class MainActivity : FlutterActivity() {
             ANDROID_KEYSTORE
         )
         val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
+            alias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -242,13 +617,18 @@ class MainActivity : FlutterActivity() {
         return keyGenerator.generateKey()
     }
 
-    private fun saveEncryptedSession(plaintext: String) {
+    private fun saveEncryptedEntry(
+        keyAlias: String,
+        prefsName: String,
+        entryKey: String,
+        plaintext: String
+    ) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         val key = try {
-            getOrCreateSecretKey()
+            getOrCreateSecretKey(keyAlias)
         } catch (_: Exception) {
-            resetKeystoreKey()
-            getOrCreateSecretKey()
+            resetKeystoreKey(keyAlias)
+            getOrCreateSecretKey(keyAlias)
         }
         cipher.init(Cipher.ENCRYPT_MODE, key)
         val iv = cipher.iv
@@ -256,35 +636,39 @@ class MainActivity : FlutterActivity() {
         val encoded = Base64.encodeToString(iv, Base64.NO_WRAP) +
             ":" +
             Base64.encodeToString(ciphertext, Base64.NO_WRAP)
-        val prefs = applicationContext.getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
-        prefs.edit().putString(VAULT_SESSION_KEY, encoded).commit()
+        val prefs = applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        prefs.edit().putString(entryKey, encoded).commit()
     }
 
-    private fun loadEncryptedSession(): String? {
-        val prefs = applicationContext.getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
-        val stored = prefs.getString(VAULT_SESSION_KEY, null) ?: return null
+    private fun loadEncryptedEntry(
+        keyAlias: String,
+        prefsName: String,
+        entryKey: String
+    ): String? {
+        val prefs = applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val stored = prefs.getString(entryKey, null) ?: return null
         val sep = stored.indexOf(':')
         if (sep <= 0 || sep >= stored.length - 1) return null
         val iv = Base64.decode(stored.substring(0, sep), Base64.NO_WRAP)
         val ciphertext = Base64.decode(stored.substring(sep + 1), Base64.NO_WRAP)
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val entry = ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry ?: return null
+        val entry = ks.getEntry(keyAlias, null) as? KeyStore.SecretKeyEntry ?: return null
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, entry.secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
         val plainBytes = cipher.doFinal(ciphertext)
         return String(plainBytes, Charsets.UTF_8)
     }
 
-    private fun deleteEncryptedSession() {
-        val prefs = applicationContext.getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
-        prefs.edit().remove(VAULT_SESSION_KEY).commit()
+    private fun deleteEncryptedEntry(prefsName: String, entryKey: String) {
+        val prefs = applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        prefs.edit().remove(entryKey).commit()
     }
 
-    private fun resetKeystoreKey() {
+    private fun resetKeystoreKey(alias: String) {
         try {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            if (ks.containsAlias(KEY_ALIAS)) {
-                ks.deleteEntry(KEY_ALIAS)
+            if (ks.containsAlias(alias)) {
+                ks.deleteEntry(alias)
             }
         } catch (_: Exception) {
         }

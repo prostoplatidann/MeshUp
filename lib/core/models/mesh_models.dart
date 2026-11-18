@@ -1570,6 +1570,13 @@ class LessonItem {
     }
   }
 
+  /// True for after-school / non-curriculum MESH items (`AE`, `EC`, `EVENTS`, etc.).
+  bool get isExtraEvent => source.isNotEmpty && source != 'PLAN';
+
+  /// Stable signature for hiding an unwanted recurring after-school MESH event.
+  String get hideSignature =>
+      '$source|${subjectName.trim().toLowerCase()}|$startTime';
+
   List<CdzMaterial> get testMaterials =>
       materials.where((m) => m.isTest).toList();
   List<CdzMaterial> get secondaryMaterials =>
@@ -1795,8 +1802,8 @@ class HomeworkItem {
     final entryId = (json['homework_entry_id'] as num?)?.toInt() ??
         (json['homeworkEntryId'] as num?)?.toInt();
 
-    final rawDue = (json['date'] ??
-            json['date_prepared_for'] ??
+    final rawDue = (json['date_prepared_for'] ??
+            json['date'] ??
             json['dueDate'] ??
             json['lesson_date_time'] ??
             '')

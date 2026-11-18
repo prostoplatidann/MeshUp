@@ -212,4 +212,6 @@ class MeshDateUtils {
   static String pluralTasks(int n) => pluralRu(n, 'задание', 'задания', 'заданий');
   static String pluralSubjects(int n) =>
       pluralRu(n, 'предмет', 'предмета', 'предметов');
+  static String pluralEvents(int n) =>
+      pluralRu(n, 'событие', 'события', 'событий');
 }

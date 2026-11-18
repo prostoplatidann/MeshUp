@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/models/app_settings.dart';
+import '../../core/models/custom_event.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
@@ -12,6 +13,7 @@ import '../widgets/clickable_homework_text.dart';
 import '../widgets/lesson_detail_sheet.dart';
 import '../widgets/mark_badge.dart';
 import '../widgets/mark_detail_sheet.dart';
+import 'custom_events_screen.dart';
 
 class ScheduleScreen extends StatefulWidget {
   final AppController ctrl;
@@ -256,6 +258,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         ),
                         IconButton(
                           visualDensity: VisualDensity.compact,
+                          tooltip: 'Добавить своё событие',
+                          icon: const Icon(Icons.add_rounded, size: 23),
+                          onPressed: () => showCustomEventEditorSheet(
+                            context,
+                            ctrl,
+                            initialDate: selected,
+                          ),
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
                           tooltip: 'Обновить',
                           icon: ctrl.isLoading
                               ? SizedBox(
@@ -291,7 +303,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           final dayIsToday = day == today;
                           final dayIso = MeshDateUtils.toIsoDate(day);
                           final hasLessons =
-                              ctrl.lessonsForDate(dayIso).isNotEmpty;
+                              ctrl.lessonsForDate(dayIso).isNotEmpty ||
+                                  (ctrl.settings.showCustomEventsInSchedule &&
+                                      ctrl.customEventsForDate(day).isNotEmpty);
 
                           return Expanded(
                             child: InkWell(
@@ -470,15 +484,38 @@ class _DayScheduleList extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final s = ctrl.settings;
     final iso = MeshDateUtils.toIsoDate(date);
-    final lessons = ctrl.lessonsForDate(iso);
+    final allVisibleLessons = ctrl.lessonsForDate(iso);
+    final lessons =
+        allVisibleLessons.where((l) => !l.isExtraEvent).toList();
+    final afterSchoolMesh =
+        allVisibleLessons.where((l) => l.isExtraEvent).toList();
+    final customEvents = s.showCustomEventsInSchedule
+        ? ctrl.customEventsForDate(date)
+        : const <CustomEvent>[];
+    final inlineCustom =
+        customEvents.where((e) => !e.placeAfterLessons).toList();
+    final afterCustom =
+        customEvents.where((e) => e.placeAfterLessons).toList();
+    final hasAfterBlock =
+        afterSchoolMesh.isNotEmpty || afterCustom.isNotEmpty;
+    final hasAnyItem =
+        lessons.isNotEmpty || inlineCustom.isNotEmpty || hasAfterBlock;
+
     final dayMeals = ctrl.mealsForDate(iso);
     final loadingWeek = ctrl.isWeekLoading(date) || ctrl.isLoading;
     final schedErr = ctrl.scheduleError;
     final now = DateTime.now();
 
-    final countText = lessons.isEmpty
+    final countParts = <String>[
+      if (lessons.isNotEmpty) MeshDateUtils.pluralLessons(lessons.length),
+      if (afterSchoolMesh.length + customEvents.length > 0)
+        MeshDateUtils.pluralEvents(
+          afterSchoolMesh.length + customEvents.length,
+        ),
+    ];
+    final countText = countParts.isEmpty
         ? MeshDateUtils.formatDayHeader(date)
-        : '${MeshDateUtils.pluralLessons(lessons.length)}, ${MeshDateUtils.dayMonthGenitive(date)}';
+        : '${countParts.join(' · ')}, ${MeshDateUtils.dayMonthGenitive(date)}';
 
     final headerRow = Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -523,7 +560,7 @@ class _DayScheduleList extends StatelessWidget {
       ),
     );
 
-    if (lessons.isEmpty) {
+    if (!hasAnyItem) {
       return RefreshIndicator(
         onRefresh: () => ctrl.loadWeek(date, force: true),
         child: ListView(
@@ -575,9 +612,21 @@ class _DayScheduleList extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Можно отдохнуть или проверить задания на другие дни',
+                'Можно отдохнуть или добавить своё событие на этот день',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(height: 14),
+              Center(
+                child: OutlinedButton.icon(
+                  onPressed: () => showCustomEventEditorSheet(
+                    context,
+                    ctrl,
+                    initialDate: date,
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Добавить событие'),
+                ),
               ),
             ],
           ],
@@ -633,6 +682,106 @@ class _DayScheduleList extends StatelessWidget {
             ),
           );
         } else {
+          children.add(SizedBox(height: cardGap));
+        }
+      }
+    }
+
+    // Inline user events (when user chose not to group under «После уроков»)
+    for (final ev in inlineCustom) {
+      if (children.length > 1) children.add(SizedBox(height: cardGap));
+      children.add(
+        _CustomEventScheduleCard(
+          ctrl: ctrl,
+          event: ev,
+          dateIso: iso,
+        ),
+      );
+    }
+
+    // Dedicated «ПОСЛЕ УРОКОВ» section (MESH extra plaques + personal events)
+    if (hasAfterBlock) {
+      children.add(
+        _AfterLessonsHeader(
+          hasMeshExtras: afterSchoolMesh.isNotEmpty,
+          onAddEvent: () => showCustomEventEditorSheet(
+            context,
+            ctrl,
+            initialDate: date,
+          ),
+          onHideAllMeshExtras: afterSchoolMesh.isNotEmpty
+              ? () async {
+                  await ctrl.updateSettings(
+                    s.copyWith(showMeshExtraEvents: false),
+                  );
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: const Text(
+                        'Внеурочные события МЭШ скрыты (вернуть можно в Настройках)',
+                      ),
+                      action: SnackBarAction(
+                        label: 'Отменить',
+                        onPressed: () => ctrl.updateSettings(
+                          ctrl.settings.copyWith(showMeshExtraEvents: true),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+              : null,
+        ),
+      );
+
+      // Merge MESH extras and user after-school events chronologically by startTime
+      final merged = <({String time, LessonItem? lesson, CustomEvent? custom})>[
+        ...afterSchoolMesh
+            .map((l) => (time: l.startTime, lesson: l, custom: null)),
+        ...afterCustom
+            .map((e) => (time: e.startTime, lesson: null, custom: e)),
+      ]..sort((a, b) => a.time.compareTo(b.time));
+
+      for (var i = 0; i < merged.length; i++) {
+        final item = merged[i];
+        if (item.lesson != null) {
+          final l = item.lesson!;
+          children.add(
+            _LessonCard(
+              ctrl: ctrl,
+              indexNumber: 0,
+              lesson: l,
+              onHideExtra: () async {
+                final prevHidden = List<String>.from(
+                  ctrl.settings.hiddenAfterSchoolKeys,
+                );
+                await ctrl.hideAfterSchoolLesson(l);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Скрыто: ${l.subjectName}'),
+                    action: SnackBarAction(
+                      label: 'Вернуть',
+                      onPressed: () => ctrl.updateSettings(
+                        ctrl.settings.copyWith(
+                          hiddenAfterSchoolKeys: prevHidden,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+        } else if (item.custom != null) {
+          children.add(
+            _CustomEventScheduleCard(
+              ctrl: ctrl,
+              event: item.custom!,
+              dateIso: iso,
+            ),
+          );
+        }
+        if (i < merged.length - 1) {
           children.add(SizedBox(height: cardGap));
         }
       }
@@ -707,12 +856,14 @@ class _LessonCard extends StatelessWidget {
   final int indexNumber;
   final LessonItem lesson;
   final ({String text, double? progress})? liveStatus;
+  final VoidCallback? onHideExtra;
 
   const _LessonCard({
     required this.ctrl,
     required this.indexNumber,
     required this.lesson,
     this.liveStatus,
+    this.onHideExtra,
   });
 
   Future<void> _copyTeacher(BuildContext context) async {
@@ -786,7 +937,7 @@ class _LessonCard extends StatelessWidget {
                   Row(
                     children: [
                       Text(
-                        lesson.isExtracurricular
+                        (lesson.isExtracurricular || lesson.isExtraEvent || indexNumber <= 0)
                             ? (sourceLabel ?? 'Занятие')
                             : '$indexNumber урок',
                         style: TextStyle(
@@ -837,6 +988,24 @@ class _LessonCard extends StatelessWidget {
                             ),
                           ),
                         ),
+                      if (onHideExtra != null) ...[
+                        const SizedBox(width: 6),
+                        Tooltip(
+                          message: 'Убрать это событие из расписания',
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: onHideExtra,
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 17,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   SizedBox(height: s.compactCards ? 5 : 7),
@@ -1440,6 +1609,265 @@ class _FoodBreakCardState extends State<_FoodBreakCard> {
                   ),
                 ),
               ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AfterLessonsHeader extends StatelessWidget {
+  final bool hasMeshExtras;
+  final VoidCallback onAddEvent;
+  final VoidCallback? onHideAllMeshExtras;
+
+  const _AfterLessonsHeader({
+    required this.hasMeshExtras,
+    required this.onAddEvent,
+    this.onHideAllMeshExtras,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 16, 2, 8),
+      child: Row(
+        children: [
+          Icon(
+            Icons.event_note_rounded,
+            size: 15,
+            color: cs.onSurfaceVariant,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            'ПОСЛЕ УРОКОВ',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.5,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+          const Spacer(),
+          if (hasMeshExtras && onHideAllMeshExtras != null)
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: onHideAllMeshExtras,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                child: Text(
+                  'Скрыть МЭШ',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(width: 4),
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: onAddEvent,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              child: Text(
+                '+ Событие',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: cs.primary,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CustomEventScheduleCard extends StatelessWidget {
+  final AppController ctrl;
+  final CustomEvent event;
+  final String dateIso;
+
+  const _CustomEventScheduleCard({
+    required this.ctrl,
+    required this.event,
+    required this.dateIso,
+  });
+
+  void _showActions(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+              child: Text(
+                event.title,
+                style: const TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            ListTile(
+              leading: Icon(Icons.edit_outlined, color: cs.primary),
+              title: const Text('Редактировать событие и уведомление'),
+              onTap: () {
+                Navigator.pop(ctx);
+                showCustomEventEditorSheet(context, ctrl, existing: event);
+              },
+            ),
+            if (event.isRecurring)
+              ListTile(
+                leading: Icon(
+                  Icons.event_busy_outlined,
+                  color: cs.onSurfaceVariant,
+                ),
+                title: const Text('Убрать только на этот день'),
+                subtitle: const Text(
+                  'Остальные дни в расписании сохранятся',
+                  style: TextStyle(fontSize: 12),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  ctrl.skipCustomEventOccurrence(event.id, dateIso);
+                },
+              ),
+            ListTile(
+              leading: Icon(Icons.delete_outline_rounded, color: cs.error),
+              title: Text(
+                event.isRecurring
+                    ? 'Удалить всю серию событий'
+                    : 'Удалить событие',
+                style: TextStyle(color: cs.error, fontWeight: FontWeight.w600),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                ctrl.deleteCustomEvent(event.id);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final s = ctrl.settings;
+    final tint = Color(event.colorValue);
+    final radius = s.cardRadius.clamp(10.0, 26.0);
+    final pad = s.compactCards ? 11.0 : 13.5;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: BorderSide(color: tint.withValues(alpha: 0.42)),
+      ),
+      child: InkWell(
+        onTap: () => showCustomEventEditorSheet(context, ctrl, existing: event),
+        onLongPress: () => _showActions(context),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(width: 5, color: tint),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.all(pad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          _MiniTag(label: 'Моё событие', color: tint),
+                          if (event.timeRangeLabel.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              event.timeRangeLabel,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                          if (event.reminderEnabled &&
+                              s.notificationsEnabled) ...[
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.notifications_active_outlined,
+                              size: 14,
+                              color: tint,
+                            ),
+                          ],
+                          const Spacer(),
+                          if (event.place.isNotEmpty)
+                            Flexible(
+                              child: Text(
+                                event.place,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          const SizedBox(width: 4),
+                          InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => _showActions(context),
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: Icon(
+                                Icons.more_horiz_rounded,
+                                size: 18,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        event.title,
+                        style: TextStyle(
+                          fontSize: s.compactCards ? 15 : 16,
+                          fontWeight: FontWeight.w800,
+                          height: 1.22,
+                        ),
+                      ),
+                      if (event.note.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          event.note,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: cs.onSurfaceVariant,
+                            height: 1.32,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),

@@ -1,15 +1,66 @@
 import 'package:flutter/material.dart';
+import '../../core/models/app_settings.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
+import 'custom_events_screen.dart';
 import 'homeworks_screen.dart';
 import 'marks_screen.dart';
 import 'schedule_screen.dart';
 import 'school_screen.dart';
 import 'settings_screen.dart';
 
-/// Main 5-tab navigation shell aligned with the official «Дневник МЭШ» mobile app:
-/// 0: Расписание · 1: Задания · 2: Оценки · 3: Школа · 4: Профиль
+/// Shared metadata for every customizable bottom navigation tab.
+({String label, String description, IconData icon, IconData selectedIcon})
+    navTabMeta(NavTabId id) {
+  switch (id) {
+    case NavTabId.schedule:
+      return (
+        label: 'Расписание',
+        description: 'Уроки, перемены, внеурочные и личные события',
+        icon: Icons.calendar_today_outlined,
+        selectedIcon: Icons.calendar_today_rounded,
+      );
+    case NavTabId.homeworks:
+      return (
+        label: 'Задания',
+        description: 'Актуальные ДЗ на сегодня и вперёд, ЦДЗ и файлы',
+        icon: Icons.assignment_outlined,
+        selectedIcon: Icons.assignment_rounded,
+      );
+    case NavTabId.marks:
+      return (
+        label: 'Оценки',
+        description: 'Предметы, средний балл, цель и виртуальный калькулятор',
+        icon: Icons.star_border_rounded,
+        selectedIcon: Icons.star_rounded,
+      );
+    case NavTabId.events:
+      return (
+        label: 'События',
+        description: 'Свои кружки, репетиторы, расписание и напоминания',
+        icon: Icons.event_note_outlined,
+        selectedIcon: Icons.event_note_rounded,
+      );
+    case NavTabId.school:
+      return (
+        label: 'Школа',
+        description: 'Баланс «Москвёнок», лимит буфета и меню столовой',
+        icon: Icons.school_outlined,
+        selectedIcon: Icons.school_rounded,
+      );
+    case NavTabId.profile:
+      return (
+        label: 'Профиль',
+        description: 'Ученик, кастомизация, код-пароль и все настройки',
+        icon: Icons.person_outline_rounded,
+        selectedIcon: Icons.person_rounded,
+      );
+  }
+}
+
+/// Dynamic navigation shell matching «Дневник МЭШ» by default and fully
+/// customizable by the user (add, remove, and reorder bottom tabs).
 class HomeShell extends StatefulWidget {
   final AppController ctrl;
 
@@ -20,17 +71,83 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _tabIndex = 0;
+  NavTabId _activeTab = NavTabId.schedule;
 
-  void _goToTab(int idx) {
-    if (idx < 0 || idx > 4 || idx == _tabIndex) return;
-    setState(() => _tabIndex = idx);
+  void _openTabOrPush(NavTabId target) {
+    final tabs = widget.ctrl.activeNavTabs;
+    if (tabs.contains(target)) {
+      if (_activeTab != target) {
+        setState(() => _activeTab = target);
+      }
+      return;
+    }
+    // Tab was removed from bottom bar by user — open cleanly as a pushed screen
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _buildScreenFor(target),
+      ),
+    );
+  }
+
+  Widget _buildScreenFor(NavTabId id) {
+    final ctrl = widget.ctrl;
+    switch (id) {
+      case NavTabId.schedule:
+        return ScheduleScreen(
+          key: const ValueKey('tab_schedule'),
+          ctrl: ctrl,
+          onOpenProfile: () => _openTabOrPush(NavTabId.profile),
+          onOpenSchoolFood: () => _openTabOrPush(NavTabId.school),
+        );
+      case NavTabId.homeworks:
+        return HomeworksScreen(
+          key: const ValueKey('tab_homeworks'),
+          ctrl: ctrl,
+        );
+      case NavTabId.marks:
+        return MarksScreen(
+          key: const ValueKey('tab_marks'),
+          ctrl: ctrl,
+          onOpenSettings: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => MarksSettingsPage(ctrl: ctrl),
+            ),
+          ),
+        );
+      case NavTabId.events:
+        return CustomEventsScreen(
+          key: const ValueKey('tab_events'),
+          ctrl: ctrl,
+        );
+      case NavTabId.school:
+        return SchoolScreen(
+          key: const ValueKey('tab_school'),
+          ctrl: ctrl,
+          onOpenSettings: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => FoodSettingsPage(ctrl: ctrl),
+            ),
+          ),
+        );
+      case NavTabId.profile:
+        return SettingsScreen(
+          key: const ValueKey('tab_profile'),
+          ctrl: ctrl,
+        );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final ctrl = widget.ctrl;
+    final tabs = ctrl.activeNavTabs;
+    var selectedIdx = tabs.indexOf(_activeTab);
+    if (selectedIdx < 0) {
+      selectedIdx = 0;
+      _activeTab = tabs.first;
+    }
+
     final pendingHw = ctrl.pendingHomeworksCount;
     final syncedAt = ctrl.lastSyncedAt;
 
@@ -146,32 +263,8 @@ class _HomeShellState extends State<HomeShell> {
             ),
           Expanded(
             child: IndexedStack(
-              index: _tabIndex,
-              children: [
-                ScheduleScreen(
-                  ctrl: ctrl,
-                  onOpenProfile: () => _goToTab(4),
-                  onOpenSchoolFood: () => _goToTab(3),
-                ),
-                HomeworksScreen(ctrl: ctrl),
-                MarksScreen(
-                  ctrl: ctrl,
-                  onOpenSettings: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => MarksSettingsPage(ctrl: ctrl),
-                    ),
-                  ),
-                ),
-                SchoolScreen(
-                  ctrl: ctrl,
-                  onOpenSettings: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => FoodSettingsPage(ctrl: ctrl),
-                    ),
-                  ),
-                ),
-                SettingsScreen(ctrl: ctrl),
-              ],
+              index: selectedIdx,
+              children: tabs.map(_buildScreenFor).toList(),
             ),
           ),
         ],
@@ -181,43 +274,28 @@ class _HomeShellState extends State<HomeShell> {
           border: Border(top: BorderSide(color: cs.outline, width: 1)),
         ),
         child: NavigationBar(
-          selectedIndex: _tabIndex,
-          onDestinationSelected: _goToTab,
-          destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.calendar_today_outlined),
-              selectedIcon: Icon(Icons.calendar_today_rounded),
-              label: 'Расписание',
-            ),
-            NavigationDestination(
-              icon: _badgedHwIcon(
-                const Icon(Icons.assignment_outlined),
-                pendingHw,
-                cs,
-              ),
-              selectedIcon: _badgedHwIcon(
-                const Icon(Icons.assignment_rounded),
-                pendingHw,
-                cs,
-              ),
-              label: 'Задания',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.star_border_rounded),
-              selectedIcon: Icon(Icons.star_rounded),
-              label: 'Оценки',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.school_outlined),
-              selectedIcon: Icon(Icons.school_rounded),
-              label: 'Школа',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(Icons.person_rounded),
-              label: 'Профиль',
-            ),
-          ],
+          selectedIndex: selectedIdx,
+          onDestinationSelected: (idx) {
+            if (idx >= 0 && idx < tabs.length) {
+              setState(() => _activeTab = tabs[idx]);
+            }
+          },
+          destinations: tabs.map((id) {
+            final meta = navTabMeta(id);
+            if (id == NavTabId.homeworks) {
+              return NavigationDestination(
+                icon: _badgedHwIcon(Icon(meta.icon), pendingHw, cs),
+                selectedIcon:
+                    _badgedHwIcon(Icon(meta.selectedIcon), pendingHw, cs),
+                label: meta.label,
+              );
+            }
+            return NavigationDestination(
+              icon: Icon(meta.icon),
+              selectedIcon: Icon(meta.selectedIcon),
+              label: meta.label,
+            );
+          }).toList(),
         ),
       ),
     );

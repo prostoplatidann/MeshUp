@@ -344,6 +344,19 @@ class DemoData {
           homeworkEntryStudentId: 8105,
           detailsLoaded: true,
         ),
+        LessonItem(
+          id: 'demo_${dateIso}_6_ec',
+          sourceId: '2006',
+          source: 'EC',
+          subjectId: 101,
+          subjectName: 'Практикум по решению олимпиадных задач',
+          date: dateIso,
+          startTime: '14:15',
+          endTime: '15:00',
+          room: 'каб. 214',
+          teacherName: 'Соколова Елена Викторовна',
+          detailsLoaded: true,
+        ),
       ];
     }
 

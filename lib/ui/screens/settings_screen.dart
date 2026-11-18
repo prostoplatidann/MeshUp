@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
+import '../../core/services/app_updater_service.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/filename_formatter.dart';
 import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
 import '../widgets/mark_badge.dart';
+import 'app_lock_screen.dart';
+import 'custom_events_screen.dart';
+import 'home_shell.dart';
+import 'homeworks_screen.dart';
+import 'marks_screen.dart';
+import 'schedule_screen.dart';
+import 'school_screen.dart';
 
 /// Clean, structured «Профиль» hub: Account card + categorized settings sub-pages.
 class SettingsScreen extends StatelessWidget {
@@ -129,9 +137,74 @@ class SettingsScreen extends StatelessWidget {
     final base = ctrl.isSessionHardwareProtected
         ? 'Android Keystore AES-256'
         : 'Защищённая сессия';
-    return ctrl.settings.hideInRecents
+    return ctrl.settings.hideInRecents || ctrl.isPinEnabled
         ? '$base · Защита экрана'
         : '$base · Только *.mos.ru';
+  }
+
+  String _navSummary(AppSettings s) {
+    final labels = s.navTabs.map((t) => navTabMeta(t).label).join(' · ');
+    return '${s.navTabs.length} вкл.: $labels';
+  }
+
+  String _eventsSummary(AppSettings s) {
+    final total = ctrl.customEvents.length;
+    if (total == 0) {
+      return 'Кружки, репетиторы, своё расписание и напоминания';
+    }
+    final rem = ctrl.scheduledRemindersCount;
+    final evLabel = MeshDateUtils.pluralEvents(total);
+    if (!s.notificationsEnabled) return '$evLabel · уведомления выкл.';
+    return rem > 0 ? '$evLabel · напоминаний: $rem' : evLabel;
+  }
+
+  String _appLockSummary(AppSettings s) {
+    if (!ctrl.isPinEnabled) return 'Выключен · ПИН и отпечаток пальца';
+    if (ctrl.canUseBiometricUnlock) {
+      return 'Включён · ПИН-код + отпечаток пальца';
+    }
+    return 'Включён · ПИН-код (PBKDF2 + Keystore)';
+  }
+
+  void _openHiddenTab(BuildContext context, NavTabId id) {
+    switch (id) {
+      case NavTabId.schedule:
+        _open(
+          context,
+          ScheduleScreen(
+            ctrl: ctrl,
+            onOpenProfile: () => Navigator.of(context).maybePop(),
+            onOpenSchoolFood: () => _openHiddenTab(context, NavTabId.school),
+          ),
+        );
+        return;
+      case NavTabId.homeworks:
+        _open(context, HomeworksScreen(ctrl: ctrl));
+        return;
+      case NavTabId.marks:
+        _open(
+          context,
+          MarksScreen(
+            ctrl: ctrl,
+            onOpenSettings: () => _open(context, MarksSettingsPage(ctrl: ctrl)),
+          ),
+        );
+        return;
+      case NavTabId.events:
+        _open(context, CustomEventsScreen(ctrl: ctrl));
+        return;
+      case NavTabId.school:
+        _open(
+          context,
+          SchoolScreen(
+            ctrl: ctrl,
+            onOpenSettings: () => _open(context, FoodSettingsPage(ctrl: ctrl)),
+          ),
+        );
+        return;
+      case NavTabId.profile:
+        return;
+    }
   }
 
   @override
@@ -317,8 +390,43 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
 
+          // Optional quick access to any core tabs hidden from bottom bar
+          if (NavTabId.values.any(
+            (t) =>
+                t != NavTabId.profile &&
+                t != NavTabId.events &&
+                !s.navTabs.contains(t),
+          )) ...[
+            const _GroupCaption('СКРЫТЫЕ С ПАНЕЛИ РАЗДЕЛЫ'),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (final (idx, tab) in NavTabId.values
+                      .where(
+                        (t) =>
+                            t != NavTabId.profile &&
+                            t != NavTabId.events &&
+                            !s.navTabs.contains(t),
+                      )
+                      .indexed) ...[
+                    if (idx > 0)
+                      Divider(height: 1, indent: 60, color: cs.outlineVariant),
+                    _MenuTile(
+                      icon: navTabMeta(tab).selectedIcon,
+                      iconColor: cs.primary,
+                      title: navTabMeta(tab).label,
+                      subtitle: navTabMeta(tab).description,
+                      onTap: () => _openHiddenTab(context, tab),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+
           // 2. Main settings categories
-          const _GroupCaption('НАСТРОЙКИ'),
+          const _GroupCaption('НАСТРОЙКИ И КАСТОМИЗАЦИЯ'),
           Card(
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -335,9 +443,31 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 Divider(height: 1, indent: 60, color: cs.outlineVariant),
                 _MenuTile(
+                  icon: Icons.dashboard_customize_outlined,
+                  iconColor: const Color(0xFF6366F1),
+                  title: 'Нижняя панель и разделы',
+                  subtitle: _navSummary(s),
+                  onTap: () => _open(
+                    context,
+                    NavigationCustomizationPage(ctrl: ctrl),
+                  ),
+                ),
+                Divider(height: 1, indent: 60, color: cs.outlineVariant),
+                _MenuTile(
+                  icon: Icons.event_note_rounded,
+                  iconColor: const Color(0xFFEC4899),
+                  title: 'Мои события и уведомления',
+                  subtitle: _eventsSummary(s),
+                  onTap: () => _open(
+                    context,
+                    CustomEventsScreen(ctrl: ctrl),
+                  ),
+                ),
+                Divider(height: 1, indent: 60, color: cs.outlineVariant),
+                _MenuTile(
                   icon: Icons.calendar_today_rounded,
                   iconColor: const Color(0xFF0EA5E9),
-                  title: 'Расписание и ЦДЗ',
+                  title: 'Расписание, события и ЦДЗ',
                   subtitle: _scheduleSummary(s),
                   onTap: () => _open(
                     context,
@@ -381,12 +511,25 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
 
-          // 3. Offline cache & session security
-          const _GroupCaption('ДАННЫЕ И БЕЗОПАСНОСТЬ'),
+          // 3. App lock, offline cache & session security
+          const _GroupCaption('ЗАЩИТА И ДАННЫЕ'),
           Card(
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
+                _MenuTile(
+                  icon: ctrl.isPinEnabled
+                      ? Icons.fingerprint_rounded
+                      : Icons.lock_outline_rounded,
+                  iconColor: cs.primary,
+                  title: 'Код-пароль и отпечаток пальца',
+                  subtitle: _appLockSummary(s),
+                  onTap: () => _open(
+                    context,
+                    AppLockSettingsPage(ctrl: ctrl),
+                  ),
+                ),
+                Divider(height: 1, indent: 60, color: cs.outlineVariant),
                 _MenuTile(
                   icon: ctrl.isOfflineBanner
                       ? Icons.cloud_off_rounded
@@ -416,7 +559,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
 
-          // 4. Account & About
+          // 4. Account, Updates & About
           const _GroupCaption('АККАУНТ И ПРИЛОЖЕНИЕ'),
           Card(
             clipBehavior: Clip.antiAlias,
@@ -433,10 +576,20 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 Divider(height: 1, indent: 60, color: cs.outlineVariant),
                 _MenuTile(
+                  icon: Icons.system_update_outlined,
+                  iconColor: const Color(0xFF10B981),
+                  title: 'Обновления приложения',
+                  subtitle:
+                      'Версия ${AppUpdaterService.currentVersion} · GitHub Releases',
+                  onTap: () => _open(context, AppUpdatesPage(ctrl: ctrl)),
+                ),
+                Divider(height: 1, indent: 60, color: cs.outlineVariant),
+                _MenuTile(
                   icon: Icons.info_outline_rounded,
                   iconColor: cs.onSurfaceVariant,
                   title: 'О приложении «МЭШап»',
-                  subtitle: 'Версия 1.2.0 · возможности и планы',
+                  subtitle:
+                      'Версия ${AppUpdaterService.currentVersion} · возможности и планы',
                   onTap: () => _open(context, AboutMeshUpPage(ctrl: ctrl)),
                 ),
                 Divider(height: 1, indent: 60, color: cs.outlineVariant),
@@ -1242,6 +1395,65 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
                         s.copyWith(showLessonTopicOnCard: v),
                       ),
                     ),
+                  ],
+                ),
+              ),
+
+              const _GroupCaption('СОБЫТИЯ ПОСЛЕ УРОКОВ'),
+              Card(
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      title: const Text('Внеурочные события МЭШ'),
+                      subtitle: const Text(
+                        'Кружки, доп. образование, практикумы и школьные мероприятия',
+                      ),
+                      value: s.showMeshExtraEvents,
+                      onChanged: (v) => ctrl.updateSettings(
+                        s.copyWith(showMeshExtraEvents: v),
+                      ),
+                    ),
+                    Divider(height: 1, color: cs.outlineVariant),
+                    SwitchListTile(
+                      title: const Text('Мои события в расписании'),
+                      subtitle: const Text(
+                        'Показывать добавленные вручную занятия и секции на экране дня',
+                      ),
+                      value: s.showCustomEventsInSchedule,
+                      onChanged: (v) => ctrl.updateSettings(
+                        s.copyWith(showCustomEventsInSchedule: v),
+                      ),
+                    ),
+                    if (s.hiddenAfterSchoolKeys.isNotEmpty) ...[
+                      Divider(height: 1, color: cs.outlineVariant),
+                      ListTile(
+                        leading: Icon(
+                          Icons.restore_rounded,
+                          color: cs.primary,
+                        ),
+                        title: Text(
+                          'Вернуть скрытые события МЭШ (${s.hiddenAfterSchoolKeys.length})',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Восстановить все плашки, убранные кнопкой × в расписании',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        onTap: () async {
+                          await ctrl.restoreAllHiddenAfterSchoolLessons();
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content:
+                                  Text('Все скрытые события МЭШ возвращены'),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -2500,14 +2712,14 @@ class AboutMeshUpPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Версия 1.2.0',
+                    'Версия ${AppUpdaterService.currentVersion} (сборка ${AppUpdaterService.currentBuildNumber})',
                     style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Удобный и быстрый клиент «Дневника МЭШ» с тёмными и светлой '
-                    'темами, офлайн-кэшем, запуском ЦДЗ, калькулятором оценок, '
-                    'меню в переменах и умным именованием файлов.',
+                    'Удобный и быстрый клиент «Дневника МЭШ» с полной кастомизацией '
+                    'интерфейса и нижней панели, своими событиями и уведомлениями, '
+                    'защитой ПИН-кодом и отпечатком пальца, офлайн-кэшем, ЦДЗ и калькулятором оценок.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
@@ -2541,16 +2753,22 @@ class AboutMeshUpPage extends StatelessWidget {
                 Divider(height: 1, color: cs.outlineVariant),
                 ListTile(
                   leading: Icon(
-                    Icons.dashboard_customize_outlined,
+                    Icons.cloud_download_outlined,
                     color: cs.primary,
                   ),
                   title: const Text(
-                    'Настройка расположения кнопок',
+                    'Автообновление через GitHub Releases',
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                   ),
                   subtitle: const Text(
-                    'Индивидуальный порядок вкладок и быстрых действий',
+                    'Модуль подготовлен — активируется при публикации открытого репозитория',
                     style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => AppUpdatesPage(ctrl: ctrl),
+                    ),
                   ),
                 ),
               ],
@@ -2916,6 +3134,845 @@ class _BreakStepperRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ============================================================================
+// NAVIGATION BAR & AFTER-SCHOOL CUSTOMIZATION PAGE
+// ============================================================================
+
+class NavigationCustomizationPage extends StatelessWidget {
+  final AppController ctrl;
+
+  const NavigationCustomizationPage({super.key, required this.ctrl});
+
+  bool _sameList(List<NavTabId> a, List<NavTabId> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: ctrl,
+      builder: (context, _) {
+        final cs = Theme.of(context).colorScheme;
+        final s = ctrl.settings;
+        final activeTabs = s.navTabs;
+        final inactiveTabs =
+            NavTabId.values.where((t) => !activeTabs.contains(t)).toList();
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text(
+              'Нижняя панель и разделы',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
+            children: [
+              // Live preview of bottom NavigationBar
+              const _GroupCaption('ПРЕДПРОСМОТР НИЖНЕЙ ПАНЕЛИ'),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                  child: Row(
+                    children: List.generate(activeTabs.length, (i) {
+                      final tab = activeTabs[i];
+                      final meta = navTabMeta(tab);
+                      final selected = i == 0;
+                      return Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? cs.primaryContainer
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(
+                                selected ? meta.selectedIcon : meta.icon,
+                                size: 20,
+                                color:
+                                    selected ? cs.primary : cs.onSurfaceVariant,
+                              ),
+                            ),
+                            if (s.showNavLabels || selected) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                meta.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: selected
+                                      ? cs.primary
+                                      : cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              ),
+
+              // Quick layout presets
+              const _GroupCaption('ГОТОВЫЕ НАБОРЫ'),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _SelectChip(
+                        label: 'Как в МЭШ (5)',
+                        selected:
+                            _sameList(activeTabs, AppSettings.defaultNavTabs),
+                        onTap: () =>
+                            ctrl.applyNavPreset(AppSettings.defaultNavTabs),
+                      ),
+                      _SelectChip(
+                        label: 'С событиями (5)',
+                        selected: _sameList(
+                          activeTabs,
+                          AppSettings.eventsPresetNavTabs,
+                        ),
+                        onTap: () => ctrl.applyNavPreset(
+                          AppSettings.eventsPresetNavTabs,
+                        ),
+                      ),
+                      _SelectChip(
+                        label: 'Все 6 вкладок',
+                        selected: _sameList(activeTabs, NavTabId.values),
+                        onTap: () => ctrl.applyNavPreset(NavTabId.values),
+                      ),
+                      _SelectChip(
+                        label: 'Минимализм (3)',
+                        selected: _sameList(
+                          activeTabs,
+                          AppSettings.compactPresetNavTabs,
+                        ),
+                        onTap: () => ctrl.applyNavPreset(
+                          AppSettings.compactPresetNavTabs,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Active tabs with reorder & remove buttons
+              _GroupCaption('НА НИЖНЕЙ ПАНЕЛИ (${activeTabs.length})'),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: List.generate(activeTabs.length, (i) {
+                    final tab = activeTabs[i];
+                    final meta = navTabMeta(tab);
+                    final isLocked =
+                        tab == NavTabId.profile || activeTabs.length <= 2;
+
+                    return Column(
+                      children: [
+                        if (i > 0)
+                          Divider(
+                            height: 1,
+                            indent: 54,
+                            color: cs.outlineVariant,
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: cs.primaryContainer,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Icon(
+                                  meta.selectedIcon,
+                                  size: 18,
+                                  color: cs.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 11),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      meta.label,
+                                      style: const TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      tab == NavTabId.profile
+                                          ? 'Всегда включён для доступа к настройкам'
+                                          : meta.description,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: 'Сдвинуть левее',
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_up_rounded,
+                                  size: 21,
+                                ),
+                                onPressed:
+                                    i > 0 ? () => ctrl.moveNavTab(i, -1) : null,
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: 'Сдвинуть правее',
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 21,
+                                ),
+                                onPressed: i < activeTabs.length - 1
+                                    ? () => ctrl.moveNavTab(i, 1)
+                                    : null,
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: tab == NavTabId.profile
+                                    ? 'Профиль нельзя скрыть'
+                                    : 'Убрать с панели',
+                                icon: Icon(
+                                  tab == NavTabId.profile
+                                      ? Icons.lock_outline_rounded
+                                      : Icons.remove_circle_outline_rounded,
+                                  size: 20,
+                                  color: isLocked
+                                      ? cs.onSurfaceVariant
+                                          .withValues(alpha: 0.4)
+                                      : cs.error,
+                                ),
+                                onPressed: isLocked
+                                    ? null
+                                    : () => ctrl.setNavTabEnabled(tab, false),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }),
+                ),
+              ),
+
+              // Inactive tabs available to add
+              if (inactiveTabs.isNotEmpty) ...[
+                const _GroupCaption('ДОСТУПНО ДЛЯ ДОБАВЛЕНИЯ'),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: List.generate(inactiveTabs.length, (i) {
+                      final tab = inactiveTabs[i];
+                      final meta = navTabMeta(tab);
+                      return Column(
+                        children: [
+                          if (i > 0)
+                            Divider(
+                              height: 1,
+                              indent: 54,
+                              color: cs.outlineVariant,
+                            ),
+                          ListTile(
+                            leading: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: cs.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                meta.icon,
+                                size: 18,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                            title: Text(
+                              meta.label,
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              meta.description,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                            trailing: FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 10),
+                              ),
+                              onPressed: () => ctrl.setNavTabEnabled(tab, true),
+                              icon: const Icon(Icons.add_rounded, size: 16),
+                              label: const Text(
+                                'Добавить',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    }),
+                  ),
+                ),
+              ],
+
+              const _GroupCaption('ПОДПИСИ И СОБЫТИЯ ПОСЛЕ УРОКОВ'),
+              Card(
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      title: const Text('Подписи всех вкладок снизу'),
+                      subtitle: const Text(
+                        'Если выключить — подписана только выбранная вкладка',
+                      ),
+                      value: s.showNavLabels,
+                      onChanged: (v) =>
+                          ctrl.updateSettings(s.copyWith(showNavLabels: v)),
+                    ),
+                    Divider(height: 1, color: cs.outlineVariant),
+                    SwitchListTile(
+                      title: const Text('Плашки внеурочных событий МЭШ'),
+                      subtitle: const Text(
+                        'Кружки, доп. образование и мероприятия после уроков (отдельные можно убрать кнопкой ×)',
+                      ),
+                      value: s.showMeshExtraEvents,
+                      onChanged: (v) => ctrl.updateSettings(
+                        s.copyWith(showMeshExtraEvents: v),
+                      ),
+                    ),
+                    Divider(height: 1, color: cs.outlineVariant),
+                    SwitchListTile(
+                      title: const Text('Мои личные события в расписании'),
+                      subtitle: const Text(
+                        'Отображать ваши события и секции прямо в дне',
+                      ),
+                      value: s.showCustomEventsInSchedule,
+                      onChanged: (v) => ctrl.updateSettings(
+                        s.copyWith(showCustomEventsInSchedule: v),
+                      ),
+                    ),
+                    if (s.hiddenAfterSchoolKeys.isNotEmpty) ...[
+                      Divider(height: 1, color: cs.outlineVariant),
+                      ListTile(
+                        leading: Icon(Icons.restore_rounded, color: cs.primary),
+                        title: Text(
+                          'Восстановить убранные события МЭШ (${s.hiddenAfterSchoolKeys.length})',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onTap: () async {
+                          await ctrl.restoreAllHiddenAfterSchoolLessons();
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content:
+                                  Text('Все скрытые события МЭШ восстановлены'),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ============================================================================
+// APP PIN & ANDROID FINGERPRINT LOCK SETTINGS PAGE
+// ============================================================================
+
+class AppLockSettingsPage extends StatelessWidget {
+  final AppController ctrl;
+
+  const AppLockSettingsPage({super.key, required this.ctrl});
+
+  static const List<({int sec, String label})> _timeoutOptions = [
+    (sec: 0, label: 'Сразу'),
+    (sec: 30, label: '30 сек'),
+    (sec: 60, label: '1 мин'),
+    (sec: 300, label: '5 мин'),
+  ];
+
+  Future<void> _togglePin(BuildContext context, bool enable) async {
+    if (enable) {
+      final created = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => PinFlowPage(ctrl: ctrl, mode: PinFlowMode.create),
+        ),
+      );
+      if (created == true && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Код-пароль на вход включён')),
+        );
+      }
+      return;
+    }
+
+    // Require verifying current PIN before disabling lock
+    final verified = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => PinFlowPage(ctrl: ctrl, mode: PinFlowMode.verifyOnly),
+      ),
+    );
+    if (verified == true) {
+      await ctrl.disablePin();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Код-пароль отключён')),
+        );
+      }
+    }
+  }
+
+  Future<void> _changePin(BuildContext context) async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => PinFlowPage(ctrl: ctrl, mode: PinFlowMode.change),
+      ),
+    );
+    if (changed == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Код-пароль успешно обновлён')),
+      );
+    }
+  }
+
+  Future<void> _toggleBiometric(BuildContext context, bool enable) async {
+    final ok = await ctrl.toggleBiometricUnlock(enable);
+    if (!context.mounted) return;
+    if (enable && !ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ctrl.isBiometricSupported
+                ? 'Подтверждение отпечатка отменено'
+                : 'На устройстве не настроен сканер отпечатка пальца',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: ctrl,
+      builder: (context, _) {
+        final cs = Theme.of(context).colorScheme;
+        final s = ctrl.settings;
+        final enabled = ctrl.isPinEnabled;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text(
+              'Код-пароль и биометрия',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
+            children: [
+              Card(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SwitchListTile(
+                      secondary: Icon(
+                        enabled
+                            ? Icons.lock_rounded
+                            : Icons.lock_open_rounded,
+                        color: enabled ? MeshTheme.markFive : cs.primary,
+                      ),
+                      title: const Text(
+                        'Защищать вход кодом-паролем',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        enabled
+                            ? 'При входе в приложение запрашивается 4-значный ПИН'
+                            : 'Дополнительная защита дневника как в официальном МЭШ',
+                      ),
+                      value: enabled,
+                      onChanged: (v) => _togglePin(context, v),
+                    ),
+                    if (enabled) ...[
+                      Divider(height: 1, color: cs.outlineVariant),
+                      SwitchListTile(
+                        secondary: Icon(
+                          Icons.fingerprint_rounded,
+                          color: ctrl.isBiometricSupported
+                              ? cs.primary
+                              : cs.onSurfaceVariant,
+                        ),
+                        title: const Text('Вход по отпечатку пальца'),
+                        subtitle: Text(
+                          ctrl.isBiometricSupported
+                              ? 'Быстрая разблокировка через системный сканер Android'
+                              : 'Добавьте отпечаток пальца в настройках Android',
+                        ),
+                        value: s.biometricUnlockEnabled &&
+                            ctrl.isBiometricSupported,
+                        onChanged: ctrl.isBiometricSupported
+                            ? (v) => _toggleBiometric(context, v)
+                            : null,
+                      ),
+                      Divider(height: 1, color: cs.outlineVariant),
+                      ListTile(
+                        leading:
+                            Icon(Icons.pin_outlined, color: cs.primary),
+                        title: const Text(
+                          'Изменить код-пароль',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        trailing:
+                            const Icon(Icons.chevron_right_rounded, size: 20),
+                        onTap: () => _changePin(context),
+                      ),
+                      Divider(height: 1, color: cs.outlineVariant),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Запрашивать код после сворачивания',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: _timeoutOptions.map((opt) {
+                                return _SelectChip(
+                                  label: opt.label,
+                                  selected: s.autoLockSeconds == opt.sec,
+                                  onTap: () => ctrl.updateSettings(
+                                    s.copyWith(autoLockSeconds: opt.sec),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: cs.outlineVariant),
+                      ListTile(
+                        leading: Icon(
+                          Icons.phonelink_lock_rounded,
+                          color: cs.onSurfaceVariant,
+                        ),
+                        title: const Text(
+                          'Заблокировать приложение сейчас',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onTap: () => ctrl.lockAppNow(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+
+              const _GroupCaption('КАК ХРАНИТСЯ КОД-ПАРОЛЬ'),
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(15),
+                  child: Column(
+                    children: [
+                      _SecurityItem(
+                        icon: Icons.enhanced_encryption_rounded,
+                        title: 'Необратимый хэш PBKDF2-HMAC-SHA256',
+                        subtitle:
+                            'Сам ПИН-код нигде не сохраняется: вычисляется 256-битный ключ (210 000 итераций + случайная 256-битная соль), а буферы памяти сразу очищаются.',
+                      ),
+                      SizedBox(height: 12),
+                      _SecurityItem(
+                        icon: Icons.memory_rounded,
+                        title: 'Аппаратный Android Keystore (AES-256-GCM)',
+                        subtitle:
+                            'Даже хэш и соль дополнительно зашифрованы отдельным неэкспортируемым ключом Android Keystore и исключены из резервных копий.',
+                      ),
+                      SizedBox(height: 12),
+                      _SecurityItem(
+                        icon: Icons.timer_outlined,
+                        title: 'Защита от перебора и скрытие в недавних',
+                        subtitle:
+                            'Сравнение выполняется за константное время, после 5 ошибок включается нарастающая блокировка, а превью экрана скрывается (FLAG_SECURE).',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ============================================================================
+// GITHUB RELEASES AUTO-UPDATER STUB PAGE
+// ============================================================================
+
+class AppUpdatesPage extends StatefulWidget {
+  final AppController ctrl;
+
+  const AppUpdatesPage({super.key, required this.ctrl});
+
+  @override
+  State<AppUpdatesPage> createState() => _AppUpdatesPageState();
+}
+
+class _AppUpdatesPageState extends State<AppUpdatesPage> {
+  bool _checking = false;
+
+  Future<void> _runCheck() async {
+    setState(() => _checking = true);
+    await widget.ctrl.checkForAppUpdates();
+    if (mounted) setState(() => _checking = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.ctrl,
+      builder: (context, _) {
+        final cs = Theme.of(context).colorScheme;
+        final s = widget.ctrl.settings;
+        final last = widget.ctrl.lastUpdateCheck;
+        final configured = AppUpdaterService.isRepositoryConfigured;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text(
+              'Обновления приложения',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: cs.primaryContainer,
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Icon(
+                              Icons.system_update_rounded,
+                              color: cs.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'МЭШап ${AppUpdaterService.currentVersion}',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Сборка ${AppUpdaterService.currentBuildNumber} · Android APK',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          _StatusPill(
+                            label: configured ? 'Активно' : 'Заглушка',
+                            color: configured
+                                ? MeshTheme.markFive
+                                : MeshTheme.markThree,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        last?.message ??
+                            'Модуль автоматического обновления через открытый GitHub-репозиторий (GitHub Releases) встроен и готов к подключению.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: cs.onSurfaceVariant,
+                          height: 1.38,
+                        ),
+                      ),
+                      if (last != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Проверено: ${MeshDateUtils.formatActualAsOf(last.checkedAt)}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: cs.primary,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.tonalIcon(
+                          onPressed: _checking ? null : _runCheck,
+                          icon: _checking
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Проверить обновления'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const _GroupCaption('ПАРАМЕТРЫ АВТООБНОВЛЕНИЯ'),
+              Card(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SwitchListTile(
+                      title: const Text('Проверять обновления автоматически'),
+                      subtitle: const Text(
+                        'Уведомлять о выходе новой версии в GitHub Releases',
+                      ),
+                      value: s.autoCheckUpdates,
+                      onChanged: (v) => widget.ctrl.updateSettings(
+                        s.copyWith(autoCheckUpdates: v),
+                      ),
+                    ),
+                    Divider(height: 1, color: cs.outlineVariant),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Канал обновлений',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              _SelectChip(
+                                label: 'Стабильный',
+                                selected: s.updateChannel == 'stable',
+                                onTap: () => widget.ctrl.updateSettings(
+                                  s.copyWith(updateChannel: 'stable'),
+                                ),
+                              ),
+                              _SelectChip(
+                                label: 'Бета (тестовые сборки)',
+                                selected: s.updateChannel == 'beta',
+                                onTap: () => widget.ctrl.updateSettings(
+                                  s.copyWith(updateChannel: 'beta'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: cs.outlineVariant),
+                    _InfoRow(
+                      label: 'Источник релизов',
+                      value: configured
+                          ? 'github.com/${AppUpdaterService.publicGitHubRepo}'
+                          : 'Публичный GitHub (не задан)',
+                    ),
+                    Divider(height: 1, color: cs.outlineVariant),
+                    const _InfoRow(
+                      label: 'Проверка целостности',
+                      value: 'HTTPS + SHA-256 + подпись APK',
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

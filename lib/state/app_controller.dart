@@ -6,7 +6,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../core/models/app_settings.dart';
 import '../core/models/auth_session.dart';
+import '../core/models/custom_event.dart';
 import '../core/models/mesh_models.dart';
+import '../core/services/app_updater_service.dart';
 import '../core/services/demo_data.dart';
 import '../core/services/mesh_api_client.dart';
 import '../core/services/native_bridge.dart';
@@ -32,6 +34,7 @@ class DownloadOutcome {
 class AppController extends ChangeNotifier {
   final SettingsService _storage;
   final MeshApiClient _api;
+  final AppUpdaterService _updater;
 
   AppSettings _settings = const AppSettings();
   AuthSession? _session;
@@ -46,6 +49,7 @@ class AppController extends ChangeNotifier {
   List<SubjectMarksSummary> _subjects = [];
   final Map<String, List<MealComplex>> _mealsByDate = {};
   MealBalance? _mealBalance;
+  List<CustomEvent> _customEvents = [];
 
   /// Ephemeral virtual marks keyed by `subjectId` (resets on logout / manual clear).
   final Map<int, List<VirtualMarkEntry>> _virtualMarks = {};
@@ -60,11 +64,25 @@ class AppController extends ChangeNotifier {
   String? _scheduleError;
   String? _lastError;
 
+  // App PIN & Android Biometric Lock state
+  bool _isPinEnabled = false;
+  bool _isAppLocked = false;
+  bool _isBiometricSupported = false;
+  int? _pausedAtMs;
+  bool _suppressLifecycleLock = false;
+
+  // Notifications & Auto-updater state
+  bool _osNotificationsGranted = false;
+  int _scheduledRemindersCount = 0;
+  UpdateCheckResult? _lastUpdateCheck;
+
   AppController({
     SettingsService? storage,
     MeshApiClient? api,
+    AppUpdaterService? updater,
   })  : _storage = storage ?? SettingsService(),
-        _api = api ?? MeshApiClient();
+        _api = api ?? MeshApiClient(),
+        _updater = updater ?? AppUpdaterService();
 
   bool get initialized => _initialized;
   bool get isLoading => _isLoading;
@@ -73,6 +91,20 @@ class AppController extends ChangeNotifier {
   bool get authExpiredNotice => _authExpiredNotice;
   String? get scheduleError => _scheduleError;
   String? get lastError => _lastError;
+
+  // App lock getters
+  bool get isPinEnabled => _isPinEnabled;
+  bool get isAppLocked => _isPinEnabled && _isAppLocked && isAuthenticated;
+  bool get isBiometricSupported => _isBiometricSupported;
+  bool get canUseBiometricUnlock =>
+      _isPinEnabled && _isBiometricSupported && _settings.biometricUnlockEnabled;
+
+  // Notifications & updater getters
+  bool get osNotificationsGranted => _osNotificationsGranted;
+  int get scheduledRemindersCount => _scheduledRemindersCount;
+  UpdateCheckResult? get lastUpdateCheck => _lastUpdateCheck;
+  List<NavTabId> get activeNavTabs => _settings.navTabs;
+  List<CustomEvent> get customEvents => List.unmodifiable(_customEvents);
 
   DateTime? get lastSyncedAt => _lastSyncedAtMs > 0
       ? DateTime.fromMillisecondsSinceEpoch(_lastSyncedAtMs)
@@ -104,12 +136,37 @@ class AppController extends ChangeNotifier {
   String get selectedIso => MeshDateUtils.toIsoDate(_selectedDate);
 
   List<HomeworkItem> get homeworks => _homeworks;
-  int get pendingHomeworksCount => _homeworks.where((h) => !h.isDone).length;
+
+  /// Counts ONLY current & upcoming incomplete assignments (today and forward) —
+  /// never inflates the tab badge with old past-week homework.
+  int get pendingHomeworksCount {
+    final todayIso = MeshDateUtils.toIsoDate(DateTime.now());
+    return _homeworks
+        .where((h) => !h.isDone && h.dueDate.compareTo(todayIso) >= 0)
+        .length;
+  }
+
   List<SubjectMarksSummary> get subjects => _subjects;
   MealBalance? get mealBalance => _mealBalance;
 
-  List<LessonItem> lessonsForDate(String isoDate) =>
-      _lessonsByDate[isoDate] ?? const [];
+  List<LessonItem> lessonsForDate(String isoDate) {
+    final raw = _lessonsByDate[isoDate] ?? const [];
+    if (raw.isEmpty) return const [];
+    final hideAllExtras = !_settings.showMeshExtraEvents;
+    final hiddenKeys = _settings.hiddenAfterSchoolKeys;
+    if (!hideAllExtras && hiddenKeys.isEmpty) return raw;
+    return raw.where((l) {
+      if (!l.isExtraEvent) return true;
+      if (hideAllExtras) return false;
+      return !hiddenKeys.contains(l.hideSignature);
+    }).toList();
+  }
+
+  List<CustomEvent> customEventsForDate(DateTime date) {
+    final matches = _customEvents.where((e) => e.occursOn(date)).toList()
+      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    return matches;
+  }
 
   List<MealComplex> mealsForDate(String isoDate) =>
       _mealsByDate[isoDate] ?? const [];
@@ -139,8 +196,23 @@ class AppController extends ChangeNotifier {
 
   Future<void> init() async {
     _settings = await _storage.loadSettings();
-    unawaited(NativeBridge.setSecureScreen(_settings.hideInRecents));
-    _session = await _storage.loadSession();
+    _customEvents = await _storage.loadCustomEvents();
+
+    // Load security & OS status in parallel for instant startup
+    final secResults = await Future.wait<Object?>([
+      NativeBridge.hasAppPin(),
+      NativeBridge.isBiometricAvailable(),
+      NativeBridge.areNotificationsEnabled(),
+      _storage.loadSession(),
+    ]);
+    _isPinEnabled = secResults[0] == true;
+    _isBiometricSupported = secResults[1] == true;
+    _osNotificationsGranted = secResults[2] == true;
+    _session = secResults[3] as AuthSession?;
+
+    // Engage PIN lock immediately on cold start if a PIN is configured
+    _isAppLocked = _isPinEnabled && (_session?.isAuthenticated == true);
+    _syncWindowSecureFlag();
 
     if (_session != null && _session!.isAuthenticated) {
       if (_session!.isDemo) {
@@ -169,14 +241,24 @@ class AppController extends ChangeNotifier {
     _initialized = true;
     notifyListeners();
 
+    unawaited(_syncEventNotifications());
+
     if (_session != null && _session!.isAuthenticated && !_session!.isDemo) {
       unawaited(refreshAll());
     }
   }
 
+  void _syncWindowSecureFlag() {
+    // Also hide content in Recents automatically whenever PIN lock is active
+    final shouldSecure = _settings.hideInRecents || _isPinEnabled;
+    unawaited(NativeBridge.setSecureScreen(shouldSecure));
+  }
+
   Future<void> updateSettings(AppSettings next) async {
     final foodToggledOn = !_settings.food.enabled && next.food.enabled;
     final secureChanged = _settings.hideInRecents != next.hideInRecents;
+    final notifChanged =
+        _settings.notificationsEnabled != next.notificationsEnabled;
     final cacheDisabled =
         _settings.offlineCacheEnabled && !next.offlineCacheEnabled;
     final cacheEnabled =
@@ -185,7 +267,10 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     await _storage.saveSettings(next);
     if (secureChanged) {
-      unawaited(NativeBridge.setSecureScreen(next.hideInRecents));
+      _syncWindowSecureFlag();
+    }
+    if (notifChanged) {
+      unawaited(_syncEventNotifications());
     }
     if (cacheDisabled) {
       await clearOfflineCache();
@@ -195,6 +280,289 @@ class AppController extends ChangeNotifier {
     if (foodToggledOn && isAuthenticated && !isDemo) {
       unawaited(_loadMealsForWeek(_selectedDate));
     }
+  }
+
+  // ---------------- BOTTOM BAR & AFTER-SCHOOL CUSTOMIZATION ----------------
+
+  Future<void> setNavTabEnabled(NavTabId tab, bool enabled) async {
+    if (tab == NavTabId.profile) return; // Always keep Settings reachable
+    final current = List<NavTabId>.from(_settings.navTabs);
+    if (enabled) {
+      if (!current.contains(tab)) {
+        // Insert just before Profile so Profile stays comfortably on the right
+        final profIdx = current.indexOf(NavTabId.profile);
+        if (profIdx >= 0) {
+          current.insert(profIdx, tab);
+        } else {
+          current.add(tab);
+        }
+      }
+    } else {
+      if (current.length <= 2) return;
+      current.remove(tab);
+    }
+    await updateSettings(_settings.copyWith(navTabs: current));
+  }
+
+  Future<void> moveNavTab(int index, int delta) async {
+    final current = List<NavTabId>.from(_settings.navTabs);
+    final target = index + delta;
+    if (index < 0 ||
+        index >= current.length ||
+        target < 0 ||
+        target >= current.length) {
+      return;
+    }
+    final item = current.removeAt(index);
+    current.insert(target, item);
+    await updateSettings(_settings.copyWith(navTabs: current));
+  }
+
+  Future<void> applyNavPreset(List<NavTabId> preset) async {
+    await updateSettings(_settings.copyWith(navTabs: preset));
+  }
+
+  Future<void> hideAfterSchoolLesson(LessonItem lesson) async {
+    if (!lesson.isExtraEvent) return;
+    final next = <String>{
+      ..._settings.hiddenAfterSchoolKeys,
+      lesson.hideSignature,
+    }.toList();
+    await updateSettings(_settings.copyWith(hiddenAfterSchoolKeys: next));
+  }
+
+  Future<void> restoreAllHiddenAfterSchoolLessons() async {
+    await updateSettings(
+      _settings.copyWith(
+        hiddenAfterSchoolKeys: const [],
+        showMeshExtraEvents: true,
+      ),
+    );
+  }
+
+  // ---------------- PERSONAL EVENTS & NOTIFICATIONS ----------------
+
+  Future<void> saveCustomEvent(CustomEvent event) async {
+    final next = List<CustomEvent>.from(_customEvents);
+    final idx = next.indexWhere((e) => e.id == event.id);
+    if (idx >= 0) {
+      next[idx] = event;
+    } else {
+      next.add(event);
+    }
+    _customEvents = next;
+    notifyListeners();
+    await _storage.saveCustomEvents(next);
+
+    if (event.reminderEnabled && _settings.notificationsEnabled) {
+      if (!_osNotificationsGranted) {
+        await requestNotificationPermission();
+      }
+    }
+    await _syncEventNotifications();
+  }
+
+  Future<void> deleteCustomEvent(String eventId) async {
+    _customEvents = _customEvents.where((e) => e.id != eventId).toList();
+    notifyListeners();
+    await _storage.saveCustomEvents(_customEvents);
+    await _syncEventNotifications();
+  }
+
+  Future<void> skipCustomEventOccurrence(String eventId, String dateIso) async {
+    final idx = _customEvents.indexWhere((e) => e.id == eventId);
+    if (idx < 0) return;
+    final target = _customEvents[idx];
+    if (!target.isRecurring) {
+      await deleteCustomEvent(eventId);
+      return;
+    }
+    final nextExcluded = <String>{...target.excludedDates, dateIso}.toList()
+      ..sort();
+    await saveCustomEvent(target.copyWith(excludedDates: nextExcluded));
+  }
+
+  Future<void> toggleCustomEventEnabled(String eventId, bool enabled) async {
+    final idx = _customEvents.indexWhere((e) => e.id == eventId);
+    if (idx < 0) return;
+    await saveCustomEvent(_customEvents[idx].copyWith(enabled: enabled));
+  }
+
+  Future<bool> requestNotificationPermission() async {
+    _suppressLifecycleLock = true;
+    try {
+      final granted = await NativeBridge.requestNotificationPermission();
+      _osNotificationsGranted = granted;
+      notifyListeners();
+      if (granted) {
+        await _syncEventNotifications();
+      }
+      return granted;
+    } finally {
+      _suppressLifecycleLock = false;
+    }
+  }
+
+  Future<void> refreshNotificationPermission() async {
+    _osNotificationsGranted = await NativeBridge.areNotificationsEnabled();
+    notifyListeners();
+  }
+
+  Future<bool> sendTestNotification() async {
+    if (!_osNotificationsGranted) {
+      final ok = await requestNotificationPermission();
+      if (!ok) return false;
+    }
+    return NativeBridge.showTestNotification();
+  }
+
+  Future<void> _syncEventNotifications() async {
+    if (!_settings.notificationsEnabled || _customEvents.isEmpty) {
+      _scheduledRemindersCount = 0;
+      await NativeBridge.cancelAllNotifications();
+      notifyListeners();
+      return;
+    }
+    final payloads = CustomEvent.buildUpcomingReminders(_customEvents);
+    _scheduledRemindersCount = payloads.length;
+    await NativeBridge.scheduleNotifications(payloads);
+    notifyListeners();
+  }
+
+  // ---------------- SECURE APP PIN & ANDROID BIOMETRICS ----------------
+
+  Future<bool> setupOrChangePin(String newPin) async {
+    final saved = await NativeBridge.setAppPin(newPin);
+    if (!saved) return false;
+    _isPinEnabled = true;
+    _isAppLocked = false;
+    _isBiometricSupported = await NativeBridge.isBiometricAvailable();
+    _syncWindowSecureFlag();
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> disablePin() async {
+    await NativeBridge.clearAppPin();
+    _isPinEnabled = false;
+    _isAppLocked = false;
+    _pausedAtMs = null;
+    if (_settings.biometricUnlockEnabled) {
+      _settings = _settings.copyWith(biometricUnlockEnabled: false);
+      await _storage.saveSettings(_settings);
+    }
+    _syncWindowSecureFlag();
+    notifyListeners();
+  }
+
+  Future<PinVerifyResult> verifyPin(
+    String pin, {
+    bool unlockOnSuccess = false,
+  }) async {
+    final res = await NativeBridge.verifyAppPin(pin);
+    if (res.ok && unlockOnSuccess) {
+      _isAppLocked = false;
+      _pausedAtMs = null;
+      notifyListeners();
+    }
+    return res;
+  }
+
+  Future<int> getPinLockoutSeconds() => NativeBridge.getPinLockoutSec();
+
+  Future<bool> unlockWithBiometric() async {
+    if (!canUseBiometricUnlock) return false;
+    _suppressLifecycleLock = true;
+    try {
+      final ok = await NativeBridge.authenticateBiometric(
+        title: 'Вход в МЭШап',
+        subtitle: 'Подтвердите отпечаток пальца для разблокировки',
+        negativeText: 'Ввести ПИН-код',
+      );
+      if (ok) {
+        _isAppLocked = false;
+        _pausedAtMs = null;
+        notifyListeners();
+      }
+      return ok;
+    } finally {
+      _suppressLifecycleLock = false;
+    }
+  }
+
+  Future<bool> toggleBiometricUnlock(bool enable) async {
+    if (!_isPinEnabled) return false;
+    if (!enable) {
+      await updateSettings(_settings.copyWith(biometricUnlockEnabled: false));
+      return true;
+    }
+    final avail = await NativeBridge.isBiometricAvailable();
+    _isBiometricSupported = avail;
+    if (!avail) {
+      notifyListeners();
+      return false;
+    }
+    _suppressLifecycleLock = true;
+    try {
+      final verified = await NativeBridge.authenticateBiometric(
+        title: 'Подключение отпечатка пальца',
+        subtitle: 'Приложите палец, чтобы включить вход по биометрии',
+        negativeText: 'Отмена',
+      );
+      if (verified) {
+        await updateSettings(_settings.copyWith(biometricUnlockEnabled: true));
+      }
+      return verified;
+    } finally {
+      _suppressLifecycleLock = false;
+    }
+  }
+
+  void lockAppNow() {
+    if (!_isPinEnabled || !isAuthenticated) return;
+    _isAppLocked = true;
+    notifyListeners();
+  }
+
+  void handleLifecyclePaused() {
+    if (!_isPinEnabled || !isAuthenticated || _suppressLifecycleLock) return;
+    _pausedAtMs ??= DateTime.now().millisecondsSinceEpoch;
+    if (_settings.autoLockSeconds <= 0 && !_isAppLocked) {
+      _isAppLocked = true;
+      notifyListeners();
+    }
+  }
+
+  void handleLifecycleResumed() {
+    unawaited(refreshNotificationPermission());
+    if (!_isPinEnabled || !isAuthenticated || _suppressLifecycleLock) return;
+    final paused = _pausedAtMs;
+    _pausedAtMs = null;
+    if (paused == null || _isAppLocked) return;
+    final elapsedSec =
+        (DateTime.now().millisecondsSinceEpoch - paused) ~/ 1000;
+    if (elapsedSec >= _settings.autoLockSeconds) {
+      _isAppLocked = true;
+      notifyListeners();
+    }
+  }
+
+  /// Safe PIN recovery: wipes PIN AND completely logs out (erases encrypted
+  /// mos.ru token, cookies, and offline cache) so no stranger can bypass PIN.
+  Future<void> forgotPinResetAll() async {
+    await disablePin();
+    await logout();
+  }
+
+  // ---------------- GITHUB RELEASES AUTO-UPDATER STUB ----------------
+
+  Future<UpdateCheckResult> checkForAppUpdates() async {
+    final res = await _updater.checkForUpdates(
+      channel: _settings.updateChannel,
+    );
+    _lastUpdateCheck = res;
+    notifyListeners();
+    return res;
   }
 
   Future<void> resetInterfaceSettings() async {
@@ -344,12 +712,17 @@ class AppController extends ChangeNotifier {
     _virtualMarks.clear();
     _authExpiredNotice = false;
     _isOfflineBanner = false;
+    _isAppLocked = false;
+    _pausedAtMs = null;
     _lastSyncedAtMs = 0;
     _cacheSizeBytes = 0;
     _scheduleError = null;
     _lastError = null;
     notifyListeners();
 
+    await NativeBridge.clearAppPin();
+    _isPinEnabled = false;
+    _syncWindowSecureFlag();
     await _storage.saveSession(null);
     await _storage.clearCache();
     await NativeBridge.clearAndroidCookies();
@@ -463,8 +836,8 @@ class AppController extends ChangeNotifier {
       final sunStr = MeshDateUtils.toIsoDate(sunday);
 
       final now = DateTime.now();
-      final hwFrom = MeshDateUtils.toIsoDate(now.subtract(const Duration(days: 5)));
-      final hwTo = MeshDateUtils.toIsoDate(now.add(const Duration(days: 16)));
+      final hwFrom = MeshDateUtils.toIsoDate(now.subtract(const Duration(days: 2)));
+      final hwTo = MeshDateUtils.toIsoDate(now.add(const Duration(days: 18)));
 
       // Run all data loads independently so one endpoint error never breaks others.
       Object? eventsErr;

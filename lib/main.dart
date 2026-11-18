@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'core/theme/mesh_theme.dart';
 import 'state/app_controller.dart';
+import 'ui/screens/app_lock_screen.dart';
 import 'ui/screens/auth_screen.dart';
 import 'ui/screens/home_shell.dart';
 
@@ -17,19 +18,31 @@ class MeshUpApp extends StatefulWidget {
   State<MeshUpApp> createState() => _MeshUpAppState();
 }
 
-class _MeshUpAppState extends State<MeshUpApp> {
+class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
   final AppController _ctrl = AppController();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _ctrl.init();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ctrl.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _ctrl.handleLifecyclePaused();
+    } else if (state == AppLifecycleState.resumed) {
+      _ctrl.handleLifecycleResumed();
+    }
   }
 
   @override
@@ -41,6 +54,7 @@ class _MeshUpAppState extends State<MeshUpApp> {
         final theme = MeshTheme.buildTheme(settings);
         final overlay = MeshTheme.overlayStyleFor(settings);
         SystemChrome.setSystemUIOverlayStyle(overlay);
+        final locked = _ctrl.initialized && _ctrl.isAppLocked;
 
         return MaterialApp(
           title: 'МЭШап',
@@ -53,7 +67,20 @@ class _MeshUpAppState extends State<MeshUpApp> {
               color: theme.scaffoldBackgroundColor,
               child: MediaQuery(
                 data: mq.copyWith(textScaler: TextScaler.linear(scale)),
-                child: child ?? const SizedBox.shrink(),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Offstage(
+                      offstage: locked,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                    if (locked)
+                      AppLockScreen(
+                        key: const ValueKey('app_lock_gate'),
+                        ctrl: _ctrl,
+                      ),
+                  ],
+                ),
               ),
             );
           },
