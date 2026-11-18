@@ -65,6 +65,7 @@ class AppController extends ChangeNotifier {
     _mealsByDate.clear();
     _subjects = [];
     _homeworks = [];
+    _historyFrom = null;
     _mealBalance = null;
     _loadedWeeks.clear();
     _loadingWeeks.clear();
@@ -110,6 +111,16 @@ class AppController extends ChangeNotifier {
     if (_nativeFeeds.length > 72) _nativeFeeds.remove(_nativeFeeds.keys.first);
     notifyListeners();
     if (!s.isDemo) await _persistCache();
+  }
+
+  Future<List<GiftRecipient>> giftRecipients() async {
+    final s = _session, child = activeChild, epoch = _nativeEpoch;
+    if (s == null || child == null)
+      throw const MeshApiException('Требуется вход в МЭШ');
+    if (s.isDemo) return const [GiftRecipient(1, 'Демо-одноклассник')];
+    final list = await _api.fetchGiftRecipients(s, child);
+    if (epoch != _nativeEpoch || child.id != activeChild?.id) return [];
+    return list;
   }
 
   Future<void> refreshSchoolVisits() async {
@@ -343,6 +354,35 @@ class AppController extends ChangeNotifier {
   String get selectedIso => MeshDateUtils.toIsoDate(_selectedDate);
 
   List<HomeworkItem> get homeworks => _homeworks;
+  DateTime? _historyFrom;
+  DateTime get homeworkHistoryFrom =>
+      _historyFrom ??
+      MeshDateUtils.dateOnly(DateTime.now()).subtract(const Duration(days: 2));
+
+  Future<void> loadEarlierHomework() async {
+    final s = _session, child = activeChild, epoch = _nativeEpoch;
+    if (s == null || child == null || s.isDemo) return;
+    final end = homeworkHistoryFrom.subtract(const Duration(days: 1));
+    final start = end.subtract(const Duration(days: 27));
+    final fetched = await _api.fetchHomeworks(s,
+        studentId: child.id,
+        from: MeshDateUtils.toIsoDate(start),
+        to: MeshDateUtils.toIsoDate(end));
+    if (epoch != _nativeEpoch) return;
+    _historyFrom = start;
+    _homeworks = _mergeHomework(fetched, _homeworks);
+    notifyListeners();
+    await _persistCache();
+  }
+
+  List<HomeworkItem> _mergeHomework(
+          Iterable<HomeworkItem> older, Iterable<HomeworkItem> fresh) =>
+      {
+        for (final h in [...older, ...fresh])
+          (h.id.isNotEmpty
+              ? h.id
+              : '${h.subjectId}/${h.dueDate}/${h.description}'): h
+      }.values.toList();
 
   /// Counts ONLY current & upcoming incomplete assignments (today and forward) —
   /// never inflates the tab badge with old past-week homework.
@@ -358,6 +398,22 @@ class AppController extends ChangeNotifier {
 
   Iterable<LessonItem> get cachedLessons =>
       _lessonsByDate.values.expand((day) => day);
+
+  Map<String, List<String>> _dayOrders = {};
+  String get dayOrderOwner =>
+      isDemo ? 'demo' : '${_profile?.profileId}:${activeChild?.id}';
+  List<String> orderForDay(String iso) =>
+      _dayOrders['$dayOrderOwner/$iso'] ?? const [];
+  Future<void> setDayOrder(String owner, String iso, List<String> keys) async {
+    if (owner != dayOrderOwner || activeChild == null) return;
+    final key = '$owner/$iso';
+    final next = Map.of(_dayOrders)..remove(key);
+    if (keys.isNotEmpty) next[key] = List.of(keys);
+    if (next.length > 120) next.remove(next.keys.first);
+    _dayOrders = next;
+    notifyListeners();
+    await _storage.saveDayOrders(next);
+  }
 
   List<LessonItem> lessonsForDate(String isoDate) {
     final raw = _lessonsByDate[isoDate] ?? const [];
@@ -408,10 +464,12 @@ class AppController extends ChangeNotifier {
       _storage.loadCustomEvents(),
       _storage.loadTrackedOlympiads(),
       _storage.loadPinnedMaterials(),
+      _storage.loadDayOrders(),
     ]);
     _customEvents = localLists[0] as List<CustomEvent>;
     _trackedOlympiads = localLists[1] as List<TrackedOlympiad>;
     _pinnedMaterials = localLists[2] as List<PinnedMaterial>;
+    _dayOrders = localLists[3] as Map<String, List<String>>;
 
     // Load security & OS status in parallel for instant startup
     final secResults = await Future.wait<Object?>([
@@ -1404,9 +1462,8 @@ class AppController extends ChangeNotifier {
               to: hwTo,
             );
             if (epoch != _nativeEpoch) return;
-            if (res.isNotEmpty || _homeworks.isEmpty) {
-              _homeworks = res;
-            }
+            _homeworks = _mergeHomework(
+                _homeworks.where((h) => h.dueDate.compareTo(hwFrom) < 0), res);
           } catch (_) {}
         }(),
         () async {

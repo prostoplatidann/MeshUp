@@ -32,6 +32,10 @@ extension NativeMeshApi on MeshApiClient {
         includeAuthToken: false));
   }
 
+  Future<List<GiftRecipient>> fetchGiftRecipients(
+          AuthSession session, ChildAccount child) =>
+      _SectionReader(this, session, child, DateTime.now(), 1).giftRecipients();
+
   Future<List<SectionRecord>> fetchNativeFeed(
           AuthSession session, ChildAccount child, MeshFeed feed,
           {required DateTime date, int groupId = 0, int page = 1}) =>
@@ -52,9 +56,18 @@ class _SectionReader {
   int? get grade =>
       int.tryParse(RegExp(r'\d+').firstMatch(child.className)?.group(0) ?? '');
   Map<String, String> get student => {'student_id': '${child.id}'};
+  Map<String, String> familyHeaders() => {
+        ...api._headers(session, includeAuthToken: false, jsonBody: true),
+        // A student reads their own diary. Never substitute a student ID/role
+        // for a parent session reading their selected child's resources.
+        if (session.normalizedRole == 'student' && child.id > 0)
+          'Profile-Id': '${child.id}',
+        if (session.normalizedRole == 'student' && session.roleId.isEmpty)
+          'X-Mes-RoleId': '1',
+      };
   Future<dynamic> get(String path, [Map<String, String> q = const {}]) =>
-      api._getJson(Uri.https('school.mos.ru', path, q), session,
-          includeAuthToken: false);
+      api._getJsonWithHeaders(
+          Uri.https('school.mos.ru', path, q), familyHeaders());
   Future<dynamic> portfolio(String path,
       [Map<String, String> q = const {}]) async {
     if (!MeshApiClient.isValidPersonUuid(person))
@@ -62,6 +75,11 @@ class _SectionReader {
     final raw = await api._getJsonWithHeaders(
         Uri.https('school.mos.ru', '/portfolio/app/persons/$person/$path', q),
         api._portfolioHeaders(session));
+    if (raw is! Map ||
+        !raw.containsKey('data') ||
+        (raw['result'] != null && raw['result'] != 'OK')) {
+      throw const MeshApiException('Портфолио вернуло неожиданный ответ');
+    }
     return raw['data'];
   }
 
@@ -73,14 +91,14 @@ class _SectionReader {
           subsystem: 'webnews',
           mesRole: session.roleId.isEmpty ? '1' : session.roleId,
           includeAuthToken: false);
-  Future<dynamic> search(
-      String host, String path, Map<String, dynamic> body) async {
-    final req = http.Request('POST', Uri.https(host, path))
+  Future<dynamic> search(String host, String path, Map<String, dynamic> body,
+      [Map<String, String>? query]) async {
+    final req = http.Request('POST', Uri.https(host, path, query))
       ..followRedirects = false
-      ..headers.addAll(api._headers(session,
-          includeAuthToken: false,
-          subsystem: host == 'school.mos.ru' ? 'familyweb' : null,
-          jsonBody: true))
+      ..headers.addAll(host == 'school.mos.ru'
+          ? familyHeaders()
+          : api._headers(session,
+              includeAuthToken: false, subsystem: null, jsonBody: true))
       ..body = jsonEncode(body);
     final r = await api._http
         .send(req)
@@ -92,21 +110,34 @@ class _SectionReader {
     return jsonDecode(utf8.decode(r.bodyBytes));
   }
 
-  Future<List<Map<String, dynamic>>> dayItems() async =>
-      objects(await api._getJson(
-          Uri.https('uchebnik.mos.ru',
-              '/gateway/77/ej/plan/family/v1/schedule_items/by_date', {
-            'person_id': person,
-            'date': iso,
-            'with_course_calendar_info': 'true',
-            'with_group_class_subject_info': 'true'
-          }),
-          session,
-          subsystem: 'libw',
-          includeAuthToken: false));
+  List<Map<String, dynamic>> rowsOf(dynamic raw) {
+    if (raw is! List)
+      throw const MeshApiException('МЭШ вернула неожиданный формат списка');
+    return objects(raw);
+  }
+
+  void requirePerson() {
+    if (!MeshApiClient.isValidPersonUuid(person))
+      throw const MeshApiException('В профиле ученика нет идентификатора МЭШ');
+  }
+
+  Future<List<Map<String, dynamic>>> dayItems() async {
+    requirePerson();
+    return rowsOf(await api._getJson(
+        Uri.https('uchebnik.mos.ru',
+            '/gateway/77/ej/plan/family/v1/schedule_items/by_date', {
+          'person_id': person,
+          'date': iso,
+          'with_course_calendar_info': 'true',
+          'with_group_class_subject_info': 'true'
+        }),
+        session,
+        subsystem: 'libw',
+        includeAuthToken: false));
+  }
 
   Future<Map> currentYear() async {
-    final years = objects(await get('/api/ej/core/family/v1/academic_years'));
+    final years = rowsOf(await get('/api/ej/core/family/v1/academic_years'));
     final y = years.where((y) => y['current_year'] == true).firstOrNull ??
         years
             .where((y) =>
@@ -165,6 +196,42 @@ class _SectionReader {
         links: {if (SectionRecord.validLink(url)) 'Открыть материал': url});
   }
 
+  Future<Map> gameProfile() async {
+    requirePerson();
+    final p = await get('/api/gamification/v1/profiles', {'personId': person});
+    if (p is! Map || p['id'] is! int || p['balance'] is! num) {
+      throw const MeshApiException('МЭШ не вернула игровой профиль ученика');
+    }
+    return p;
+  }
+
+  Future<List<GiftRecipient>> giftRecipients() async {
+    if (child.classUid.isEmpty)
+      throw const MeshApiException('В профиле не указан идентификатор класса');
+    final self = await gameProfile();
+    final peers = rowsOf(
+        await search('school.mos.ru', '/api/gamification/v1/persons/search', {
+      'sorting': {'orderBy': 'firstName', 'direction': 'ASC'},
+      'filters': {
+        'classUid': child.classUid,
+        'isReceiveRewardsAllowed': true,
+        'isShowRewardsAllowed': true
+      }
+    }));
+    return [
+      for (final r in peers)
+        if (r['id'] is int &&
+            r['id'] != self['id'] &&
+            r['isReceiveRewardsAllowed'] == true &&
+            r['isShowRewardsAllowed'] == true)
+          GiftRecipient(
+              r['id'] as int,
+              [displayValue(r['firstName']), displayValue(r['lastName'])]
+                  .join(' ')
+                  .trim())
+    ].where((p) => p.name.isNotEmpty).toList();
+  }
+
   Future<List<SectionRecord>> load(MeshFeed feed, int groupId) async {
     const rank = '/api/ej/rating/v1/rank';
     final personQ = {'personId': person};
@@ -217,7 +284,7 @@ class _SectionReader {
           for (final r in objects(await get('$rank/rankShort', {
             ...personQ,
             'beginDate': MeshDateUtils.toIsoDate(
-                date.subtract(const Duration(days: 28))),
+                date.subtract(const Duration(days: 27))),
             'endDate': iso
           })))
             SectionRecord('Позиция в классе',
@@ -271,6 +338,13 @@ class _SectionReader {
                   displayValue(r['name'] ??
                       r['culturalInstitutionName'] ??
                       r['organizationName']),
+                  reference: feed == MeshFeed.portfolioEvents
+                      ? displayValue(r['id'])
+                      : feed == MeshFeed.awards &&
+                              displayValue(r['entityType']).toLowerCase() ==
+                                  'event'
+                          ? displayValue(r['entityId'])
+                          : '',
                   description: displayValue(r['description']),
                   group: displayValue(
                       r['subjects'] ?? r['culturalInstitutionType']),
@@ -336,6 +410,7 @@ class _SectionReader {
                   }))
         ];
       case MeshFeed.tests:
+        requirePerson();
         final raw = await get('/api/ej/plan/family/v1/test_lessons/period', {
           'student_profile_id': '${child.id}',
           'student_person_id': person,
@@ -343,8 +418,11 @@ class _SectionReader {
               MeshDateUtils.toIsoDate(date.subtract(const Duration(days: 30))),
           'to': MeshDateUtils.toIsoDate(date.add(const Duration(days: 45)))
         });
+        if (raw is! Map || !raw.containsKey('items') || raw['error'] != null) {
+          throw const MeshApiException('МЭШ не вернула список контрольных');
+        }
         return [
-          for (final t in objects(raw['items']))
+          for (final t in rowsOf(raw['items'] ?? const []))
             SectionRecord(
                 displayValue(t['name'] ??
                     t['title'] ??
@@ -361,8 +439,15 @@ class _SectionReader {
         ];
       case MeshFeed.exams:
         return [
-          for (final e in objects(await portfolio('govexams/list/')))
-            SectionRecord(displayValue(e['name']),
+          for (final e in rowsOf(await portfolio('govexams/list/')))
+            SectionRecord(
+                [displayValue(e['formaGia']), displayValue(e['name'])]
+                    .where((s) => s.isNotEmpty)
+                    .join(' · '),
+                kind: ['ОГЭ', 'ЕГЭ', 'ГВЭ']
+                        .contains(displayValue(e['formaGia']).toUpperCase())
+                    ? 'Государственный экзамен'
+                    : 'Итоговая аттестация',
                 group: displayValue(e['name']),
                 day: nativeDate(e['date']),
                 facts: facts({
@@ -377,25 +462,30 @@ class _SectionReader {
               'independent-diagnostic-grouped', {'count': '100'})))
             for (final d in objects(y['diagnostics']?['diagnostic']))
               SectionRecord(displayValue(d['name']),
+                  kind: 'Диагностика',
+                  year: displayValue(y['learningYear']),
                   group: displayValue(d['subject']),
                   day: nativeDate(d['eventDate']),
                   facts: facts({
                     'Балл': d['resultValue'],
+                    'Учебный год': y['learningYear'],
                     'Максимум': d['maxResult'],
                     'Процент': d['percentResult'],
                     'Уровень': d['levelType']
                   }))
         ];
       case MeshFeed.debts:
+        if (child.classUnitId <= 0)
+          throw const MeshApiException('В профиле ученика не указан класс');
         final y = await currentYear();
         return [
-          for (final d in objects(await get(
+          for (final d in rowsOf(await get(
               '/api/ej/core/family/v1/academic_debts', {
             'class_unit_ids': '${child.classUnitId}',
             'academic_year_id': '${y['id']}'
           })))
-            if (d['student_profile_id'] == child.id ||
-                d['student_id'] == child.id ||
+            if (displayValue(d['student_profile_id'] ?? d['student_id']) ==
+                    '${child.id}' ||
                 person.isNotEmpty &&
                     (d['person_id'] == person || d['personId'] == person))
               SectionRecord(displayValue(d['subject_name'] ?? d['name']),
@@ -454,8 +544,11 @@ class _SectionReader {
         ];
       case MeshFeed.planResources:
         final g = child.groups.where((g) => g.id == groupId).firstOrNull;
-        if (g == null) return [];
-        final dated = objects(await get(
+        if (g == null || child.schoolId <= 0)
+          throw const MeshApiException(
+              'В профиле не указана школа или учебная группа');
+        requirePerson();
+        final dated = rowsOf(await get(
             '/api/family/web/v1/programs/lesson_plan', {
           ...student,
           'group_id': '$groupId',
@@ -482,9 +575,11 @@ class _SectionReader {
             session,
             mesRole: session.normalizedRole,
             includeAuthToken: false);
+        if (item is! Map)
+          throw const MeshApiException('МЭШ не вернула карточку урока');
         final planId = item['plan_id'];
         if (planId is! int) return [];
-        final plans = objects(await get('/api/ej/plan/family/v1/lesson_plans', {
+        final plans = rowsOf(await get('/api/ej/plan/family/v1/lesson_plans', {
           'plan_id': '$planId',
           'school_id': '${child.schoolId}',
           'ignore_owner': 'true',
@@ -519,10 +614,17 @@ class _SectionReader {
                         })
         ];
       case MeshFeed.books:
+        requirePerson();
         final raw =
             await get('/api/education_books/v1/issued_materials', personQ);
+        if (raw is! Map ||
+            raw['books'] is! List ||
+            (raw['personId'] != null && raw['personId'] != person)) {
+          throw const MeshApiException(
+              'МЭШ не вернула книжный фонд этого ученика');
+        }
         return [
-          for (final b in objects(raw['books']))
+          for (final b in rowsOf(raw['books']))
             SectionRecord(
                 displayValue(b['title'] ?? b['name'] ?? b['bookName']),
                 group: displayValue(b['subject']),
@@ -670,14 +772,22 @@ class _SectionReader {
             .map(material)
             .toList();
       case MeshFeed.workbooks:
-        return objects(await api._getJson(
-                Uri.https('school.mos.ru',
-                    '/api/ej/workbook/v1/workBook/latest', personQ),
-                session,
-                subsystem: 'studentportfolioweb',
-                includeAuthToken: false))
-            .map(material)
-            .toList();
+        requirePerson();
+        final raw = await api._getJsonWithHeaders(
+            Uri.https('school.mos.ru', '/api/ej/workbook/v1/workBook/latest',
+                personQ),
+            {
+              ...api._portfolioHeaders(session),
+              if (session.roleId.isNotEmpty)
+                'X-Mes-RoleId': session.roleId
+              else if (session.normalizedRole == 'student')
+                'X-Mes-RoleId': '1',
+            });
+        // Both captures together only establish the empty array. There is no
+        // verified notebook schema or launch/save operation yet.
+        if (raw is List && raw.isEmpty) return [];
+        throw const MeshApiException(
+            'Формат электронной тетради ещё не подтверждён');
       case MeshFeed.compilations:
         final out = <SectionRecord>[];
         final blocks = await library('/cms/api/v5/main_page');
@@ -697,25 +807,41 @@ class _SectionReader {
         }
         return out;
       case MeshFeed.gameProfile:
+        final p = await gameProfile();
+        return [
+          SectionRecord('Баланс звёзд', value: (p['balance'] as num).toDouble())
+        ];
       case MeshFeed.challenges:
-      case MeshFeed.prizes:
+      case MeshFeed.sentGifts:
       case MeshFeed.gameRank:
-        final prof = await get('/api/gamification/v1/profiles', personQ);
-        final id = prof['id'];
-        if (id is! int) return [];
-        if (feed == MeshFeed.gameProfile)
-          return [
-            SectionRecord('Баланс кристаллов',
-                facts: facts({'Кристаллы': prof['balance']}))
-          ];
+      case MeshFeed.prizes:
         final works = feed == MeshFeed.challenges,
             rating = feed == MeshFeed.gameRank;
+        final gifts = feed == MeshFeed.prizes;
+        final self = gifts ? null : await gameProfile();
+        final id = self?['id'];
+        final pagination = {'pageNumber': page, 'pageSize': 50};
+        if (feed == MeshFeed.sentGifts) {
+          final history = await search(
+              'school.mos.ru', '/api/gamification/v1/profiles/$id/rewards', {
+            'pagination': pagination,
+            'sorting': {'orderBy': 'purchasedAt', 'direction': 'DESC'}
+          }, {
+            'from': 'ME',
+            'to': 'OTHERS'
+          });
+          return [
+            for (final r in rowsOf(history['content']))
+              SectionRecord(displayValue(r['name']),
+                  day: nativeDate(r['purchasedAt']))
+          ];
+        }
         if (rating && child.classUid.isEmpty) return [];
         final raw = await search(
             'school.mos.ru',
             '/api/gamification/v1/${works ? 'profiles/$id/works/search' : rating ? 'persons/rating' : 'rewards/search'}',
             {
-              'pagination': {'pageNumber': page, 'pageSize': 50},
+              'pagination': pagination,
               'sorting': {
                 'orderBy': works
                     ? 'publishedAt'
@@ -738,24 +864,38 @@ class _SectionReader {
                               '${MeshDateUtils.toIsoDate(DateTime(date.year, date.month + 1, 0))}T23:59:59'
                         }
                       : {
-                          'rewardTypes': ['GIFT', 'PARTNER_GIFT'],
+                          'rewardTypes': ['GIFT'],
                           'statuses': ['ACTIVE'],
                           'isEmptyHidden': true
                         }
             });
         return [
-          for (final r in objects(raw['content']))
-            if (!rating || r['profileId'] == id)
-              SectionRecord(
-                  rating ? 'Место в рейтинге' : displayValue(r['name']),
+          for (final r in rowsOf(raw['content']))
+            if (rating && r['profileId'] == id)
+              SectionRecord('Место в игровом рейтинге',
+                  value: (r['rating'] as num?)?.toDouble())
+            else if (gifts &&
+                r['rewardType'] == 'GIFT' &&
+                r['status'] == 'ACTIVE' &&
+                r['id'] is int &&
+                r['points'] is num &&
+                r['balance'] != 0)
+              SectionRecord(displayValue(r['name']),
+                  reference: displayValue(r['id']),
+                  value: (r['points'] as num).toDouble())
+            else if (works)
+              SectionRecord(displayValue(r['name']),
+                  kind: displayValue(r['workType']),
+                  reference: displayValue(r['id']),
                   description: displayValue(r['description']),
-                  day: nativeDate(r['publishedAt']),
-                  facts: facts({
-                    'Баллы': r['points'] ?? r['spentPoints'],
-                    'Статус': r['executionStatus'] ?? r['status'],
-                    'Место': r['rating'],
-                    'До': r['executionEndedAt']
-                  }))
+                  until: nativeDate(r['executionEndedAt']),
+                  value: (r['points'] as num?)?.toDouble(),
+                  facts: facts({'Выполнение': r['executionStatus']}),
+                  links: {
+                    for (final e in links(r['materials']).entries)
+                      if (MeshApiClient.isTrustedMeshUri(Uri.parse(e.value)))
+                        e.key: e.value
+                  })
         ];
       case MeshFeed.help:
         return meshHelpEntries;

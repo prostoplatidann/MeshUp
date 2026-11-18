@@ -26,16 +26,21 @@ class _RecordCard extends StatelessWidget {
   final SectionRecord record;
   final IconData icon;
   final AppController ctrl;
-  const _RecordCard(this.record, {required this.icon, required this.ctrl});
+  final VoidCallback? edit;
+  const _RecordCard(this.record,
+      {required this.icon, required this.ctrl, this.edit});
   @override
   Widget build(BuildContext context) {
     final r = record, cs = Theme.of(context).colorScheme;
     final meta = [
       r.group,
-      MeshDateUtils.formatDateRangeRu(r.day, r.until),
+      r.kind == 'Диагностика' || r.kind == 'Государственный экзамен'
+          ? MeshDateUtils.formatRuDate(r.day)
+          : MeshDateUtils.formatDateRangeRu(r.day, r.until),
       r.kind
     ].where((s) => s.isNotEmpty).join(' · ');
     return Card(
+        color: r.kind == 'Государственный экзамен' ? cs.primaryContainer : null,
         child: Padding(
             padding: const EdgeInsets.all(14),
             child:
@@ -62,6 +67,11 @@ class _RecordCard extends StatelessWidget {
                   Padding(
                       padding: const EdgeInsets.only(top: 3),
                       child: Text('${e.key}: ${e.value}')),
+              if (edit != null)
+                TextButton.icon(
+                    onPressed: edit,
+                    icon: const Icon(Icons.edit_calendar),
+                    label: const Text('Изменить событие')),
               for (final link in r.links.entries)
                 if (SectionRecord.validLink(link.value))
                   TextButton.icon(
@@ -130,8 +140,6 @@ class _RankView extends StatelessWidget {
   const _RankView(this.rows);
   @override
   Widget build(BuildContext context) {
-    final max =
-        rows.fold<double>(1, (m, r) => (r.value ?? 0) > m ? r.value! : m);
     return Column(children: [
       for (final r in rows)
         Card(
@@ -145,15 +153,9 @@ class _RankView extends StatelessWidget {
                               ? '${r.title} · ${MeshDateUtils.formatDayMonthShort(r.day)}'
                               : r.title,
                           style: Theme.of(context).textTheme.titleMedium),
-                      if (r.value != null) ...[
-                        Text('#${r.value!.toInt()}',
+                      if (r.value != null)
+                        Text('${r.value!.toInt()} место',
                             style: Theme.of(context).textTheme.headlineSmall),
-                        Semantics(
-                            label: 'Место ${r.value!.toInt()}',
-                            child: LinearProgressIndicator(
-                                value: ((max + 1 - r.value!) / max)
-                                    .clamp(0.0, 1.0)))
-                      ],
                       for (final e in r.facts.entries)
                         if (e.key != 'Место') Text('${e.key}: ${e.value}'),
                     ])))

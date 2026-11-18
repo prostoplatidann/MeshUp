@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'custom_events_screen.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/native_section.dart';
@@ -8,12 +9,38 @@ import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
 
 part 'native_section_views.dart';
+part 'rank_history.dart';
+part 'game_screen.dart';
 
 typedef _FeedTab = ({String label, List<MeshFeed> sources});
 
+String sectionError(Object e) {
+  if (e is TimeoutException) return 'МЭШ не ответила вовремя';
+  if (e is FormatException || e is TypeError)
+    return 'Неожиданный формат ответа МЭШ';
+  if (e is MeshApiException)
+    return switch (e.statusCode) {
+      401 => 'Требуется повторный вход в МЭШ',
+      403 => 'Доступ ограничен для этой роли',
+      404 => 'Источник недоступен (404)',
+      _ => e.message
+    };
+  return 'Не удалось связаться с МЭШ';
+}
+
+String _sourceName(MeshFeed feed) => switch (feed) {
+      MeshFeed.books => 'Книжный фонд',
+      MeshFeed.planResources => 'Ресурсы программы',
+      MeshFeed.tests => 'График контрольных',
+      MeshFeed.dayControls => 'Контрольные на сегодня',
+      MeshFeed.exams => 'Государственные экзамены',
+      MeshFeed.diagnostics => 'Диагностики',
+      MeshFeed.debts => 'Задолженности',
+      _ => ''
+    };
+
 Future<void> openNativeSection(
-        BuildContext context, AppController ctrl, SchoolTileId tile,
-        {int initialTab = 0}) =>
+        BuildContext context, AppController ctrl, SchoolTileId tile) =>
     Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => ListenableBuilder(
             listenable: ctrl,
@@ -40,8 +67,6 @@ Future<void> openNativeSection(
                     SchoolTileId.schoolNews ||
                     SchoolTileId.schoolEvents =>
                       SchoolNewsEventsScreen(ctrl, tile),
-                    SchoolTileId.meshLibrary =>
-                      MeshLibraryScreen(ctrl, initialTab: initialTab),
                     SchoolTileId.gamification => GamificationScreen(ctrl),
                     SchoolTileId.meshHelp => MeshHelpScreen(ctrl),
                     _ => throw ArgumentError.value(
@@ -124,7 +149,7 @@ class TestsAndExamsScreen extends _SectionScreen {
             const [
               (
                 label: 'Предстоящие',
-                sources: [MeshFeed.tests, MeshFeed.dayControls]
+                sources: [MeshFeed.tests, MeshFeed.dayControls, MeshFeed.exams]
               ),
               (
                 label: 'Прошедшие',
@@ -185,35 +210,6 @@ class SchoolNewsEventsScreen extends _SectionScreen {
               (label: 'Афиша', sources: [MeshFeed.events])
             ],
             initialTab: t == SchoolTileId.schoolEvents ? 2 : 0);
-}
-
-class MeshLibraryScreen extends _SectionScreen {
-  MeshLibraryScreen(AppController c, {int initialTab = 0})
-      : super(
-            c,
-            SchoolTileId.meshLibrary,
-            Icons.auto_stories_outlined,
-            const [
-              (label: 'К урокам сегодня', sources: [MeshFeed.lessonMaterials]),
-              (label: 'Каталог', sources: [MeshFeed.materials]),
-              (label: 'Подборки', sources: [MeshFeed.compilations]),
-              (label: 'Курсы', sources: [MeshFeed.courses]),
-              (label: 'Тетради', sources: [MeshFeed.workbooks]),
-              (label: 'История', sources: [MeshFeed.history])
-            ],
-            initialTab: initialTab);
-}
-
-class GamificationScreen extends _SectionScreen {
-  GamificationScreen(AppController c)
-      : super(c, SchoolTileId.gamification, Icons.diamond_outlined, const [
-          (
-            label: 'Баланс и место',
-            sources: [MeshFeed.gameProfile, MeshFeed.gameRank]
-          ),
-          (label: 'Челленджи', sources: [MeshFeed.challenges]),
-          (label: 'Награды', sources: [MeshFeed.prizes])
-        ]);
 }
 
 class MeshHelpScreen extends _SectionScreen {
@@ -280,10 +276,7 @@ class _SectionState extends State<_SectionScreen> {
       try {
         await ctrl.refreshNativeFeed(f, date, _byGroup(f) ? groupId : 0, page);
       } catch (e) {
-        if (mounted && run == generation)
-          errors[f] = e is MeshApiException && e.statusCode == 403
-              ? 'Доступ ограничен для этой роли'
-              : 'Не удалось обновить данные';
+        if (mounted && run == generation) errors[f] = sectionError(e);
       }
     }));
     if (mounted && run == generation) setState(() => busy = false);
@@ -317,6 +310,8 @@ class _SectionState extends State<_SectionScreen> {
           f == MeshFeed.affiliations && kind.isEmpty;
     }
     final today = MeshDateUtils.toIsoDate(date);
+    if (f == MeshFeed.exams && r.day.isNotEmpty)
+      return (tab == 0) == (r.day.compareTo(today) >= 0);
     if (f == MeshFeed.tests &&
         widget.tile != SchoolTileId.yearCalendar &&
         r.day.isNotEmpty)
@@ -338,6 +333,17 @@ class _SectionState extends State<_SectionScreen> {
     if (feeds.contains(MeshFeed.tests) &&
         widget.tile != SchoolTileId.yearCalendar) {
       return [
+        for (final e in ctrl.customEvents)
+          if (e.enabled && e.isExam)
+            SectionRecord(e.title,
+                day: e.dateIso,
+                kind: 'Личное событие',
+                reference: e.id,
+                description: e.note,
+                facts: {
+                  'Время': e.timeRangeLabel,
+                  if (e.place.isNotEmpty) 'Место': e.place
+                }),
         for (final l in ctrl.cachedLessons)
           if (_isTest(l.courseLessonType) ||
               l.marks.any((m) => m.isControlWork))
@@ -385,11 +391,20 @@ class _SectionState extends State<_SectionScreen> {
   @override
   Widget build(BuildContext context) {
     final tile = widget.tile, cs = Theme.of(context).colorScheme;
+    final eventNames = {
+      for (final r in snapshot(MeshFeed.portfolioEvents)?.records ??
+          const <SectionRecord>[])
+        if (r.reference.isNotEmpty) r.reference: r.title
+    };
     final all = <SectionRecord>[
       for (final f in feeds)
         for (var p = 1; p <= page; p++)
           for (final r in snapshot(f, p)?.records ?? const <SectionRecord>[])
-            if (relevant(f, r)) r,
+            if (relevant(f, r))
+              if (f != MeshFeed.awards)
+                r
+              else
+                ...[describeAward(r, eventNames)].nonNulls,
       for (final r in localRows())
         if (!feeds.contains(MeshFeed.tests) || relevant(MeshFeed.tests, r)) r
     ];
@@ -418,32 +433,26 @@ class _SectionState extends State<_SectionScreen> {
             '${r.title} ${r.group} ${r.kind} ${r.description} ${r.facts.values.join(' ')}'
                 .toLowerCase()
                 .contains(query.trim().toLowerCase()) &&
-            seen.add('${r.title}|${r.group}|${r.year}|${r.day}|${r.facts}'))
+            seen.add(
+                '${r.title}|${r.group}|${r.year}|${r.kind}|${r.day}|${r.facts}|${r.reference}'))
         .toList();
     if (tile == SchoolTileId.testAndExams ||
         tile == SchoolTileId.academicDebts ||
         feeds.contains(MeshFeed.events))
       rows.sort(
           (a, b) => tab == 1 ? b.day.compareTo(a.day) : a.day.compareTo(b.day));
-    final last = feeds
-        .map((f) => snapshot(f)?.savedAt)
-        .whereType<int>()
-        .toList()
-      ..sort();
     final calendar = tile == SchoolTileId.yearCalendar && tab == 0;
-    final todayLessons = feeds.contains(MeshFeed.lessonMaterials)
-        ? ctrl.lessonsForDate(MeshDateUtils.toIsoDate(date))
-        : null;
-    final pager = feeds.length == 1 &&
-        {
-          MeshFeed.materials,
-          MeshFeed.courses,
-          MeshFeed.history,
-          MeshFeed.news,
-          MeshFeed.prizes,
-          MeshFeed.challenges
-        }.contains(feeds.first) &&
-        !ctrl.isDemo;
+    final pager =
+        feeds.length == 1 && feeds.first == MeshFeed.news && !ctrl.isDemo;
+    final partial = errors.isNotEmpty &&
+        (all.isNotEmpty ||
+            feeds.any((f) => !errors.containsKey(f) && snapshot(f) != null));
+    final emptyBooks = feeds.contains(MeshFeed.books) &&
+        errors.isEmpty &&
+        feeds.every((f) => snapshot(f) != null);
+    final isExamTab = (tile == SchoolTileId.testAndExams ||
+            tile == SchoolTileId.academicDebts) &&
+        tab != 2;
     return Scaffold(
         appBar: AppBar(title: Text(tile.title), actions: [
           IconButton(
@@ -478,7 +487,17 @@ class _SectionState extends State<_SectionScreen> {
                                     selected: tab == i,
                                     onSelected: (_) => choose(i)))
                         ])),
-                  if (!calendar)
+                  if (isExamTab)
+                    Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                            onPressed: () => showCustomEventEditorSheet(
+                                context, ctrl,
+                                exam: true, initialDate: DateTime.now()),
+                            icon: const Icon(Icons.event_available),
+                            label: const Text(
+                                'Добавить свой экзамен или событие'))),
+                  if (!calendar && !feeds.contains(MeshFeed.rankHistory))
                     Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: TextField(
@@ -553,44 +572,41 @@ class _SectionState extends State<_SectionScreen> {
                     ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.cloud_off_outlined),
-                        title: Text(errors.values.toSet().join(' · ')),
-                        subtitle: last.isEmpty
-                            ? null
-                            : Text(
-                                'Сохранённые данные: ${MeshDateUtils.formatActualAsOf(DateTime.fromMillisecondsSinceEpoch(last.first))}'),
+                        title: Text(partial
+                            ? 'Часть источников недоступна'
+                            : 'Источник недоступен'),
+                        subtitle: Text([
+                          for (final e in errors.entries)
+                            [_sourceName(e.key), e.value]
+                                .where((s) => s.isNotEmpty)
+                                .join(': '),
+                          if (errors.keys.any((f) => snapshot(f) != null))
+                            'Показаны последние сохранённые данные',
+                        ].toSet().join('\n')),
                         trailing: IconButton(
                             tooltip: 'Повторить',
                             icon: const Icon(Icons.refresh),
                             onPressed: () => load(force: true))),
-                  if (todayLessons != null)
-                    for (final l in todayLessons)
-                      for (final m in l.materials)
-                        if ('${l.subjectName} ${m.title}'
-                                .toLowerCase()
-                                .contains(query.toLowerCase()) &&
-                            (group.isEmpty || group == l.subjectName))
-                          Card(
-                              child: ListTile(
-                                  leading:
-                                      const Icon(Icons.play_lesson_outlined),
-                                  title: Text(m.title),
-                                  subtitle: Text(l.subjectName),
-                                  onTap: () => openCdzMaterial(context, ctrl,
-                                      material: m, lessonToRefreshLrs: l))),
                   if (calendar && rows.any((r) => r.kind == 'Год'))
                     _YearView(rows)
                   else if (tile == SchoolTileId.finalMarks && rows.isNotEmpty)
                     _FinalTable(rows)
                   else if (tile == SchoolTileId.classRating && rows.isNotEmpty)
-                    _RankView(rows)
+                    (tab == 1 ? _RankHistory(rows, date) : _RankView(rows))
                   else
                     for (final r in rows)
-                      _RecordCard(r, icon: widget.icon, ctrl: ctrl),
+                      _RecordCard(r,
+                          icon: widget.icon,
+                          ctrl: ctrl,
+                          edit: r.kind == 'Личное событие'
+                              ? () => showCustomEventEditorSheet(context, ctrl,
+                                  existing: ctrl.customEvents
+                                      .firstWhere((e) => e.id == r.reference))
+                              : null),
                   if (!busy &&
                       rows.isEmpty &&
-                      !(todayLessons?.any((l) => l.materials.isNotEmpty) ??
-                          false) &&
-                      errors.length < feeds.length)
+                      errors.isEmpty &&
+                      feeds.every((f) => snapshot(f) != null))
                     Padding(
                         padding: const EdgeInsets.symmetric(vertical: 32),
                         child: Column(children: [
@@ -599,17 +615,15 @@ class _SectionState extends State<_SectionScreen> {
                           Text(
                               query.isNotEmpty || group.isNotEmpty
                                   ? 'Ничего не найдено'
-                                  : '${widget.tabs[tab].label}: записей пока нет',
+                                  : emptyBooks
+                                      ? 'Этих данных, кажется, нет даже в официальном клиенте МЭШ'
+                                      : '${widget.tabs[tab].label}: записей пока нет',
                               textAlign: TextAlign.center)
                         ])),
                   if (pager &&
                       !busy &&
                       errors.isEmpty &&
-                      (snapshot(feeds.first, page)?.records.length ?? 0) >=
-                          (feeds.first == MeshFeed.prizes ||
-                                  feeds.first == MeshFeed.challenges
-                              ? 50
-                              : 30))
+                      (snapshot(feeds.first, page)?.records.length ?? 0) >= 30)
                     TextButton(
                         onPressed: () {
                           page++;

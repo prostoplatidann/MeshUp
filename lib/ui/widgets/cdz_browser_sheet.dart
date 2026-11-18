@@ -131,10 +131,12 @@ class NativeWebFallbackFooter extends StatelessWidget {
   final AppController ctrl;
   final String url;
   final String label;
+  final Future<void> Function()? onReturn;
   const NativeWebFallbackFooter(
       {super.key,
       required this.ctrl,
       required this.url,
+      this.onReturn,
       this.label = 'Не хватает данных? Открыть страницу в МЭШ'});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -146,8 +148,10 @@ class NativeWebFallbackFooter extends StatelessWidget {
             padding: const EdgeInsets.only(top: 14),
             child: Center(
                 child: TextButton.icon(
-              onPressed: () => openMeshSectionUrl(context, ctrl,
-                  title: 'Веб-версия МЭШ', url: url),
+              onPressed: () async {
+                await openMeshSectionUrl(context, ctrl, title: 'Веб-версия МЭШ', url: url);
+                if (context.mounted) await onReturn?.call();
+              },
               icon: const Icon(Icons.open_in_browser, size: 17),
               label: Text(label, textAlign: TextAlign.center),
             )));

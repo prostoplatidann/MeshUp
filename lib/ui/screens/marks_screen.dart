@@ -375,17 +375,6 @@ class _MarksScreenState extends State<MarksScreen> {
         const SizedBox(height: 10),
 
         // Optional MESH extras (disabled by default) + Final Marks summary banner
-        if (s.isMeshExtraEnabled(MeshExtraShortcut.marksWorkbooks)) ...[
-          _MarksShortcutCard(
-            icon: Icons.auto_stories_rounded,
-            title: 'Электронные тетради',
-            subtitle: 'Курсы и рабочие тетради Библиотеки МЭШ',
-            onTap: () => openNativeSection(
-                context, ctrl, SchoolTileId.meshLibrary,
-                initialTab: 4),
-          ),
-          const SizedBox(height: 8),
-        ],
         if (s.isMeshExtraEnabled(MeshExtraShortcut.marksRating)) ...[
           _MarksShortcutCard(
             icon: Icons.leaderboard_rounded,

@@ -11,7 +11,19 @@ import '../widgets/cdz_browser_sheet.dart';
 import '../widgets/clickable_homework_text.dart';
 import '../widgets/pinned_materials_widgets.dart';
 
-enum _HwFilter { upcoming, tomorrow, withCdz, done }
+enum _HwFilter { upcoming, tomorrow, withCdz, all, unfinished, done }
+
+List<HomeworkItem> homeworkByStatus(
+        List<HomeworkItem> all, HomeworkStatus status) =>
+    all
+        .where((h) =>
+            status == HomeworkStatus.all ||
+            h.isDone == (status == HomeworkStatus.done))
+        .toList()
+      ..sort((a, b) {
+        final day = a.dueDate.compareTo(b.dueDate);
+        return day != 0 ? day : a.subjectName.compareTo(b.subjectName);
+      });
 
 /// Ensures default «Задания» view strictly shows current & upcoming assignments
 /// (`dueDate >= todayIso`) sorted today -> tomorrow -> upcoming, never surfacing
@@ -41,7 +53,11 @@ class HomeworksScreen extends StatefulWidget {
 }
 
 class _HomeworksScreenState extends State<HomeworksScreen> {
-  _HwFilter _filter = _HwFilter.upcoming;
+  _HwFilter _preset = _HwFilter.upcoming;
+  _HwFilter get _filter => widget.ctrl.settings.showHomeworkPresets
+      ? _preset
+      : _HwFilter.values.byName(widget.ctrl.settings.homeworkStatus.name);
+  bool _historyBusy = false;
   bool _searchOpen = false;
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
@@ -77,15 +93,11 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
             .toList()
           ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
         break;
+      case _HwFilter.all:
+      case _HwFilter.unfinished:
       case _HwFilter.done:
-        final upcomingDone = all
-            .where((h) => h.isDone && h.dueDate.compareTo(todayIso) >= 0)
-            .toList()
-          ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-        base = upcomingDone.isNotEmpty
-            ? upcomingDone
-            : (all.where((h) => h.isDone).toList()
-              ..sort((a, b) => b.dueDate.compareTo(a.dueDate)));
+        base =
+            homeworkByStatus(all, HomeworkStatus.values.byName(_filter.name));
         break;
     }
 
@@ -146,7 +158,10 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: widget.ctrl, builder: (context, _) => _body(context));
+
+  Widget _body(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final ctrl = widget.ctrl;
     final s = ctrl.settings;
@@ -236,6 +251,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
               padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
               child: Row(
                 children: [
+                  if (s.showHomeworkPresets) ...[
                   _chip(
                     _HwFilter.upcoming,
                     upcomingCount > 0
@@ -246,6 +262,11 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                   _chip(_HwFilter.tomorrow, 'На завтра'),
                   const SizedBox(width: 8),
                   _chip(_HwFilter.withCdz, 'С ЦДЗ'),
+                  const SizedBox(width: 8),
+                  ],
+                  _chip(_HwFilter.all, 'Все задания'),
+                  const SizedBox(width: 8),
+                  _chip(_HwFilter.unfinished, 'Невыполненные'),
                   const SizedBox(width: 8),
                   _chip(_HwFilter.done, 'Выполненные'),
                 ],
@@ -292,6 +313,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                             ),
                           ),
                         ],
+                        _olderButton(),
                         NativeWebFallbackFooter(
                             ctrl: ctrl,
                             url:
@@ -324,6 +346,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                           ),
                           const SizedBox(height: 12),
                         ],
+                        _olderButton(),
                         NativeWebFallbackFooter(
                             ctrl: ctrl,
                             url:
@@ -335,6 +358,35 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
         ],
       ),
     );
+  }
+
+  Widget _olderButton() {
+    final c = widget.ctrl;
+    if (c.isDemo ||
+        ![_HwFilter.all, _HwFilter.done, _HwFilter.unfinished]
+            .contains(_filter)) {
+      return const SizedBox.shrink();
+    }
+    return TextButton.icon(
+        icon: const Icon(Icons.history),
+        label: Text(_historyBusy
+            ? 'Загружаем…'
+            : 'Раньше ${MeshDateUtils.formatRuDate(MeshDateUtils.toIsoDate(c.homeworkHistoryFrom))}'),
+        onPressed: _historyBusy
+            ? null
+            : () async {
+                setState(() => _historyBusy = true);
+                try {
+                  await c.loadEarlierHomework();
+                } catch (_) {
+                  if (mounted)
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content:
+                            Text('Не удалось загрузить предыдущий месяц')));
+                } finally {
+                  if (mounted) setState(() => _historyBusy = false);
+                }
+              });
   }
 
   Widget _chip(_HwFilter f, String label) {
@@ -354,7 +406,14 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
       selectedColor: cs.primary,
       backgroundColor: cs.surfaceContainerHigh,
       side: BorderSide(color: selected ? cs.primary : cs.outline),
-      onSelected: (_) => setState(() => _filter = f),
+      onSelected: (_) {
+        setState(() => _preset = f);
+        final status =
+            HomeworkStatus.values.where((s) => s.name == f.name).firstOrNull;
+        if (status != null)
+          widget.ctrl.updateSettings(
+              widget.ctrl.settings.copyWith(homeworkStatus: status));
+      },
     );
   }
 }

@@ -104,6 +104,28 @@ class SettingsService {
     await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
   }
 
+  // Local per-student layout, deliberately outside the exported settings.
+  static const _orderKey = 'meshup.schedule_order.v1';
+  Future<Map<String, List<String>>> loadDayOrders() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final data = jsonDecode(prefs.getString(_orderKey) ?? '{}') as Map;
+      return {
+        for (final e in data.entries.take(120))
+          if (e.key is String && e.value is List)
+            e.key as String:
+                (e.value as List).whereType<String>().take(300).toList()
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveDayOrders(Map<String, List<String>> orders) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_orderKey, jsonEncode(orders));
+  }
+
   /// Loads [AuthSession] from hardware-backed Android Keystore (AES-256-GCM).
   /// Automatically migrates & permanently erases any legacy v1.0 plaintext session.
   Future<AuthSession?> loadSession() async {

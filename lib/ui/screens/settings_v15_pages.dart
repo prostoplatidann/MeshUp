@@ -1021,7 +1021,6 @@ class OptionalMeshExtrasPage extends StatelessWidget {
   static const List<SchoolTileId> _studyOptionalTiles = [
     SchoolTileId.finalMarks,
     SchoolTileId.classRating,
-    SchoolTileId.meshLibrary,
     SchoolTileId.testAndExams,
     SchoolTileId.projectWorks,
     SchoolTileId.academicDebts,

@@ -26,8 +26,6 @@ IconData iconForSchoolTile(SchoolTileId tile) {
       return Icons.leaderboard_rounded;
     case SchoolTileId.finalMarks:
       return Icons.verified_outlined;
-    case SchoolTileId.meshLibrary:
-      return Icons.local_library_outlined;
     case SchoolTileId.testAndExams:
       return Icons.fact_check_outlined;
     case SchoolTileId.projectWorks:

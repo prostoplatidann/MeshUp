@@ -19,6 +19,7 @@ class CustomEvent {
   final String? endDateIso; // Optional end date for recurring schedule
   final List<int> weekdays; // 1..7 (Monday..Sunday) for EventRepeatMode.weekly
   final List<String> excludedDates; // Skipped single occurrences (YYYY-MM-DD)
+  final bool isExam;
   final bool placeAfterLessons;
   final bool reminderEnabled;
   final int reminderMinutesBefore; // 0, 5, 10, 15, 30, 60, 120
@@ -37,6 +38,7 @@ class CustomEvent {
     this.endDateIso,
     this.weekdays = const [],
     this.excludedDates = const [],
+    this.isExam = false,
     this.placeAfterLessons = true,
     this.reminderEnabled = true,
     this.reminderMinutesBefore = 15,
@@ -198,6 +200,7 @@ class CustomEvent {
     bool clearEndDate = false,
     List<int>? weekdays,
     List<String>? excludedDates,
+    bool? isExam,
     bool? placeAfterLessons,
     bool? reminderEnabled,
     int? reminderMinutesBefore,
@@ -216,6 +219,7 @@ class CustomEvent {
       endDateIso: clearEndDate ? null : (endDateIso ?? this.endDateIso),
       weekdays: weekdays ?? this.weekdays,
       excludedDates: excludedDates ?? this.excludedDates,
+      isExam: isExam ?? this.isExam,
       placeAfterLessons: placeAfterLessons ?? this.placeAfterLessons,
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
       reminderMinutesBefore:
@@ -237,6 +241,7 @@ class CustomEvent {
         'endDateIso': endDateIso,
         'weekdays': weekdays,
         'excludedDates': excludedDates,
+        'isExam': isExam,
         'placeAfterLessons': placeAfterLessons,
         'reminderEnabled': reminderEnabled,
         'reminderMinutesBefore': reminderMinutesBefore,
@@ -278,6 +283,7 @@ class CustomEvent {
           : null,
       weekdays: rawDays,
       excludedDates: rawExcl,
+      isExam: json['isExam'] == true,
       placeAfterLessons: json['placeAfterLessons'] is bool
           ? json['placeAfterLessons'] as bool
           : true,

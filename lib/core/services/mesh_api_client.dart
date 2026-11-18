@@ -1529,7 +1529,7 @@ class MeshApiClient {
         }
       } catch (_) {}
     }
-    return const [];
+    throw const MeshApiException('Не удалось загрузить задания за период');
   }
 
   Future<bool> setHomeworkDone(

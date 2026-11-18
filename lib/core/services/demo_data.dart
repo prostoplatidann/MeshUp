@@ -169,18 +169,20 @@ class DemoData {
               facts: const {'Рейтинг': '4.8', 'Автор': 'Редакция библиотеки'})
         ],
       MeshFeed.gameProfile => const [
-          SectionRecord('Баланс кристаллов', facts: {'Кристаллы': '125'})
+          SectionRecord('Баланс звёзд', value: 125)
         ],
       MeshFeed.gameRank => const [
-          SectionRecord('Место в рейтинге', facts: {'Место': '4'})
+          SectionRecord('Место в рейтинге', value: 4)
         ],
       MeshFeed.challenges => [
           SectionRecord('Пять задач за неделю',
-              until: next, facts: const {'Баллы': '25'})
+              reference: '1', until: next, value: 25)
         ],
       MeshFeed.prizes => const [
-          SectionRecord('Значок исследователя', facts: {'Баллы': '80'})
+          SectionRecord('Значок исследователя', reference: '1', value: 80),
+          SectionRecord('Созвездие', reference: '2', value: 200)
         ],
+      MeshFeed.sentGifts => [],
       MeshFeed.help => meshHelpEntries,
     };
   }

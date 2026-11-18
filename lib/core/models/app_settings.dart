@@ -158,6 +158,8 @@ enum ThemePresetId {
 }
 
 /// All available bottom navigation bar items (user can add, remove, and reorder).
+enum HomeworkStatus { all, unfinished, done }
+
 enum NavTabId {
   schedule,
   homeworks,
@@ -203,7 +205,6 @@ enum SchoolTileId {
   // --- Optional MESH subsystems from captured API (disabled by default) ---
   classRating,
   finalMarks,
-  meshLibrary,
   testAndExams,
   projectWorks,
   academicDebts,
@@ -239,8 +240,6 @@ extension SchoolTileMeta on SchoolTileId {
         return 'Рейтинг в классе';
       case SchoolTileId.finalMarks:
         return 'Итоговые оценки';
-      case SchoolTileId.meshLibrary:
-        return 'Библиотека МЭШ и эл. тетради';
       case SchoolTileId.testAndExams:
         return 'Контрольные и экзамены';
       case SchoolTileId.projectWorks:
@@ -284,8 +283,6 @@ extension SchoolTileMeta on SchoolTileId {
         return 'Место по среднему баллу в классе и по отдельным предметам';
       case SchoolTileId.finalMarks:
         return 'Сводная таблица триместровых, полугодовых и годовых оценок';
-      case SchoolTileId.meshLibrary:
-        return 'Каталог uchebnik.mos.ru, курсы, назначенные материалы и тетради';
       case SchoolTileId.testAndExams:
         return 'График контрольных работ, диагностики МЦКО и экзамены ГИА';
       case SchoolTileId.projectWorks:
@@ -299,7 +296,7 @@ extension SchoolTileMeta on SchoolTileId {
       case SchoolTileId.studentPortfolio:
         return 'Учёба, Наука, Спорт/ГТО, Творчество, Культура, Профессия';
       case SchoolTileId.gamification:
-        return 'Кристаллы, челленджи, турниры, магазин наград и подарки МЭШ';
+        return 'Задания за звёзды и подарки одноклассникам';
       case SchoolTileId.schoolNews:
         return 'Лента новостей школы и подписки на каналы МЭШ';
       case SchoolTileId.schoolEvents:
@@ -318,8 +315,6 @@ extension SchoolTileMeta on SchoolTileId {
         return 'https://school.mos.ru/diary/marks/rating';
       case SchoolTileId.finalMarks:
         return 'https://school.mos.ru/diary/marks/final-marks';
-      case SchoolTileId.meshLibrary:
-        return 'https://uchebnik.mos.ru/main';
       case SchoolTileId.testAndExams:
         return 'https://school.mos.ru/diary/study/test-works';
       case SchoolTileId.projectWorks:
@@ -363,19 +358,12 @@ class MeshExtraShortcut {
     required this.url,
   });
 
-  static const String marksWorkbooks = 'marks_workbooks';
   static const String marksRating = 'marks_rating';
   static const String marksExamsDebts = 'marks_exams_debts';
   static const String homeworksProjects = 'homeworks_projects';
   static const String scheduleYearCalendar = 'schedule_year_calendar';
 
   static const List<MeshExtraShortcut> all = [
-    MeshExtraShortcut(
-      id: marksWorkbooks,
-      title: '«Электронные тетради» во вкладке «Оценки»',
-      subtitle: 'Плашка быстрого перехода к курсам и тетрадям Библиотеки МЭШ',
-      url: 'https://uchebnik.mos.ru/courses',
-    ),
     MeshExtraShortcut(
       id: marksRating,
       title: '«Рейтинг в классе» во вкладке «Оценки»',
@@ -565,6 +553,8 @@ class AppSettings {
   final bool showProfileHiddenTabs;
   final List<DiaryBadge> hiddenBadges;
   bool showsBadge(DiaryBadge id) => !hiddenBadges.contains(id);
+  final bool showHomeworkPresets;
+  final HomeworkStatus homeworkStatus;
   final bool showBreaks;
   final bool showLessonTimer;
   final bool showLessonTopicOnCard;
@@ -650,6 +640,8 @@ class AppSettings {
     this.showOlympiadDocuments = true,
     this.showProfileHiddenTabs = true,
     this.hiddenBadges = const [],
+    this.showHomeworkPresets = true,
+    this.homeworkStatus = HomeworkStatus.all,
     this.showBreaks = true,
     this.showLessonTimer = true,
     this.showLessonTopicOnCard = false,
@@ -807,6 +799,8 @@ class AppSettings {
     bool? showOlympiadDocuments,
     bool? showProfileHiddenTabs,
     List<DiaryBadge>? hiddenBadges,
+    bool? showHomeworkPresets,
+    HomeworkStatus? homeworkStatus,
     bool? showBreaks,
     bool? showLessonTimer,
     bool? showLessonTopicOnCard,
@@ -899,6 +893,8 @@ class AppSettings {
       hiddenBadges: hiddenBadges ?? this.hiddenBadges,
       showProfileHiddenTabs:
           showProfileHiddenTabs ?? this.showProfileHiddenTabs,
+      showHomeworkPresets: showHomeworkPresets ?? this.showHomeworkPresets,
+      homeworkStatus: homeworkStatus ?? this.homeworkStatus,
       showBreaks: showBreaks ?? this.showBreaks,
       showLessonTimer: showLessonTimer ?? this.showLessonTimer,
       showLessonTopicOnCard:
@@ -1023,6 +1019,8 @@ class AppSettings {
         'showOlympiadDocuments': showOlympiadDocuments,
         'showProfileHiddenTabs': showProfileHiddenTabs,
         'hiddenBadges': hiddenBadges.map((b) => b.name).toList(),
+        'showHomeworkPresets': showHomeworkPresets,
+        'homeworkStatus': homeworkStatus.name,
         'showBreaks': showBreaks,
         'showLessonTimer': showLessonTimer,
         'showLessonTopicOnCard': showLessonTopicOnCard,
@@ -1230,6 +1228,11 @@ class AppSettings {
           for (final b in DiaryBadge.values)
             if ((json['hiddenBadges'] as List).contains(b.name)) b
       ],
+      showHomeworkPresets: readBool('showHomeworkPresets', true),
+      homeworkStatus: HomeworkStatus.values
+              .where((s) => s.name == json['homeworkStatus'])
+              .firstOrNull ??
+          HomeworkStatus.all,
       showBreaks: readBool('showBreaks', true),
       showLessonTimer: readBool('showLessonTimer', true),
       showLessonTopicOnCard: readBool('showLessonTopicOnCard', false),

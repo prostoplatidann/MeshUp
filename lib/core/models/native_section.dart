@@ -41,6 +41,7 @@ enum MeshFeed {
   challenges,
   prizes,
   gameRank,
+  sentGifts,
   help,
 }
 
@@ -74,11 +75,12 @@ String nativeDate(dynamic value) {
 /// Whitelisted presentation data only. Never persist raw API payloads, names
 /// of classmates, request headers, or signed launch URLs with credentials.
 class SectionRecord {
-  final String title, group, year, day, until, kind, description;
+  final String title, group, year, day, until, kind, description, reference;
   final Map<String, String> facts, links;
   final double? value;
   const SectionRecord(this.title,
-      {this.group = '',
+      {this.reference = '',
+      this.group = '',
       this.year = '',
       this.day = '',
       this.until = '',
@@ -99,6 +101,7 @@ class SectionRecord {
 
   Map<String, dynamic> toJson() => {
         'title': title,
+        if (reference.isNotEmpty) 'reference': reference,
         'group': group,
         'year': year,
         'day': day,
@@ -117,6 +120,7 @@ class SectionRecord {
       };
   factory SectionRecord.fromJson(Map j) =>
       SectionRecord(displayValue(j['title']),
+          reference: displayValue(j['reference']),
           group: displayValue(j['group']),
           year: displayValue(j['year']),
           day: nativeDate(j['day']),
@@ -126,6 +130,45 @@ class SectionRecord {
           value: (j['value'] as num?)?.toDouble(),
           facts: Map<String, String>.from(j['facts'] ?? {}),
           links: Map<String, String>.from(j['links'] ?? {}));
+}
+
+/// A reward type (e.g. «Призёр») is not an achievement description. Join
+/// only explicit Event IDs from this student's portfolio, never names/dates.
+SectionRecord? describeAward(SectionRecord award, Map<String, String> events) {
+  final event = events[award.reference] ?? '';
+  final name = award.title.toLowerCase().replaceAll('ё', 'е').trim();
+  final generic = const {
+    'призер',
+    'победитель',
+    'участник',
+    'лауреат',
+    'победа',
+    'грамота',
+    'диплом',
+    'сертификат',
+    'благодарность',
+    'награда',
+    'медаль',
+    'финалист',
+    'дипломант'
+  };
+  if (event.isEmpty &&
+      generic.contains(name) &&
+      award.description.trim().isEmpty) return null;
+  return SectionRecord(event.isEmpty ? award.title : '$event — ${award.title}',
+      day: award.day,
+      kind: award.kind,
+      group: award.group,
+      description: award.description,
+      links: award.links,
+      facts: award.facts);
+}
+
+/// Shown only in the active gift picker. Never stored in diary/backup JSON.
+class GiftRecipient {
+  final int id;
+  final String name;
+  const GiftRecipient(this.id, this.name);
 }
 
 class SectionSnapshot {

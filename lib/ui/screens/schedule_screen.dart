@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/custom_event.dart';
 import '../../core/models/mesh_models.dart';
+import '../../core/models/schedule_day.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/filename_formatter.dart';
@@ -561,14 +562,10 @@ class _DayScheduleList extends StatelessWidget {
     final customEvents = s.showCustomEventsInSchedule
         ? ctrl.customEventsForDate(date)
         : const <CustomEvent>[];
-    final inlineCustom =
-        customEvents.where((e) => !e.placeAfterLessons).toList();
-    final afterCustom =
-        customEvents.where((e) => e.placeAfterLessons).toList();
-    final hasAfterBlock =
-        afterSchoolMesh.isNotEmpty || afterCustom.isNotEmpty;
-    final hasAnyItem =
-        lessons.isNotEmpty || inlineCustom.isNotEmpty || hasAfterBlock;
+    final owner = ctrl.dayOrderOwner;
+    final day =
+        ScheduleDay(allVisibleLessons, customEvents, ctrl.orderForDay(iso));
+    final hasAnyItem = day.entries.isNotEmpty;
 
     final dayMeals = ctrl.mealsForDate(iso);
     final loadingWeek = ctrl.isWeekLoading(date) || ctrl.isLoading;
@@ -600,6 +597,34 @@ class _DayScheduleList extends StatelessWidget {
               ),
             ),
           ),
+          if (hasAnyItem)
+            PopupMenuButton<String>(
+              tooltip: 'Порядок событий дня',
+              icon: const Icon(Icons.sort),
+              onSelected: (mode) async {
+                if (mode == 'manual') {
+                  final order = await _editDayOrder(context, day);
+                  if (order != null) await ctrl.setDayOrder(owner, iso, order);
+                } else {
+                  await ctrl.setDayOrder(owner, iso,
+                      mode == 'group' ? [ScheduleDay.groupedKey] : []);
+                }
+              },
+              itemBuilder: (_) => [
+                CheckedPopupMenuItem(
+                    value: 'time',
+                    checked: ctrl.orderForDay(iso).isEmpty,
+                    child: const Text('Всё по времени')),
+                CheckedPopupMenuItem(
+                    value: 'manual',
+                    checked: !day.grouped && ctrl.orderForDay(iso).isNotEmpty,
+                    child: const Text('Расставить вручную…')),
+                CheckedPopupMenuItem(
+                    value: 'group',
+                    checked: day.grouped,
+                    child: const Text('С блоком «После уроков»')),
+              ],
+            ),
           InkWell(
             borderRadius: BorderRadius.circular(8),
             onTap: () => onShiftWeek(-7),
@@ -708,70 +733,18 @@ class _DayScheduleList extends StatelessWidget {
     final children = <Widget>[headerRow];
     final cardGap = s.compactCards ? 7.0 : 10.0;
 
-    for (var i = 0; i < lessons.length; i++) {
-      final lesson = lessons[i];
-      final prev = i > 0 ? lessons[i - 1] : null;
-      final live = _liveTimerFor(lesson, prev, now);
-
-      children.add(
-        _LessonCard(
-          ctrl: ctrl,
-          indexNumber: i + 1,
-          lesson: lesson,
-          liveStatus: live,
-        ),
-      );
-
-      if (i < lessons.length - 1) {
-        final next = lessons[i + 1];
-        final breakNumber = i + 1;
-        final endMin = MeshDateUtils.minutesFromHhMm(lesson.endTime);
-        final startMin = MeshDateUtils.minutesFromHhMm(next.startTime);
-        final diffMin = (endMin != null && startMin != null && startMin > endMin)
-            ? startMin - endMin
-            : null;
-        final breakMeals = _mealsForBreak(breakNumber, dayMeals);
-
-        if (breakMeals.isNotEmpty) {
-          children.add(
-            _FoodBreakCard(
-              breakNumber: breakNumber,
-              startTime: lesson.endTime,
-              endTime: next.startTime,
-              minutes: diffMin,
-              complexes: breakMeals,
-              onOpenFullMenu: onOpenSchoolFood,
-            ),
-          );
-        } else if (s.showBreaks && diffMin != null && diffMin > 0) {
-          children.add(
-            _BreakDividerRow(
-              minutes: diffMin,
-              startTime: lesson.endTime,
-              endTime: next.startTime,
-              compact: s.compactCards,
-            ),
-          );
-        } else {
-          children.add(SizedBox(height: cardGap));
-        }
-      }
+    if (day.movedLessons.isNotEmpty) {
+      children.add(const ListTile(
+          leading: Icon(Icons.swap_vert),
+          title: Text('Порядок уроков изменён'),
+          subtitle: Text('Время начала и конца осталось прежним.')));
     }
-
-    // Inline user events (when user chose not to group under «После уроков»)
-    for (final ev in inlineCustom) {
-      if (children.length > 1) children.add(SizedBox(height: cardGap));
-      children.add(
-        _CustomEventScheduleCard(
-          ctrl: ctrl,
-          event: ev,
-          dateIso: iso,
-        ),
-      );
-    }
-
-    // Dedicated «ПОСЛЕ УРОКОВ» section (MESH extra plaques + personal events)
-    if (hasAfterBlock) {
+    final official = day.chronological.where((e) => e.isLesson).toList();
+    bool afterHeader = false;
+    for (final (i, entry) in day.entries.indexed) {
+      if (i > 0) children.add(SizedBox(height: cardGap));
+      if (day.grouped && entry.afterLessons && !afterHeader) {
+        afterHeader = true;
       children.add(
         _AfterLessonsHeader(
           hasMeshExtras: afterSchoolMesh.isNotEmpty,
@@ -804,32 +777,26 @@ class _DayScheduleList extends StatelessWidget {
         ),
       );
 
-      // Merge MESH extras and user after-school events chronologically by startTime
-      final merged = <({String time, LessonItem? lesson, CustomEvent? custom})>[
-        ...afterSchoolMesh
-            .map((l) => (time: l.startTime, lesson: l, custom: null)),
-        ...afterCustom
-            .map((e) => (time: e.startTime, lesson: null, custom: e)),
-      ]..sort((a, b) => a.time.compareTo(b.time));
-
-      for (var i = 0; i < merged.length; i++) {
-        final item = merged[i];
-        if (item.lesson != null) {
-          final l = item.lesson!;
-          children.add(
-            _LessonCard(
-              ctrl: ctrl,
-              indexNumber: 0,
-              lesson: l,
-              onHideExtra: () async {
+      }
+      final lesson = entry.lesson;
+      if (lesson == null) {
+        children.add(_CustomEventScheduleCard(ctrl: ctrl, event: entry.personal!, dateIso: iso));
+        continue;
+      }
+      final number = day.lessonNumbers[entry.key] ?? 0;
+      final prev = number > 1 ? official[number - 2].lesson : null;
+      children.add(_LessonCard(ctrl: ctrl, lesson: lesson, indexNumber: number,
+          emphasizeTime: day.movedLessons.contains(entry.key),
+          liveStatus: number > 0 ? _liveTimerFor(lesson, prev, now) : null,
+          onHideExtra: !lesson.isExtraEvent ? null : () async {
                 final prevHidden = List<String>.from(
                   ctrl.settings.hiddenAfterSchoolKeys,
                 );
-                await ctrl.hideAfterSchoolLesson(l);
+                await ctrl.hideAfterSchoolLesson(lesson);
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Скрыто: ${l.subjectName}'),
+                    content: Text('Скрыто: ${lesson.subjectName}'),
                     action: SnackBarAction(
                       label: 'Вернуть',
                       onPressed: () => ctrl.updateSettings(
@@ -840,20 +807,43 @@ class _DayScheduleList extends StatelessWidget {
                     ),
                   ),
                 );
-              },
-            ),
-          );
-        } else if (item.custom != null) {
+              }));
+      // Breaks and meals belong to the real consecutive lessons, not to an
+      // arbitrary pair created by dragging. Keep their real numbers and times.
+      if (number > 0 &&
+          number < official.length &&
+          day.entries.skip(i + 1).where((e) => e.isLesson).firstOrNull?.key ==
+              official[number].key) {
+        final next = official[number].lesson!;
+        final breakNumber = number;
+        final endMin = MeshDateUtils.minutesFromHhMm(lesson.endTime);
+        final startMin = MeshDateUtils.minutesFromHhMm(next.startTime);
+        final diffMin =
+            (endMin != null && startMin != null && startMin > endMin)
+                ? startMin - endMin
+                : null;
+        final breakMeals = _mealsForBreak(breakNumber, dayMeals);
+
+        if (breakMeals.isNotEmpty) {
           children.add(
-            _CustomEventScheduleCard(
-              ctrl: ctrl,
-              event: item.custom!,
-              dateIso: iso,
+            _FoodBreakCard(
+              breakNumber: breakNumber,
+              startTime: lesson.endTime,
+              endTime: next.startTime,
+              minutes: diffMin,
+              complexes: breakMeals,
+              onOpenFullMenu: onOpenSchoolFood,
             ),
           );
-        }
-        if (i < merged.length - 1) {
-          children.add(SizedBox(height: cardGap));
+        } else if (s.showBreaks && diffMin != null && diffMin > 0) {
+          children.add(
+            _BreakDividerRow(
+              minutes: diffMin,
+              startTime: lesson.endTime,
+              endTime: next.startTime,
+              compact: s.compactCards,
+            ),
+          );
         }
       }
     }
@@ -926,12 +916,53 @@ class _BreakDividerRow extends StatelessWidget {
   }
 }
 
+Future<List<String>?> _editDayOrder(BuildContext context, ScheduleDay day) {
+  final draft = List.of(day.entries);
+  return showModalBottomSheet<List<String>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => StatefulBuilder(
+          builder: (context, update) => FractionallySizedBox(
+              heightFactor: .82,
+              child: Column(children: [
+                const ListTile(
+                    title: Text('Свой порядок на этот день'),
+                    subtitle: Text(
+                        'Перетаскивайте за ручку. Время занятий не изменится.')),
+                Expanded(
+                    child: ReorderableListView.builder(
+                        buildDefaultDragHandles: false,
+                        itemCount: draft.length,
+                        onReorder: (from, to) => update(() {
+                              draft.insert(to > from ? to - 1 : to,
+                                  draft.removeAt(from));
+                            }),
+                        itemBuilder: (_, i) => ListTile(
+                            key: ValueKey(draft[i].key),
+                            title: Text(draft[i].title),
+                            subtitle: Text(draft[i].time),
+                            trailing: ReorderableDragStartListener(
+                                index: i,
+                                child: const Padding(
+                                    padding: EdgeInsets.all(10),
+                                    child: Icon(Icons.drag_handle)))))),
+                SafeArea(
+                    top: false,
+                    child: FilledButton(
+                        onPressed: () => Navigator.pop(
+                            sheet, draft.map((e) => e.key).toList()),
+                        child: const Text('Сохранить порядок'))),
+              ]))));
+}
+
 class _LessonCard extends StatelessWidget {
   final AppController ctrl;
   final int indexNumber;
   final LessonItem lesson;
   final ({String text, double? progress})? liveStatus;
   final VoidCallback? onHideExtra;
+  final bool emphasizeTime;
 
   const _LessonCard({
     required this.ctrl,
@@ -939,6 +970,7 @@ class _LessonCard extends StatelessWidget {
     required this.lesson,
     this.liveStatus,
     this.onHideExtra,
+    this.emphasizeTime = false,
   });
 
   Future<void> _copyTeacher(BuildContext context) async {
@@ -1030,9 +1062,13 @@ class _LessonCard extends StatelessWidget {
                         Text(
                           '${lesson.startTime}–${lesson.endTime}',
                           style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: cs.onSurfaceVariant,
+                            fontSize: emphasizeTime ? 15 : 12.5,
+                            fontWeight: emphasizeTime
+                                ? FontWeight.w900
+                                : FontWeight.w500,
+                            color: emphasizeTime
+                                ? cs.primary
+                                : cs.onSurfaceVariant,
                           ),
                         ),
                       ],

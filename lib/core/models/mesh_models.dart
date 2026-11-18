@@ -1591,8 +1591,16 @@ class LessonItem {
     return candidate.replaceAll(RegExp(r'[^0-9]'), '');
   }
 
+  bool get isClassHour =>
+      RegExp(r'разговоры\s+о\s+важном', caseSensitive: false)
+          .hasMatch(subjectName);
+
   bool get isExtracurricular =>
-      source == 'AE' || source == 'EC' || source == 'EVENTS' || source == 'OLYMPIAD';
+      !isClassHour &&
+      (source == 'AE' ||
+          source == 'EC' ||
+          source == 'EVENTS' ||
+          source == 'OLYMPIAD');
 
   String? get controlBadgeLabel {
     final t = courseLessonType.trim().toUpperCase();
@@ -1611,6 +1619,7 @@ class LessonItem {
   }
 
   String? get sourceBadgeLabel {
+    if (isClassHour) return null;
     switch (source) {
       case 'AE':
         return 'Доп. образование';
@@ -1630,7 +1639,8 @@ class LessonItem {
   }
 
   /// True for after-school / non-curriculum MESH items (`AE`, `EC`, `EVENTS`, etc.).
-  bool get isExtraEvent => source.isNotEmpty && source != 'PLAN';
+  bool get isExtraEvent =>
+      !isClassHour && source.isNotEmpty && source != 'PLAN';
 
   /// Stable signature for hiding an unwanted recurring after-school MESH event.
   String get hideSignature =>

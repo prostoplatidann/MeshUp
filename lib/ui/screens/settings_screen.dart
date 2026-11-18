@@ -1505,6 +1505,15 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
                     ),
                     Divider(height: 1, color: cs.outlineVariant),
                     SwitchListTile(
+                      title: const Text('Фильтры дат в «Заданиях»'),
+                      subtitle: const Text(
+                          '«Предстоящие», «На завтра» и «С ЦДЗ». Без них выбирайте все, выполненные или невыполненные задания.'),
+                      value: s.showHomeworkPresets,
+                      onChanged: (v) => ctrl
+                          .updateSettings(s.copyWith(showHomeworkPresets: v)),
+                    ),
+                    Divider(height: 1, color: cs.outlineVariant),
+                    SwitchListTile(
                       title: const Text('Домашнее задание в карточке'),
                       subtitle: const Text(
                         'Краткий текст ДЗ сразу под названием предмета',

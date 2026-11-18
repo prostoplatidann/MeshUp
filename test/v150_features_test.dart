@@ -280,7 +280,7 @@ void main() {
             SchoolTileId.foodMenu,
             SchoolTileId.bookFund,
           ],
-          enabledMeshExtras: const [MeshExtraShortcut.marksWorkbooks],
+          enabledMeshExtras: const [MeshExtraShortcut.marksRating],
           subjectAttestationOverrides: {
             PinnedMaterial.normalizeSubjectKey('Физика'): 4,
           },
@@ -323,7 +323,7 @@ void main() {
       expect(jsonStr, isNot(contains('content://media/')));
 
       final parsed = SettingsBackupBundle.parse(jsonStr);
-      expect(parsed.appVersion, '1.6.0');
+      expect(parsed.appVersion, AppUpdaterService.currentVersion);
       expect(parsed.settings.themePreset, ThemePresetId.midnight);
       expect(parsed.settings.customBlockColor, 0xFF151C28);
       expect(parsed.settings.schoolTiles, [
@@ -333,7 +333,7 @@ void main() {
         SchoolTileId.bookFund,
       ]);
       expect(
-        parsed.settings.isMeshExtraEnabled(MeshExtraShortcut.marksWorkbooks),
+        parsed.settings.isMeshExtraEnabled(MeshExtraShortcut.marksRating),
         isTrue,
       );
       expect(parsed.settings.enabledOptionalMeshCount, 2);
