@@ -4,6 +4,7 @@ import '../models/app_settings.dart';
 import '../models/auth_session.dart';
 import '../models/custom_event.dart';
 import '../models/mesh_models.dart';
+import '../models/olympiad_models.dart';
 import 'native_bridge.dart';
 
 class CachedDiarySnapshot {
@@ -13,6 +14,7 @@ class CachedDiarySnapshot {
   final List<SubjectMarksSummary> subjects;
   final Map<String, List<MealComplex>> mealsByDate;
   final MealBalance? mealBalance;
+  final OlympiadsSnapshot olympiads;
   final int updatedAtMs;
   final int sizeBytes;
 
@@ -23,6 +25,7 @@ class CachedDiarySnapshot {
     this.subjects = const [],
     this.mealsByDate = const {},
     this.mealBalance,
+    this.olympiads = const OlympiadsSnapshot(),
     this.updatedAtMs = 0,
     this.sizeBytes = 0,
   });
@@ -45,7 +48,8 @@ class CachedDiarySnapshot {
       homeworks.isNotEmpty ||
       subjects.isNotEmpty ||
       cachedMealDaysCount > 0 ||
-      mealBalance != null;
+      mealBalance != null ||
+      olympiads.hasAnyData;
 }
 
 class SettingsService {
@@ -54,6 +58,7 @@ class SettingsService {
   static const String _cacheKeyV2 = 'meshup.cache.v2';
   static const String _legacyCacheKeyV1 = 'meshup.cache.v1';
   static const String _customEventsKey = 'meshup.custom_events.v1';
+  static const String _trackedOlympiadsKey = 'meshup.tracked_olympiads.v1';
   static const int _maxCachedDays = 60;
 
   bool _sessionEncryptedInKeystore = true;
@@ -194,6 +199,12 @@ class SettingsService {
           ? MealBalance.fromJson(map['mealBalance'] as Map<String, dynamic>)
           : null;
 
+      final olympiads = map['olympiads'] is Map
+          ? OlympiadsSnapshot.fromJson(
+              Map<String, dynamic>.from(map['olympiads'] as Map),
+            )
+          : const OlympiadsSnapshot();
+
       final updatedAtMs = (map['updatedAtMs'] as num?)?.toInt() ?? 0;
 
       return CachedDiarySnapshot(
@@ -203,6 +214,7 @@ class SettingsService {
         subjects: subjects,
         mealsByDate: mealsByDate,
         mealBalance: mealBalance,
+        olympiads: olympiads,
         updatedAtMs: updatedAtMs,
         sizeBytes: byteLen,
       );
@@ -231,6 +243,8 @@ class SettingsService {
           (k, v) => MapEntry(k, v.map((m) => m.toJson()).toList()),
         ),
         'mealBalance': snapshot.mealBalance?.toJson(),
+        if (snapshot.olympiads.hasAnyData || snapshot.olympiads.syncedAtMs > 0)
+          'olympiads': snapshot.olympiads.toJson(),
       };
       final encoded = jsonEncode(payload);
       await prefs.setString(_cacheKeyV2, encoded);
@@ -282,5 +296,33 @@ class SettingsService {
     final prefs = await SharedPreferences.getInstance();
     final encoded = jsonEncode(events.map((e) => e.toJson()).toList());
     await prefs.setString(_customEventsKey, encoded);
+  }
+
+  Future<List<TrackedOlympiad>> loadTrackedOlympiads() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_trackedOlympiadsKey);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((m) => TrackedOlympiad.fromJson(Map<String, dynamic>.from(m)))
+          .where(
+            (e) =>
+                e.id.isNotEmpty &&
+                e.title.isNotEmpty &&
+                e.dateIso.isNotEmpty,
+          )
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveTrackedOlympiads(List<TrackedOlympiad> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(items.map((e) => e.toJson()).toList());
+    await prefs.setString(_trackedOlympiadsKey, encoded);
   }
 }

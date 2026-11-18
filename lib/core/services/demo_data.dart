@@ -1,4 +1,5 @@
 import '../models/mesh_models.dart';
+import '../models/olympiad_models.dart';
 import '../utils/date_utils.dart';
 
 class DemoData {
@@ -883,5 +884,527 @@ class DemoData {
         ClassMarkDistribution(markValue: 2, count: 1),
       ],
     );
+  }
+
+  static OlympiadsSnapshot olympiadsSnapshot(DateTime anchor) {
+    final base = MeshDateUtils.dateOnly(anchor);
+    String shiftIso(int days) =>
+        MeshDateUtils.toIsoDate(base.add(Duration(days: days)));
+
+    const dict = OlympiadDictionaries(
+      subjects: {
+        '33623635': 'Математика',
+        '33623623': 'Информатика',
+        '33623587': 'Технология',
+        '33623574': 'Экология',
+        '33623620': 'География',
+        '33623577': 'Химия',
+        '33623611': 'Физика',
+        '33623601': 'Русский язык',
+      },
+      stages: OlympiadDictionaries.defaultStages,
+      levels: OlympiadDictionaries.defaultLevels,
+      rewards: OlympiadDictionaries.defaultRewards,
+      participationStatuses: OlympiadDictionaries.defaultParticipationStatuses,
+      parallels: {
+        'p8': '8 класс',
+        'p9': '9 класс',
+        'p10': '10 класс',
+        'p11': '11 класс',
+      },
+      years: [
+        OlympiadDictEntry(id: '2026', name: '2026/2027'),
+        OlympiadDictEntry(id: '2025', name: '2025/2026'),
+      ],
+      studentParallelId: 'p9',
+    );
+
+    final ongoingStart = '${shiftIso(-1)}T08:00:00+03:00';
+    final ongoingFinish = '${shiftIso(2)}T21:00:00+03:00';
+    final upMathStart = '${shiftIso(4)}T10:00:00+03:00';
+    final upMathFinish = '${shiftIso(4)}T13:55:00+03:00';
+    final upPhysStart = '${shiftIso(9)}T09:00:00+03:00';
+    final upPhysFinish = '${shiftIso(11)}T21:00:00+03:00';
+    final upChemStart = '${shiftIso(15)}T10:00:00+03:00';
+    final upChemFinish = '${shiftIso(15)}T14:00:00+03:00';
+
+    final revDate = '${shiftIso(-4)}T10:00:00+03:00';
+    final mathDate = '${shiftIso(-26)}T10:00:00+03:00';
+    final ecoDate = '${shiftIso(-38)}T09:30:00+03:00';
+    final infSchoolDate = '${shiftIso(-44)}T10:00:00+03:00';
+    const geoPrevYear = '2025-10-18T10:00:00+03:00';
+
+    final catalog = <OlympiadContestItem>[
+      OlympiadContestItem(
+        contestId: 'demo_inf_mun_2026',
+        contestName:
+            'Всероссийская олимпиада школьников по информатике (муниципальный этап)',
+        startAt: ongoingStart,
+        finishAt: ongoingFinish,
+        subjectIds: const ['33623623'],
+        stageCode: 'Municipal',
+        parallelIds: const ['p9', 'p10', 'p11'],
+        statusCode: 'STARTED',
+        isMyContest: true,
+      ),
+      OlympiadContestItem(
+        contestId: 'demo_math_mun_2026',
+        contestName:
+            'Всероссийская олимпиада школьников по математике (муниципальный этап)',
+        startAt: upMathStart,
+        finishAt: upMathFinish,
+        subjectIds: const ['33623635'],
+        stageCode: 'Municipal',
+        parallelIds: const ['p9'],
+        statusCode: 'PUBLISHED',
+        isMyContest: true,
+      ),
+      OlympiadContestItem(
+        contestId: 'demo_mosh_phys_2026',
+        contestName:
+            'Московская олимпиада школьников по физике (отборочный этап)',
+        startAt: upPhysStart,
+        finishAt: upPhysFinish,
+        subjectIds: const ['33623611'],
+        stageCode: 'Additional qualifying',
+        parallelIds: const ['p8', 'p9', 'p10', 'p11'],
+        statusCode: 'REGISTRATION_OPEN',
+      ),
+      OlympiadContestItem(
+        contestId: 'demo_mosh_chem_2026',
+        contestName:
+            'Московская олимпиада школьников по химии (отборочный этап)',
+        startAt: upChemStart,
+        finishAt: upChemFinish,
+        subjectIds: const ['33623577'],
+        stageCode: 'Additional qualifying',
+        parallelIds: const ['p9', 'p10', 'p11'],
+        statusCode: 'PUBLISHED',
+      ),
+      OlympiadContestItem(
+        contestId: 'demo_tech_sch_2026',
+        contestName:
+            'Всероссийская олимпиада школьников по труду (технологии)',
+        startAt: revDate,
+        finishAt: revDate,
+        subjectIds: const ['33623587'],
+        stageCode: 'School',
+        parallelIds: const ['p9'],
+        statusCode: 'REVIEW_STARTED',
+        isMyContest: true,
+      ),
+      OlympiadContestItem(
+        contestId: 'demo_math_sch_2026',
+        contestName: 'Всероссийская олимпиада школьников по математике',
+        startAt: mathDate,
+        finishAt: mathDate,
+        subjectIds: const ['33623635'],
+        stageCode: 'School',
+        parallelIds: const ['p9'],
+        statusCode: 'PUBLISHED_FINAL_RESULTS',
+        isMyContest: true,
+      ),
+      OlympiadContestItem(
+        contestId: 'demo_eco_mun_2026',
+        contestName: 'Всероссийская олимпиада школьников по экологии',
+        startAt: ecoDate,
+        finishAt: ecoDate,
+        subjectIds: const ['33623574'],
+        stageCode: 'Municipal',
+        parallelIds: const ['p9'],
+        statusCode: 'PUBLISHED_FINAL_RESULTS',
+        isMyContest: true,
+      ),
+      OlympiadContestItem(
+        contestId: 'demo_inf_sch_2026',
+        contestName: 'Всероссийская олимпиада школьников по информатике',
+        startAt: infSchoolDate,
+        finishAt: infSchoolDate,
+        subjectIds: const ['33623623'],
+        stageCode: 'School',
+        parallelIds: const ['p9'],
+        statusCode: 'PUBLISHED_FINAL_RESULTS',
+        isMyContest: true,
+      ),
+      const OlympiadContestItem(
+        contestId: 'demo_geo_sch_2025',
+        contestName: 'Всероссийская олимпиада школьников по географии',
+        startAt: geoPrevYear,
+        finishAt: geoPrevYear,
+        subjectIds: ['33623620'],
+        stageCode: 'School',
+        parallelIds: ['p8'],
+        statusCode: 'PUBLISHED_FINAL_RESULTS',
+        isMyContest: true,
+      ),
+    ];
+
+    const infDraftJs =
+        '{"blocks":[{"key":"a1","text":"Тур проводится в тестирующей системе МЭШ. На решение 5 задач отводится 210 минут.","type":"unstyled","entityRanges":[]},'
+        '{"key":"a2","text":"Разрешённые языки: Python 3.12, C++20, Java 21, PascalABC.NET.","type":"unordered-list-item","entityRanges":[]},'
+        '{"key":"a3","text":"Памятка участника и критерии на сайте ВсОШ в Москве.","type":"unordered-list-item","entityRanges":[{"offset":38,"length":13,"key":0}]}],'
+        '"entityMap":{"0":{"type":"LINK","mutability":"MUTABLE","data":{"url":"https://всош.цпм.рф"}}}}';
+
+    const mathDraftJs =
+        '{"blocks":[{"key":"m1","text":"Школьный этап ВсОШ по математике для 9 класса. 8 задач с развёрнутым и численным ответом.","type":"unstyled","entityRanges":[]},'
+        '{"key":"m2","text":"Разбор заданий опубликован на портале всош.цпм.рф.","type":"unstyled","entityRanges":[{"offset":38,"length":11,"key":0}]}],'
+        '"entityMap":{"0":{"type":"LINK","mutability":"MUTABLE","data":{"url":"https://всош.цпм.рф"}}}}';
+
+    final details = <String, OlympiadContestDetail>{
+      'demo_inf_mun_2026': OlympiadContestDetail(
+        contestId: 'demo_inf_mun_2026',
+        contestName:
+            'Всероссийская олимпиада школьников по информатике (муниципальный этап)',
+        statusCode: 'STARTED',
+        startAt: ongoingStart,
+        finishAt: ongoingFinish,
+        parallelIds: const ['p9', 'p10', 'p11'],
+        address: 'ГБОУ Школа № 1502 «Энергия», каб. 402 / онлайн МЭШ',
+        subjectIds: const ['33623623'],
+        stageCode: 'Municipal',
+        levelCode: 'I',
+        descriptionRaw: infDraftJs,
+        testContestUrls: const ['https://всош.цпм.рф'],
+        participant: const OlympiadParticipantInfo(
+          id: 'p_inf',
+          passingState: 'REGISTERED',
+          participationStatusCode: 'IN_COMPETITION',
+          participationStatusName: 'В конкурсе',
+          covered: true,
+          orgName: 'ГБОУ Школа № 1502 «Энергия»',
+        ),
+        loadedAtMs: base.millisecondsSinceEpoch,
+      ),
+      'demo_tech_sch_2026': OlympiadContestDetail(
+        contestId: 'demo_tech_sch_2026',
+        contestName:
+            'Всероссийская олимпиада школьников по труду (технологии)',
+        statusCode: 'REVIEW_STARTED',
+        startAt: revDate,
+        finishAt: revDate,
+        parallelIds: const ['p9'],
+        subjectIds: const ['33623587'],
+        stageCode: 'School',
+        levelCode: 'I',
+        descriptionRaw:
+            'Работа сдана и передана на проверку предметной комиссии. Предварительные баллы появятся в течение 7 рабочих дней.',
+        participant: OlympiadParticipantInfo(
+          id: 'p_tech',
+          registeredAt: revDate,
+          passingState: 'FINISHED_TEST',
+          participationStatusCode: 'IN_COMPETITION',
+          participationStatusName: 'В конкурсе',
+          covered: true,
+          orgName: 'ГБОУ Школа № 1502 «Энергия»',
+        ),
+        loadedAtMs: base.millisecondsSinceEpoch,
+      ),
+      'demo_math_sch_2026': OlympiadContestDetail(
+        contestId: 'demo_math_sch_2026',
+        contestName: 'Всероссийская олимпиада школьников по математике',
+        statusCode: 'PUBLISHED_FINAL_RESULTS',
+        startAt: mathDate,
+        finishAt: mathDate,
+        parallelIds: const ['p9'],
+        subjectIds: const ['33623635'],
+        stageCode: 'School',
+        levelCode: 'I',
+        descriptionRaw: mathDraftJs,
+        appealConfig: OlympiadAppealConfig(
+          applicationDeadlineDate: '${shiftIso(3)}T18:00:00+03:00',
+          conclusionDeadline: '3 рабочих дня',
+        ),
+        participant: OlympiadParticipantInfo(
+          id: 'p_math',
+          registeredAt: mathDate,
+          passingState: 'FINISHED_TEST',
+          participationStatusCode: 'IN_COMPETITION',
+          participationStatusName: 'В конкурсе',
+          covered: true,
+          orgName: 'ГБОУ Школа № 1502 «Энергия»',
+        ),
+        result: OlympiadResultModel(
+          resultId: 'res_math_2026',
+          contestId: 'demo_math_sch_2026',
+          startedAt: mathDate,
+          finishedAt: '${shiftIso(-26)}T12:15:00+03:00',
+          success: true,
+          rank: 1,
+          finalResult: true,
+          detailsUrl: 'https://всош.цпм.рф',
+          score: const OlympiadScoreBreakdown(
+            mark: 22,
+            markScale: 24,
+            totalCount: 8,
+            passedCount: 7,
+            partialPassedCount: 1,
+            wrongCount: 0,
+          ),
+          rewardCode: 'WINNER',
+          rewardName: 'Победитель',
+          participationStatusCode: 'IN_COMPETITION',
+          participationStatusName: 'В конкурсе',
+          inPortfolio: true,
+        ),
+        loadedAtMs: base.millisecondsSinceEpoch,
+      ),
+      'demo_inf_sch_2026': OlympiadContestDetail(
+        contestId: 'demo_inf_sch_2026',
+        contestName: 'Всероссийская олимпиада школьников по информатике',
+        statusCode: 'PUBLISHED_FINAL_RESULTS',
+        startAt: infSchoolDate,
+        finishAt: infSchoolDate,
+        parallelIds: const ['p9'],
+        subjectIds: const ['33623623'],
+        stageCode: 'School',
+        levelCode: 'I',
+        participant: OlympiadParticipantInfo(
+          id: 'p_infs',
+          registeredAt: infSchoolDate,
+          passingState: 'FINISHED_TEST',
+          participationStatusCode: 'IN_COMPETITION',
+          participationStatusName: 'В конкурсе',
+        ),
+        result: OlympiadResultModel(
+          resultId: 'res_inf_2026',
+          contestId: 'demo_inf_sch_2026',
+          startedAt: infSchoolDate,
+          finishedAt: '${shiftIso(-44)}T12:50:00+03:00',
+          success: true,
+          rank: 3,
+          finalResult: true,
+          detailsUrl: 'https://всош.цпм.рф',
+          score: const OlympiadScoreBreakdown(
+            mark: 380,
+            markScale: 500,
+            totalCount: 5,
+            passedCount: 3,
+            partialPassedCount: 2,
+            wrongCount: 0,
+          ),
+          rewardCode: 'AWARDEE',
+          rewardName: 'Призёр',
+          participationStatusCode: 'IN_COMPETITION',
+          participationStatusName: 'В конкурсе',
+          inPortfolio: true,
+        ),
+        loadedAtMs: base.millisecondsSinceEpoch,
+      ),
+      'demo_geo_sch_2025': const OlympiadContestDetail(
+        contestId: 'demo_geo_sch_2025',
+        contestName: 'Всероссийская олимпиада школьников по географии',
+        statusCode: 'PUBLISHED_FINAL_RESULTS',
+        startAt: geoPrevYear,
+        finishAt: geoPrevYear,
+        parallelIds: ['p8'],
+        subjectIds: ['33623620'],
+        stageCode: 'School',
+        levelCode: 'I',
+        result: OlympiadResultModel(
+          resultId: 'res_geo_2025',
+          contestId: 'demo_geo_sch_2025',
+          startedAt: geoPrevYear,
+          finishedAt: '2025-10-18T10:55:00+03:00',
+          finalResult: true,
+          score: OlympiadScoreBreakdown(
+            mark: 17,
+            markScale: 25,
+            totalCount: 25,
+            passedCount: 14,
+            partialPassedCount: 3,
+            wrongCount: 8,
+          ),
+          rewardCode: 'PARTICIPANT',
+          rewardName: 'Участник',
+          participationStatusCode: 'IN_COMPETITION',
+          participationStatusName: 'В конкурсе',
+          inPortfolio: true,
+        ),
+      ),
+    };
+
+    final portfolioEvents = <PortfolioOlympiadEvent>[
+      PortfolioOlympiadEvent(
+        id: 'ev_101',
+        name: 'Всероссийская олимпиада школьников по математике',
+        sourceId: 18,
+        sourceName: 'МЭШ Олимпиады',
+        typeCode: 8,
+        levelOlympiad: 'I уровень',
+        stageEvent: 'Школьный этап',
+        organizators: 'Департамент образования и науки города Москвы (ЦПМ)',
+        participatedFrom: shiftIso(-26),
+        score: 22,
+        maxScore: 24,
+        contestId: 'demo_math_sch_2026',
+        resultId: 'res_math_2026',
+        parallelLabel: '9 класс',
+        subjects: const ['Математика'],
+      ),
+      PortfolioOlympiadEvent(
+        id: 'ev_102',
+        name: 'Всероссийская олимпиада школьников по экологии',
+        sourceId: 18,
+        sourceName: 'МЭШ Олимпиады',
+        typeCode: 8,
+        levelOlympiad: 'I уровень',
+        stageEvent: 'Муниципальный этап',
+        organizators: 'Центр педагогического мастерства',
+        participatedFrom: shiftIso(-38),
+        score: 58,
+        maxScore: 70,
+        contestId: 'demo_eco_mun_2026',
+        parallelLabel: '9 класс',
+        subjects: const ['Экология'],
+        subScores: const [
+          OlympiadSubScore(
+            contestScoreId: 's1',
+            olympiadTypeCode: 1,
+            nameContest: 'Итоговый результат',
+            contestScore: 58,
+            maxContestScore: 70,
+          ),
+          OlympiadSubScore(
+            contestScoreId: 's2',
+            olympiadTypeCode: 2,
+            nameContest: 'Теоретический тур',
+            contestScore: 36,
+            maxContestScore: 45,
+          ),
+          OlympiadSubScore(
+            contestScoreId: 's3',
+            olympiadTypeCode: 3,
+            nameContest: 'Проектный (практический) тур',
+            contestScore: 22,
+            maxContestScore: 25,
+          ),
+        ],
+      ),
+      PortfolioOlympiadEvent(
+        id: 'ev_103',
+        name: 'Всероссийская олимпиада школьников по информатике',
+        sourceId: 18,
+        sourceName: 'МЭШ Олимпиады',
+        typeCode: 8,
+        levelOlympiad: 'I уровень',
+        stageEvent: 'Школьный этап',
+        participatedFrom: shiftIso(-44),
+        score: 380,
+        maxScore: 500,
+        contestId: 'demo_inf_sch_2026',
+        resultId: 'res_inf_2026',
+        parallelLabel: '9 класс',
+        subjects: const ['Информатика'],
+      ),
+      const PortfolioOlympiadEvent(
+        id: 'ev_104',
+        name: 'Всероссийская олимпиада школьников по географии',
+        sourceId: 18,
+        sourceName: 'МЭШ Олимпиады',
+        typeCode: 8,
+        levelOlympiad: 'I уровень',
+        stageEvent: 'Школьный этап',
+        participatedFrom: '2025-10-18',
+        score: 17,
+        maxScore: 25,
+        contestId: 'demo_geo_sch_2025',
+        resultId: 'res_geo_2025',
+        parallelLabel: '8 класс',
+        subjects: ['География'],
+      ),
+    ];
+
+    final portfolioRewards = <PortfolioOlympiadReward>[
+      PortfolioOlympiadReward(
+        id: 'rw_1',
+        name: 'Победитель',
+        date: shiftIso(-20),
+        statusReward: 'Победитель',
+        rewardTypeName: 'Диплом победителя',
+        levelReward: 'Школьный этап',
+        subjectName: 'Математика',
+        sourceId: 18,
+        sourceName: 'МЭШ Олимпиады',
+        entityType: 'Event',
+        entityIds: const ['ev_101'],
+      ),
+      PortfolioOlympiadReward(
+        id: 'rw_2',
+        name: 'Призер',
+        date: shiftIso(-30),
+        statusReward: 'Призёр',
+        rewardTypeName: 'Диплом призёра',
+        levelReward: 'Муниципальный этап',
+        subjectName: 'Экология',
+        sourceId: 18,
+        sourceName: 'МЭШ Олимпиады',
+        entityType: 'Event',
+        entityIds: const ['ev_102'],
+      ),
+      PortfolioOlympiadReward(
+        id: 'rw_3',
+        name: 'Призер',
+        date: shiftIso(-36),
+        statusReward: 'Призёр',
+        rewardTypeName: 'Диплом призёра',
+        levelReward: 'Школьный этап',
+        subjectName: 'Информатика',
+        sourceId: 18,
+        sourceName: 'МЭШ Олимпиады',
+        entityType: 'Event',
+        entityIds: const ['ev_103'],
+      ),
+      const PortfolioOlympiadReward(
+        id: 'rw_4',
+        name: 'Участник',
+        date: '2025-10-28',
+        statusReward: 'Участник',
+        rewardTypeName: 'Сертификат участника',
+        levelReward: 'Школьный этап',
+        subjectName: 'География',
+        sourceId: 18,
+        sourceName: 'МЭШ Олимпиады',
+        entityType: 'Event',
+        entityIds: ['ev_104'],
+      ),
+    ];
+
+    return OlympiadsSnapshot(
+      myContests: catalog.where((c) => c.isMyContest).toList(),
+      catalogContests: catalog,
+      portfolioEvents: portfolioEvents,
+      portfolioRewards: portfolioRewards,
+      regulatoryDocs: OlympiadRegulatoryDoc.defaults,
+      dictionaries: dict,
+      cachedDetails: details,
+      catalogTotal: catalog.length,
+      syncedAtMs: DateTime.now().millisecondsSinceEpoch,
+      contestsAvailable: true,
+      portfolioAvailable: true,
+    );
+  }
+
+  static List<TrackedOlympiad> trackedOlympiads(DateTime anchor) {
+    final base = MeshDateUtils.dateOnly(anchor);
+    String shiftIso(int days) =>
+        MeshDateUtils.toIsoDate(base.add(Duration(days: days)));
+
+    return [
+      TrackedOlympiad(
+        id: 'demo_trk_phystech',
+        title: 'Олимпиада «Физтех» по математике',
+        subject: 'Математика',
+        stage: 'Отборочный этап',
+        dateIso: shiftIso(6),
+        startTime: '10:00',
+        endTime: '14:00',
+        registrationDeadlineIso: shiftIso(3),
+        place: 'Онлайн (МФТИ)',
+        url: 'https://olymp-online.mipt.ru',
+        note: 'Подготовить черновики и проверить логин в личном кабинете',
+        reminderEnabled: true,
+        reminderMinutesBefore: 1440,
+      ),
+    ];
   }
 }

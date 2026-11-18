@@ -2717,9 +2717,10 @@ class AboutMeshUpPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Удобный и быстрый клиент «Дневника МЭШ» с полной кастомизацией '
-                    'интерфейса и нижней панели, своими событиями и уведомлениями, '
-                    'защитой ПИН-кодом и отпечатком пальца, офлайн-кэшем, ЦДЗ и калькулятором оценок.',
+                    'Удобный и быстрый клиент «Дневника МЭШ» с разделом «Олимпиады» '
+                    '(ВсОШ, МОШ, баллы по турам, дипломы и свои напоминания), полной '
+                    'кастомизацией интерфейса и нижней панели, защитой ПИН-кодом и '
+                    'отпечатком пальца, офлайн-кэшем, ЦДЗ и калькулятором оценок.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
@@ -2736,21 +2737,6 @@ class AboutMeshUpPage extends StatelessWidget {
           Card(
             child: Column(
               children: [
-                ListTile(
-                  leading: Icon(
-                    Icons.emoji_events_outlined,
-                    color: cs.primary,
-                  ),
-                  title: const Text(
-                    'Раздел «Олимпиады»',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: const Text(
-                    'Этапы ВсОШ и МОШ, расписание туров, результаты и дипломы',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                ),
-                Divider(height: 1, color: cs.outlineVariant),
                 ListTile(
                   leading: Icon(
                     Icons.cloud_download_outlined,

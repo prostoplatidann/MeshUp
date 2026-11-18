@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../models/auth_session.dart';
 import '../models/mesh_models.dart';
+import '../models/olympiad_models.dart';
 import '../utils/date_utils.dart';
 
 class MeshApiException implements Exception {
@@ -26,15 +27,25 @@ class MeshApiException implements Exception {
 
 class MeshApiClient {
   static const String baseUrl = 'https://school.mos.ru';
+  static const String _contestsBase = '$baseUrl/api/contests/exec/v1';
   static const String _eventExpandFull =
       'marks,homework,absence_reason_id,health_status,nonattendance_reason_id';
   static const String _eventSourceTypes =
       'PLAN,AE,EC,EVENTS,AFISHA,ORGANIZER,OLYMPIAD,PROF';
+  static final RegExp _uuidStrictRe = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
 
   final http.Client _http;
+  int? _workingOverviewShapeIdx;
 
   MeshApiClient({http.Client? httpClient})
       : _http = httpClient ?? http.Client();
+
+  /// Strict UUID validation before interpolating `personGuid` into URL paths.
+  static bool isValidPersonUuid(String value) =>
+      _uuidStrictRe.hasMatch(value.trim());
 
   /// Returns `true` strictly for `https://mos.ru` and `https://*.mos.ru`.
   /// Session tokens and cookies must NEVER be transmitted to any other origin.
@@ -1791,6 +1802,638 @@ class MeshApiClient {
     }
 
     throw const MeshApiException('Слишком много перенаправлений при скачивании');
+  }
+
+  // ---------------- MESH OLYMPIADS (constuweb + studentportfolioweb) ----------------
+
+  /// Exact header contract for `https://school.mos.ru/api/contests/exec/v1/*`:
+  /// `Authorization: Bearer <aupd_token>` + `X-Mes-Subsystem: constuweb` (no `Auth-Token`).
+  Map<String, String> _contestsHeaders(
+    AuthSession session, {
+    bool jsonBody = false,
+  }) {
+    return <String, String>{
+      'Accept': 'application/json',
+      if (session.token.isNotEmpty) 'Authorization': 'Bearer ${session.token}',
+      'X-Mes-Subsystem': 'constuweb',
+      if (session.cookieHeader.isNotEmpty) 'Cookie': session.cookieHeader,
+      if (jsonBody) 'Content-Type': 'application/json',
+    };
+  }
+
+  /// Exact header contract for `https://school.mos.ru/portfolio/app/persons/{uuid}/*`:
+  /// `Authorization: Bearer <token>` + `x-mes-subsystem: studentportfolioweb` (no `Auth-Token`).
+  Map<String, String> _portfolioHeaders(AuthSession session) {
+    return <String, String>{
+      'Accept': '*/*',
+      'Content-Type': 'application/json',
+      if (session.token.isNotEmpty) 'Authorization': 'Bearer ${session.token}',
+      'X-Mes-Subsystem': 'studentportfolioweb',
+      if (session.cookieHeader.isNotEmpty) 'Cookie': session.cookieHeader,
+    };
+  }
+
+  Future<dynamic> _postContestsJson(
+    Uri uri,
+    AuthSession session,
+    Map<String, dynamic> body, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    if (!isTrustedMeshUri(uri)) {
+      throw const MeshApiException(
+        'Заблокирован запрос с токеном на недоверенный домен',
+      );
+    }
+    final resp = await _http
+        .post(
+          uri,
+          headers: _contestsHeaders(session, jsonBody: true),
+          body: jsonEncode(body),
+        )
+        .timeout(timeout);
+    if (resp.statusCode == 401) {
+      throw const MeshApiException(
+        'Сессия истекла, выполните вход заново',
+        statusCode: 401,
+      );
+    }
+    if (resp.statusCode == 403) {
+      throw const MeshApiException(
+        'Раздел олимпиад недоступен для текущей роли (403)',
+        statusCode: 403,
+      );
+    }
+    if (resp.statusCode == 204 || resp.bodyBytes.isEmpty) return null;
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw MeshApiException(
+        'Ошибка сервиса олимпиад МЭШ (${resp.statusCode})',
+        statusCode: resp.statusCode,
+      );
+    }
+    final text = utf8.decode(resp.bodyBytes).trim();
+    if (text.isEmpty) return null;
+    return jsonDecode(text);
+  }
+
+  Future<dynamic> _tryContestsGet(AuthSession session, String subPath) async {
+    try {
+      final uri = Uri.parse('$_contestsBase$subPath');
+      return await _getJsonWithHeaders(
+        uri,
+        _contestsHeaders(session),
+        timeout: const Duration(seconds: 15),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<OlympiadDictionaries> fetchOlympiadDictionaries(
+    AuthSession session,
+  ) async {
+    final responses = await Future.wait<dynamic>([
+      _tryContestsGet(session, '/subjects'),
+      _tryContestsGet(session, '/contests/stages'),
+      _tryContestsGet(session, '/contests/levels'),
+      _tryContestsGet(session, '/contests/rewards'),
+      _tryContestsGet(session, '/contests/participation-status'),
+      _tryContestsGet(session, '/parallels'),
+      _tryContestsGet(session, '/years'),
+      _tryContestsGet(session, '/participant/parallel'),
+    ]);
+
+    Map<String, String> toMap(dynamic raw) {
+      final entries = OlympiadDictEntry.parseList(raw);
+      return {for (final e in entries) e.id: e.displayName};
+    }
+
+    var studentParallel = '';
+    final rawPar = responses[7];
+    if (rawPar is Map) {
+      studentParallel = OlympiadParsing.cleanStr(
+        rawPar['id'] ?? rawPar['parallelId'] ?? rawPar['code'],
+      );
+    } else if (rawPar is List && rawPar.isNotEmpty) {
+      final first = rawPar.first;
+      studentParallel = first is Map
+          ? OlympiadParsing.cleanStr(first['id'] ?? first['parallelId'])
+          : OlympiadParsing.cleanStr(first);
+    } else if (rawPar != null) {
+      studentParallel = OlympiadParsing.cleanStr(rawPar);
+    }
+
+    return OlympiadDictionaries(
+      subjects: toMap(responses[0]),
+      stages: toMap(responses[1]),
+      levels: toMap(responses[2]),
+      rewards: toMap(responses[3]),
+      participationStatuses: toMap(responses[4]),
+      parallels: toMap(responses[5]),
+      years: OlympiadDictEntry.parseList(responses[6]),
+      studentParallelId: studentParallel,
+    );
+  }
+
+  Future<List<OlympiadRegulatoryDoc>> fetchOlympiadRegulatoryDocs(
+    AuthSession session,
+  ) async {
+    final decoded = await _tryContestsGet(session, '/document/regulatory');
+    if (decoded == null) return const [];
+    return OlympiadRegulatoryDoc.parseList(decoded);
+  }
+
+  /// Queries `POST /api/contests/exec/v1/contests/overview` with automatic
+  /// body-shape negotiation and caches the accepted schema index.
+  Future<({List<OlympiadContestItem> items, int total, bool ok})>
+      fetchContestsOverview(
+    AuthSession session, {
+    int pageNumber = 0,
+    int pageSize = 50,
+    String? yearId,
+    String? parallelId,
+  }) async {
+    final uri = Uri.parse('$_contestsBase/contests/overview');
+    const sortSpec = <String, dynamic>{
+      'fieldName': 'startAt',
+      'order': 'DESC',
+    };
+
+    final shapes = <Map<String, dynamic>>[
+      {
+        'page': {'number': pageNumber, 'size': pageSize},
+        'sort': sortSpec,
+      },
+      {
+        'filter': <String, dynamic>{},
+        'page': {'number': pageNumber, 'size': pageSize},
+        'sort': sortSpec,
+      },
+      {
+        'page': {'number': pageNumber, 'size': 20},
+        'sort': sortSpec,
+      },
+      <String, dynamic>{},
+      if ((yearId != null && yearId.isNotEmpty) ||
+          (parallelId != null && parallelId.isNotEmpty))
+        {
+          'filter': <String, dynamic>{
+            if (yearId != null && yearId.isNotEmpty) 'yearId': yearId,
+            if (parallelId != null && parallelId.isNotEmpty)
+              'parallelIds': [parallelId],
+          },
+          'page': {'number': pageNumber, 'size': 20},
+          'sort': sortSpec,
+        },
+    ];
+
+    final order = <int>[
+      if (_workingOverviewShapeIdx != null &&
+          _workingOverviewShapeIdx! < shapes.length)
+        _workingOverviewShapeIdx!,
+      for (var i = 0; i < shapes.length; i++)
+        if (i != _workingOverviewShapeIdx) i,
+    ];
+
+    for (final idx in order) {
+      try {
+        final decoded = await _postContestsJson(uri, session, shapes[idx]);
+        if (decoded is Map) {
+          _workingOverviewShapeIdx = idx;
+          final parsed = OlympiadContestItem.parseOverviewPayload(decoded);
+          return (items: parsed.items, total: parsed.total, ok: true);
+        }
+      } on MeshApiException catch (e) {
+        // Never spam alternate shapes on auth/role rejection or gateway down.
+        if (e.isAuthOrForbidden || isNetworkError(e)) {
+          return (
+            items: const <OlympiadContestItem>[],
+            total: 0,
+            ok: false,
+          );
+        }
+      } catch (_) {
+        return (
+          items: const <OlympiadContestItem>[],
+          total: 0,
+          ok: false,
+        );
+      }
+    }
+
+    return (items: const <OlympiadContestItem>[], total: 0, ok: false);
+  }
+
+  /// Loads student's olympiad participation history (with multi-tour scores) and awards
+  /// from `studentportfolioweb`.
+  Future<
+      ({
+        List<PortfolioOlympiadEvent> events,
+        List<PortfolioOlympiadReward> rewards,
+        bool ok,
+      })> fetchPortfolioOlympiads(
+    AuthSession session, {
+    required String personGuid,
+  }) async {
+    final cleanGuid = personGuid.trim();
+    if (!isValidPersonUuid(cleanGuid)) {
+      return (
+        events: const <PortfolioOlympiadEvent>[],
+        rewards: const <PortfolioOlympiadReward>[],
+        ok: false,
+      );
+    }
+
+    final hdrs = _portfolioHeaders(session);
+    final eventsUri = Uri.parse(
+      '$baseUrl/portfolio/app/persons/$cleanGuid/events/list',
+    ).replace(queryParameters: const {'size': '9999'});
+    final rewardsUri = Uri.parse(
+      '$baseUrl/portfolio/app/persons/$cleanGuid/rewards/list',
+    ).replace(queryParameters: const {'size': '9999'});
+
+    var anyOk = false;
+    var events = const <PortfolioOlympiadEvent>[];
+    var rewards = const <PortfolioOlympiadReward>[];
+
+    await Future.wait<void>([
+      () async {
+        try {
+          final decoded = await _getJsonWithHeaders(
+            eventsUri,
+            hdrs,
+            timeout: const Duration(seconds: 22),
+          );
+          if (decoded != null) {
+            events = PortfolioOlympiadEvent.parsePortfolioResponse(decoded);
+            anyOk = true;
+          }
+        } catch (_) {}
+      }(),
+      () async {
+        try {
+          final decoded = await _getJsonWithHeaders(
+            rewardsUri,
+            hdrs,
+            timeout: const Duration(seconds: 22),
+          );
+          if (decoded != null) {
+            rewards = PortfolioOlympiadReward.parsePortfolioResponse(decoded);
+            anyOk = true;
+          }
+        } catch (_) {}
+      }(),
+    ]);
+
+    return (events: events, rewards: rewards, ok: anyOk);
+  }
+
+  /// Fetches upcoming & ongoing `OLYMPIAD` calendar items across `[now - 1d .. now + 90d]`
+  /// so school-scheduled olympiad tours appear even before `constuweb` publication.
+  Future<List<OlympiadContestItem>> fetchCalendarOlympiads(
+    AuthSession session, {
+    required String personGuid,
+    DateTime? now,
+  }) async {
+    final cleanGuid = personGuid.trim();
+    if (!isValidPersonUuid(cleanGuid)) return const [];
+
+    final current = now ?? DateTime.now();
+    final beginIso =
+        MeshDateUtils.toIsoDate(current.subtract(const Duration(days: 1)));
+    final endIso =
+        MeshDateUtils.toIsoDate(current.add(const Duration(days: 90)));
+
+    final uri = Uri.parse('$baseUrl/api/eventcalendar/v1/api/events').replace(
+      queryParameters: {
+        'person_ids': cleanGuid,
+        'begin_date': beginIso,
+        'end_date': endIso,
+        'source_types': 'OLYMPIAD',
+      },
+    );
+
+    try {
+      final decoded = await _getJsonWithHeaders(
+        uri,
+        _headers(
+          session,
+          subsystem: 'familyweb',
+          mesRole: session.normalizedRole,
+          includeAuthToken: false,
+        ),
+        timeout: const Duration(seconds: 15),
+      );
+      final parsed = parseEventsPayload(decoded, fallbackDate: beginIso);
+      final out = <OlympiadContestItem>[];
+      for (final item in parsed) {
+        if (item.source.toUpperCase() != 'OLYMPIAD') continue;
+        final startAt = item.startTime.isNotEmpty
+            ? '${item.date}T${item.startTime}:00'
+            : item.date;
+        final finishAt = item.endTime.isNotEmpty
+            ? '${item.date}T${item.endTime}:00'
+            : item.date;
+        out.add(
+          OlympiadContestItem(
+            contestId: 'cal_${item.id}',
+            contestName: item.subjectName,
+            startAt: startAt,
+            finishAt: finishAt,
+            source: 'calendar',
+            isMyContest: true,
+            place: item.room,
+          ),
+        );
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Fetches full detail card for a single MESH olympiad (`constuweb`), joining
+  /// `/contests/{id}`, `/participant`, `/result`, and `/appeal`.
+  Future<OlympiadContestDetail> fetchContestDetail(
+    AuthSession session,
+    String contestId,
+  ) async {
+    final cid = contestId.trim();
+    if (!OlympiadParsing.isSafePathSegmentId(cid)) {
+      throw const MeshApiException('Некорректный идентификатор олимпиады');
+    }
+
+    final hdrs = _contestsHeaders(session);
+    final mainUri = Uri.parse('$_contestsBase/contests/$cid');
+
+    final mainFuture = _getJsonWithHeaders(mainUri, hdrs);
+    final partFuture = _tryContestsGet(session, '/contests/$cid/participant');
+    final resFuture = _tryContestsGet(session, '/contests/$cid/result');
+    final appealFuture = _tryContestsGet(session, '/contests/$cid/appeal');
+
+    final mainDecoded = await mainFuture;
+    if (mainDecoded is! Map) {
+      throw const MeshApiException('Не удалось загрузить карточку олимпиады');
+    }
+
+    final extras = await Future.wait<dynamic>([
+      partFuture,
+      resFuture,
+      appealFuture,
+    ]);
+
+    final participant = extras[0] is Map
+        ? OlympiadParticipantInfo.fromJson(
+            Map<String, dynamic>.from(extras[0] as Map),
+          )
+        : null;
+    final result = OlympiadResultModel.fromApiPayload(extras[1], contestId: cid);
+    final appealMap = extras[2] is Map
+        ? Map<String, dynamic>.from(extras[2] as Map)
+        : null;
+
+    return OlympiadContestDetail.fromApiJson(
+      Map<String, dynamic>.from(mainDecoded),
+      participant: participant,
+      result: result,
+      appealResponse: appealMap,
+    );
+  }
+
+  /// Fetches only `GET /contests/{id}/result` for lightweight score enrichment.
+  Future<OlympiadResultModel?> fetchContestResultOnly(
+    AuthSession session,
+    String contestId,
+  ) async {
+    final cid = contestId.trim();
+    if (!OlympiadParsing.isSafePathSegmentId(cid)) return null;
+    final decoded = await _tryContestsGet(session, '/contests/$cid/result');
+    return OlympiadResultModel.fromApiPayload(decoded, contestId: cid);
+  }
+
+  /// Resolves `GET .../contests/{contestId}/result/{resultId}/url-details/link`
+  /// into a verified `https://` URL for viewing the student's graded work.
+  Future<String?> resolveContestResultDetailsUrl(
+    AuthSession session, {
+    required String contestId,
+    required String resultId,
+    String detailsUrl = '',
+  }) async {
+    Uri? targetUri;
+    final cleanedHint = OlympiadParsing.sanitizeHttpUrl(detailsUrl);
+    if (cleanedHint.isNotEmpty) {
+      final candidate = Uri.tryParse(cleanedHint);
+      if (candidate != null &&
+          isTrustedMeshUri(candidate) &&
+          candidate.path.startsWith('/api/contests/')) {
+        targetUri = candidate;
+      } else if (candidate != null && candidate.scheme.toLowerCase() == 'https') {
+        // Already a direct external/MESH HTTPS viewer link.
+        return candidate.toString();
+      }
+    }
+
+    if (targetUri == null) {
+      final cid = contestId.trim();
+      final rid = resultId.trim();
+      if (!OlympiadParsing.isSafePathSegmentId(cid) ||
+          !OlympiadParsing.isSafePathSegmentId(rid)) {
+        return null;
+      }
+      targetUri = Uri.parse(
+        '$_contestsBase/contests/$cid/result/$rid/url-details/link',
+      );
+    }
+
+    if (!isTrustedMeshUri(targetUri)) return null;
+
+    final req = http.Request('GET', targetUri)
+      ..followRedirects = false
+      ..headers.addAll(_contestsHeaders(session));
+    final streamed =
+        await _http.send(req).timeout(const Duration(seconds: 20));
+    final resp = await http.Response.fromStream(streamed);
+
+    String candidateUrl = '';
+    if (resp.statusCode >= 300 && resp.statusCode < 400) {
+      final loc = resp.headers['location']?.trim() ?? '';
+      if (loc.isNotEmpty) {
+        candidateUrl = targetUri.resolve(loc).toString();
+      }
+    } else if (resp.statusCode >= 200 &&
+        resp.statusCode < 300 &&
+        resp.bodyBytes.isNotEmpty) {
+      final body = utf8.decode(resp.bodyBytes).trim();
+      if (body.startsWith('{') || body.startsWith('"')) {
+        try {
+          final decoded = jsonDecode(body);
+          if (decoded is String) {
+            candidateUrl = decoded;
+          } else if (decoded is Map) {
+            candidateUrl = OlympiadParsing.cleanStr(
+              decoded['url'] ??
+                  decoded['link'] ??
+                  decoded['detailsUrl'] ??
+                  decoded['redirectUrl'],
+            );
+          }
+        } catch (_) {}
+      } else if (body.startsWith('https://')) {
+        candidateUrl = body;
+      }
+    }
+
+    final safe = OlympiadParsing.sanitizeHttpUrl(candidateUrl);
+    if (safe.isEmpty) return null;
+    final parsed = Uri.tryParse(safe);
+    if (parsed == null || parsed.scheme.toLowerCase() != 'https') return null;
+    return parsed.toString();
+  }
+
+  /// Fault-isolated full sync of MESH Olympiads (`constuweb` + `studentportfolioweb` + calendar).
+  /// Never throws on sub-service 403/4xx/5xx so login and core diary tabs are never affected.
+  Future<OlympiadsSnapshot> fetchOlympiadsSnapshot(
+    AuthSession session, {
+    required String personGuid,
+    OlympiadsSnapshot? previous,
+  }) async {
+    final prev = previous ?? const OlympiadsSnapshot();
+
+    late OlympiadDictionaries dicts;
+    late List<OlympiadRegulatoryDoc> docs;
+    late ({List<OlympiadContestItem> items, int total, bool ok}) overview;
+    late ({
+      List<PortfolioOlympiadEvent> events,
+      List<PortfolioOlympiadReward> rewards,
+      bool ok,
+    }) portfolio;
+    late List<OlympiadContestItem> calItems;
+
+    await Future.wait<void>([
+      () async {
+        dicts = await fetchOlympiadDictionaries(session);
+      }(),
+      () async {
+        docs = await fetchOlympiadRegulatoryDocs(session);
+      }(),
+      () async {
+        overview = await fetchContestsOverview(session, pageSize: 50);
+      }(),
+      () async {
+        portfolio = await fetchPortfolioOlympiads(
+          session,
+          personGuid: personGuid,
+        );
+      }(),
+      () async {
+        calItems = await fetchCalendarOlympiads(
+          session,
+          personGuid: personGuid,
+        );
+      }(),
+    ]);
+
+    // If initial overview failed before year/parallel were known, try once with discovered hints.
+    if (!overview.ok &&
+        (dicts.studentParallelId.isNotEmpty || dicts.years.isNotEmpty)) {
+      overview = await fetchContestsOverview(
+        session,
+        pageSize: 20,
+        yearId: dicts.years.isNotEmpty ? dicts.years.first.id : null,
+        parallelId:
+            dicts.studentParallelId.isNotEmpty ? dicts.studentParallelId : null,
+      );
+    }
+
+    final effectivePortfolioEvents =
+        portfolio.ok ? portfolio.events : prev.portfolioEvents;
+    final effectivePortfolioRewards =
+        portfolio.ok ? portfolio.rewards : prev.portfolioRewards;
+    final effectiveCatalog = overview.ok ? overview.items : prev.catalogContests;
+    final effectiveTotal = overview.ok ? overview.total : prev.catalogTotal;
+
+    final mergedDicts = dicts.subjects.isNotEmpty || dicts.stages.isNotEmpty
+        ? dicts
+        : prev.dictionaries;
+    final effectiveDocs = docs.isNotEmpty ? docs : prev.regulatoryDocs;
+
+    // Mark contests matched to portfolio events as `isMyContest`.
+    final portfolioContestIds = <String>{
+      for (final e in effectivePortfolioEvents)
+        if (e.contestId.isNotEmpty &&
+            OlympiadParsing.isSafePathSegmentId(e.contestId))
+          e.contestId,
+    };
+
+    final myList = <OlympiadContestItem>[
+      for (final c in effectiveCatalog)
+        if (c.isMyContest || portfolioContestIds.contains(c.contestId))
+          c.copyWith(isMyContest: true),
+    ];
+
+    // Quietly prefetch up to 4 detailed `constuweb` results for recent participated olympiads.
+    final nextDetails = Map<String, OlympiadContestDetail>.from(prev.cachedDetails);
+    if (overview.ok || dicts.subjects.isNotEmpty) {
+      final toEnrich = <String>[];
+      for (final ev in effectivePortfolioEvents) {
+        final cid = ev.contestId;
+        if (cid.isEmpty || !OlympiadParsing.isSafePathSegmentId(cid)) continue;
+        final cached = nextDetails[cid];
+        if (cached?.result?.finalResult == true) continue;
+        if (!toEnrich.contains(cid)) toEnrich.add(cid);
+        if (toEnrich.length >= 4) break;
+      }
+      // Also probe up to 2 active review/rewarding contests in student's parallel
+      // so freshly submitted works not yet pushed to portfolio surface immediately.
+      if (mergedDicts.studentParallelId.isNotEmpty) {
+        var reviewProbes = 0;
+        for (final c in effectiveCatalog) {
+          if (reviewProbes >= 2 || toEnrich.length >= 6) break;
+          if (!c.isPendingResults) continue;
+          if (c.parallelIds.isNotEmpty &&
+              !c.parallelIds.contains(mergedDicts.studentParallelId)) {
+            continue;
+          }
+          if (nextDetails.containsKey(c.contestId) ||
+              toEnrich.contains(c.contestId)) {
+            continue;
+          }
+          toEnrich.add(c.contestId);
+          reviewProbes++;
+        }
+      }
+      if (toEnrich.isNotEmpty) {
+        await Future.wait<void>(
+          toEnrich.map((cid) async {
+            try {
+              final detail = await fetchContestDetail(session, cid);
+              nextDetails[cid] = detail;
+            } catch (_) {}
+          }),
+        );
+      }
+    }
+
+    final anySynced = overview.ok ||
+        portfolio.ok ||
+        calItems.isNotEmpty ||
+        dicts.subjects.isNotEmpty;
+
+    return OlympiadsSnapshot(
+      myContests: myList,
+      catalogContests: effectiveCatalog,
+      calendarOlympiads:
+          calItems.isNotEmpty || overview.ok ? calItems : prev.calendarOlympiads,
+      portfolioEvents: effectivePortfolioEvents,
+      portfolioRewards: effectivePortfolioRewards,
+      regulatoryDocs: effectiveDocs,
+      dictionaries: mergedDicts,
+      cachedDetails: nextDetails,
+      catalogTotal: effectiveTotal,
+      syncedAtMs:
+          anySynced ? DateTime.now().millisecondsSinceEpoch : prev.syncedAtMs,
+      contestsAvailable: overview.ok || dicts.subjects.isNotEmpty,
+      portfolioAvailable: portfolio.ok,
+    );
   }
 
   static String _cleanNullable(dynamic v) {

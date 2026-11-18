@@ -221,4 +221,45 @@ class MeshDateUtils {
       pluralRu(n, 'предмет', 'предмета', 'предметов');
   static String pluralEvents(int n) =>
       pluralRu(n, 'событие', 'события', 'событий');
+  static String pluralOlympiads(int n) =>
+      pluralRu(n, 'олимпиада', 'олимпиады', 'олимпиад');
+  static String pluralAwards(int n) =>
+      pluralRu(n, 'диплом', 'диплома', 'дипломов');
+  static String pluralPoints(int n) =>
+      pluralRu(n, 'балл', 'балла', 'баллов');
+
+  /// Formats `[startRaw .. finishRaw]` compactly in Russian:
+  /// e.g. `15 окт` or `15–20 окт 2026` or `28 окт – 2 ноя 2026`.
+  static String formatDateRangeRu(String startRaw, [String finishRaw = '']) {
+    final s = tryParseIso(startRaw);
+    final f = tryParseIso(finishRaw);
+    if (s == null && f == null) return '';
+    if (s != null && (f == null || s == f)) {
+      final nowYear = DateTime.now().year;
+      final yr = s.year == nowYear ? '' : ' ${s.year}';
+      return '${s.day} ${_monthsShort[s.month - 1]}$yr';
+    }
+    if (s == null && f != null) {
+      return 'до ${f.day} ${_monthsShort[f.month - 1]}';
+    }
+    final st = s!;
+    final fn = f!;
+    final nowYear = DateTime.now().year;
+    final yr = fn.year == nowYear ? '' : ' ${fn.year}';
+    if (st.year == fn.year && st.month == fn.month) {
+      return '${st.day}–${fn.day} ${_monthsShort[fn.month - 1]}$yr';
+    }
+    if (st.year == fn.year) {
+      return '${st.day} ${_monthsShort[st.month - 1]} – ${fn.day} ${_monthsShort[fn.month - 1]}$yr';
+    }
+    return '${st.day} ${_monthsShort[st.month - 1]} ${st.year} – ${fn.day} ${_monthsShort[fn.month - 1]} ${fn.year}';
+  }
+
+  /// Computes Russian academic year label (`2026/2027`) for an ISO date/timestamp.
+  static String academicYearForIso(String raw) {
+    final d = tryParseIso(raw);
+    if (d == null) return '';
+    final startYear = d.month >= 8 ? d.year : d.year - 1;
+    return '$startYear/${startYear + 1}';
+  }
 }

@@ -8,6 +8,7 @@ import '../core/models/app_settings.dart';
 import '../core/models/auth_session.dart';
 import '../core/models/custom_event.dart';
 import '../core/models/mesh_models.dart';
+import '../core/models/olympiad_models.dart';
 import '../core/services/app_updater_service.dart';
 import '../core/services/demo_data.dart';
 import '../core/services/mesh_api_client.dart';
@@ -50,6 +51,13 @@ class AppController extends ChangeNotifier {
   final Map<String, List<MealComplex>> _mealsByDate = {};
   MealBalance? _mealBalance;
   List<CustomEvent> _customEvents = [];
+  OlympiadsSnapshot _olympiads = const OlympiadsSnapshot();
+  List<TrackedOlympiad> _trackedOlympiads = [];
+  List<TrackedOlympiad> _demoTrackedOlympiads = [];
+  bool _isOlympiadsLoading = false;
+  bool _isLoadingMoreCatalog = false;
+  int _olympiadCatalogPage = 0;
+  String? _olympiadsError;
 
   /// Ephemeral virtual marks keyed by `subjectId` (resets on logout / manual clear).
   final Map<int, List<VirtualMarkEntry>> _virtualMarks = {};
@@ -106,6 +114,27 @@ class AppController extends ChangeNotifier {
   List<NavTabId> get activeNavTabs => _settings.navTabs;
   List<CustomEvent> get customEvents => List.unmodifiable(_customEvents);
 
+  // Olympiads & tracked olympiads getters
+  OlympiadsSnapshot get olympiads => _olympiads;
+  List<TrackedOlympiad> get trackedOlympiads =>
+      List.unmodifiable(isDemo ? _demoTrackedOlympiads : _trackedOlympiads);
+  List<TrackedOlympiad> get activeTrackedOlympiads {
+    final list = trackedOlympiads.where((t) => t.isActive()).toList()
+      ..sort((a, b) {
+        final d = a.dateIso.compareTo(b.dateIso);
+        return d != 0 ? d : a.startTime.compareTo(b.startTime);
+      });
+    return list;
+  }
+
+  bool get isOlympiadsLoading => _isOlympiadsLoading;
+  bool get isLoadingMoreCatalog => _isLoadingMoreCatalog;
+  String? get olympiadsError => _olympiadsError;
+  bool get canLoadMoreOlympiadCatalog =>
+      !isDemo &&
+      _olympiads.contestsAvailable &&
+      _olympiads.catalogContests.length < _olympiads.catalogTotal;
+
   DateTime? get lastSyncedAt => _lastSyncedAtMs > 0
       ? DateTime.fromMillisecondsSinceEpoch(_lastSyncedAtMs)
       : null;
@@ -122,7 +151,8 @@ class AppController extends ChangeNotifier {
       _homeworks.isNotEmpty ||
       _subjects.isNotEmpty ||
       cachedMealDaysCount > 0 ||
-      _mealBalance != null;
+      _mealBalance != null ||
+      _olympiads.hasAnyData;
   bool get isSessionHardwareProtected => _storage.isSessionHardwareProtected;
 
   AppSettings get settings => _settings;
@@ -196,7 +226,12 @@ class AppController extends ChangeNotifier {
 
   Future<void> init() async {
     _settings = await _storage.loadSettings();
-    _customEvents = await _storage.loadCustomEvents();
+    final localLists = await Future.wait<Object>([
+      _storage.loadCustomEvents(),
+      _storage.loadTrackedOlympiads(),
+    ]);
+    _customEvents = localLists[0] as List<CustomEvent>;
+    _trackedOlympiads = localLists[1] as List<TrackedOlympiad>;
 
     // Load security & OS status in parallel for instant startup
     final secResults = await Future.wait<Object?>([
@@ -226,6 +261,7 @@ class AppController extends ChangeNotifier {
           _subjects = cache.subjects;
           _mealsByDate.addAll(cache.mealsByDate);
           _mealBalance = cache.mealBalance;
+          _olympiads = cache.olympiads;
           _lastSyncedAtMs = cache.updatedAtMs;
           _cacheSizeBytes = cache.sizeBytes;
         }
@@ -417,16 +453,265 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _syncEventNotifications() async {
-    if (!_settings.notificationsEnabled || _customEvents.isEmpty) {
+    if (!_settings.notificationsEnabled ||
+        (_customEvents.isEmpty && _trackedOlympiads.isEmpty)) {
       _scheduledRemindersCount = 0;
       await NativeBridge.cancelAllNotifications();
       notifyListeners();
       return;
     }
-    final payloads = CustomEvent.buildUpcomingReminders(_customEvents);
-    _scheduledRemindersCount = payloads.length;
-    await NativeBridge.scheduleNotifications(payloads);
+    final eventPayloads =
+        CustomEvent.buildUpcomingReminders(_customEvents, maxTotal: 50);
+    final olympiadPayloads = TrackedOlympiad.buildUpcomingReminders(
+      _trackedOlympiads,
+      maxTotal: 35,
+    );
+    final byId = <int, ScheduledNotifPayload>{
+      for (final p in eventPayloads) p.id: p,
+      for (final p in olympiadPayloads) p.id: p,
+    };
+    final merged = byId.values.toList()
+      ..sort((a, b) => a.triggerAtMs.compareTo(b.triggerAtMs));
+    final capped = merged.length > 80 ? merged.sublist(0, 80) : merged;
+    if (capped.isEmpty) {
+      _scheduledRemindersCount = 0;
+      await NativeBridge.cancelAllNotifications();
+      notifyListeners();
+      return;
+    }
+    _scheduledRemindersCount = capped.length;
+    await NativeBridge.scheduleNotifications(capped);
     notifyListeners();
+  }
+
+  // ---------------- OLYMPIADS & PERSONAL OLYMPIAD TRACKER ----------------
+
+  TrackedOlympiad? trackedForMeshContest(String contestId) {
+    if (contestId.isEmpty) return null;
+    for (final t in trackedOlympiads) {
+      if (t.meshContestId == contestId) return t;
+    }
+    return null;
+  }
+
+  bool isMeshContestTracked(String contestId) =>
+      trackedForMeshContest(contestId) != null;
+
+  Future<void> saveTrackedOlympiad(TrackedOlympiad item) async {
+    if (isDemo) {
+      final next = List<TrackedOlympiad>.from(_demoTrackedOlympiads);
+      final idx = next.indexWhere((e) => e.id == item.id);
+      if (idx >= 0) {
+        next[idx] = item;
+      } else {
+        next.add(item);
+      }
+      _demoTrackedOlympiads = next;
+      notifyListeners();
+      return;
+    }
+
+    final next = List<TrackedOlympiad>.from(_trackedOlympiads);
+    final idx = next.indexWhere((e) => e.id == item.id);
+    if (idx >= 0) {
+      next[idx] = item;
+    } else {
+      next.add(item);
+    }
+    _trackedOlympiads = next;
+    notifyListeners();
+    await _storage.saveTrackedOlympiads(next);
+
+    if (item.reminderEnabled &&
+        !item.completed &&
+        _settings.notificationsEnabled &&
+        !_osNotificationsGranted) {
+      await requestNotificationPermission();
+    }
+    await _syncEventNotifications();
+  }
+
+  Future<void> deleteTrackedOlympiad(String id) async {
+    if (isDemo) {
+      _demoTrackedOlympiads =
+          _demoTrackedOlympiads.where((e) => e.id != id).toList();
+      notifyListeners();
+      return;
+    }
+    _trackedOlympiads = _trackedOlympiads.where((e) => e.id != id).toList();
+    notifyListeners();
+    await _storage.saveTrackedOlympiads(_trackedOlympiads);
+    await _syncEventNotifications();
+  }
+
+  Future<void> toggleTrackedOlympiadCompleted(
+    String id,
+    bool completed,
+  ) async {
+    final source = isDemo ? _demoTrackedOlympiads : _trackedOlympiads;
+    final idx = source.indexWhere((e) => e.id == id);
+    if (idx < 0) return;
+    await saveTrackedOlympiad(source[idx].copyWith(completed: completed));
+  }
+
+  Future<void> refreshOlympiads({bool silent = false}) async {
+    final s = _session;
+    if (s == null || !s.isAuthenticated) return;
+    if (s.isDemo) {
+      _olympiads = DemoData.olympiadsSnapshot(_selectedDate);
+      notifyListeners();
+      return;
+    }
+    if (_isOlympiadsLoading) return;
+
+    _isOlympiadsLoading = true;
+    if (!silent) {
+      _olympiadsError = null;
+      notifyListeners();
+    }
+
+    try {
+      final guid = _effectiveGuid;
+      final fresh = await _api.fetchOlympiadsSnapshot(
+        s,
+        personGuid: guid,
+        previous: _olympiads,
+      );
+      if (_session?.token != s.token) return;
+      _olympiads = fresh;
+      _olympiadCatalogPage = 0;
+      if (!fresh.contestsAvailable &&
+          !fresh.portfolioAvailable &&
+          !fresh.hasAnyData) {
+        _olympiadsError = _isOfflineBanner
+            ? 'Нет подключения к интернету — данные олимпиад ещё не сохранены в кэше.'
+            : 'Сервис олимпиад МЭШ временно не ответил. Потяните вниз для повтора.';
+      } else {
+        _olympiadsError = null;
+      }
+      unawaited(_persistCache());
+    } catch (_) {
+      if (!silent && !_olympiads.hasAnyData) {
+        _olympiadsError =
+            'Не удалось обновить олимпиады МЭШ. Проверьте подключение к сети.';
+      }
+    } finally {
+      _isOlympiadsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadMoreOlympiadCatalog() async {
+    final s = _session;
+    if (s == null ||
+        s.isDemo ||
+        _isLoadingMoreCatalog ||
+        !canLoadMoreOlympiadCatalog) {
+      return;
+    }
+
+    _isLoadingMoreCatalog = true;
+    notifyListeners();
+    try {
+      final nextPage = _olympiadCatalogPage + 1;
+      final res = await _api.fetchContestsOverview(
+        s,
+        pageNumber: nextPage,
+        pageSize: 50,
+      );
+      if (_session?.token != s.token) return;
+      if (res.ok && res.items.isNotEmpty) {
+        final seen = <String>{
+          for (final c in _olympiads.catalogContests) c.contestId,
+        };
+        final appended = <OlympiadContestItem>[
+          ..._olympiads.catalogContests,
+          for (final c in res.items)
+            if (seen.add(c.contestId)) c,
+        ];
+        _olympiadCatalogPage = nextPage;
+        _olympiads = _olympiads.copyWith(
+          catalogContests: appended,
+          catalogTotal:
+              res.total >= appended.length ? res.total : appended.length,
+        );
+        unawaited(_persistCache());
+      } else if (res.ok && res.items.isEmpty) {
+        _olympiads = _olympiads.copyWith(
+          catalogTotal: _olympiads.catalogContests.length,
+        );
+      }
+    } catch (_) {
+      // Keep current catalog intact on transient network failure.
+    } finally {
+      _isLoadingMoreCatalog = false;
+      notifyListeners();
+    }
+  }
+
+  Future<OlympiadContestDetail?> loadContestDetail(
+    String contestId, {
+    bool force = false,
+  }) async {
+    if (contestId.isEmpty || !OlympiadParsing.isSafePathSegmentId(contestId)) {
+      return null;
+    }
+    final cached = _olympiads.cachedDetails[contestId];
+    final s = _session;
+    if (s == null || !s.isAuthenticated) return cached;
+    if (s.isDemo) return cached;
+    if (!force && cached != null) {
+      final ageMs = DateTime.now().millisecondsSinceEpoch - cached.loadedAtMs;
+      if (ageMs < 5 * 60 * 1000) return cached;
+    }
+
+    try {
+      final detail = await _api.fetchContestDetail(s, contestId);
+      if (_session?.token == s.token) {
+        _olympiads = _olympiads.withCachedDetail(detail);
+        notifyListeners();
+        unawaited(_persistCache());
+      }
+      return detail;
+    } catch (_) {
+      return cached;
+    }
+  }
+
+  Future<void> prepareMeshWebSession() async {
+    final s = _session;
+    if (s == null || s.isDemo || s.token.isEmpty) return;
+    await NativeBridge.syncSessionCookies(
+      token: s.token,
+      cookieHeader: s.cookieHeader,
+    );
+  }
+
+  Future<String?> resolveOlympiadDetailsLink({
+    required String contestId,
+    required String resultId,
+    String detailsUrl = '',
+  }) async {
+    final s = _session;
+    if (s == null) return null;
+    if (s.isDemo) {
+      final clean = OlympiadParsing.sanitizeHttpUrl(detailsUrl);
+      return clean.isNotEmpty ? clean : 'https://всош.цпм.рф';
+    }
+    await prepareMeshWebSession();
+    try {
+      final resolved = await _api.resolveContestResultDetailsUrl(
+        s,
+        contestId: contestId,
+        resultId: resultId,
+        detailsUrl: detailsUrl,
+      );
+      if (resolved != null && resolved.isNotEmpty) return resolved;
+    } catch (_) {}
+    if (OlympiadParsing.isSafePathSegmentId(contestId)) {
+      return 'https://school.mos.ru/contests/$contestId/result';
+    }
+    return null;
   }
 
   // ---------------- SECURE APP PIN & ANDROID BIOMETRICS ----------------
@@ -606,6 +891,7 @@ class AppController extends ChangeNotifier {
         final dayIso = MeshDateUtils.toIsoDate(curMonday.add(Duration(days: d)));
         await prefetchDayLessonDetails(dayIso);
       }
+      await refreshOlympiads(silent: true);
       await _persistCache(markSyncedNow: true);
       return true;
     } catch (_) {
@@ -646,6 +932,11 @@ class AppController extends ChangeNotifier {
       ..clear()
       ..addAll(DemoData.weekMeals(anchor));
     _mealBalance = DemoData.balance();
+    _olympiads = DemoData.olympiadsSnapshot(anchor);
+    if (_demoTrackedOlympiads.isEmpty) {
+      _demoTrackedOlympiads = DemoData.trackedOlympiads(anchor);
+    }
+    _olympiadsError = null;
     _loadedWeeks.add(MeshDateUtils.toIsoDate(MeshDateUtils.mondayOf(anchor)));
   }
 
@@ -674,6 +965,9 @@ class AppController extends ChangeNotifier {
       _homeworks = [];
       _subjects = [];
       _mealBalance = null;
+      _olympiads = const OlympiadsSnapshot();
+      _olympiadsError = null;
+      _olympiadCatalogPage = 0;
       _lastSyncedAtMs = 0;
       _cacheSizeBytes = 0;
       _loadedWeeks.clear();
@@ -709,6 +1003,12 @@ class AppController extends ChangeNotifier {
     _subjects = [];
     _mealsByDate.clear();
     _mealBalance = null;
+    _olympiads = const OlympiadsSnapshot();
+    _demoTrackedOlympiads = [];
+    _isOlympiadsLoading = false;
+    _isLoadingMoreCatalog = false;
+    _olympiadCatalogPage = 0;
+    _olympiadsError = null;
     _virtualMarks.clear();
     _authExpiredNotice = false;
     _isOfflineBanner = false;
@@ -743,6 +1043,9 @@ class AppController extends ChangeNotifier {
     }
     _lessonsByDate.clear();
     _mealsByDate.clear();
+    _olympiads = const OlympiadsSnapshot();
+    _olympiadCatalogPage = 0;
+    _olympiadsError = null;
     _loadedWeeks.clear();
     _loadingWeeks.clear();
     _prefetchingDays.clear();
@@ -945,6 +1248,9 @@ class AppController extends ChangeNotifier {
 
       if (eventsResult != null) {
         unawaited(prefetchDayLessonDetails(selectedIso));
+      }
+      if (!_isOfflineBanner) {
+        unawaited(refreshOlympiads(silent: true));
       }
     } on MeshApiException catch (e) {
       if (e.isUnauthorized) {
@@ -1424,6 +1730,7 @@ class AppController extends ChangeNotifier {
         subjects: _subjects,
         mealsByDate: _mealsByDate,
         mealBalance: _mealBalance,
+        olympiads: _olympiads,
         updatedAtMs: _lastSyncedAtMs,
       ),
     );

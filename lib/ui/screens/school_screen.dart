@@ -4,6 +4,7 @@ import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
+import 'olympiads_screen.dart';
 
 /// 4th bottom-navigation tab («Школа») matching the official «Дневник МЭШ» app:
 /// Moskvenok balance & daily limit, full daily school food menu, school info, and study groups/sections.
@@ -154,6 +155,11 @@ class SchoolScreen extends StatelessWidget {
                 ),
               ),
             ),
+
+            // Olympiads (ВсОШ, МОШ, результаты, награды и личный трекер с уведомлениями)
+            const SizedBox(height: 10),
+            const _SchoolSectionLabel('ОЛИМПИАДЫ'),
+            _OlympiadsHubCard(ctrl: ctrl, padding: pad),
 
             // School & class information
             if (child != null &&
@@ -530,6 +536,227 @@ class _MealComplexCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OlympiadsHubCard extends StatelessWidget {
+  final AppController ctrl;
+  final double padding;
+
+  const _OlympiadsHubCard({
+    required this.ctrl,
+    required this.padding,
+  });
+
+  void _openTab(BuildContext context, int tab) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OlympiadsScreen(ctrl: ctrl, initialTab: tab),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final snap = ctrl.olympiads;
+    final now = DateTime.now();
+    final ongoing = snap.ongoingContests(now: now);
+    final upcoming = snap.upcomingContests(now: now);
+    final tracked = ctrl.activeTrackedOlympiads;
+    final results = snap.buildUnifiedResults(now: now);
+    final pendingCount = results.where((r) => r.isPendingReview).length;
+    final diplomas = snap.diplomaCount;
+
+    final summaryParts = <String>[
+      if (ongoing.isNotEmpty) 'Идёт сейчас: ${ongoing.length}',
+      if (tracked.isNotEmpty) 'Отслеживаю: ${tracked.length}',
+      if (results.isNotEmpty) 'Результаты: ${results.length}',
+      if (diplomas > 0) MeshDateUtils.pluralAwards(diplomas),
+    ];
+
+    String? previewLine;
+    Color previewColor = cs.primary;
+    if (ongoing.isNotEmpty) {
+      previewLine = 'Уже идёт: ${ongoing.first.contestName}';
+      previewColor = MeshTheme.markFive;
+    } else if (tracked.isNotEmpty) {
+      final first = tracked.first;
+      final when = first.countdownLabel(now: now);
+      previewLine = '${when.isNotEmpty ? '$when: ' : ''}${first.title}';
+    } else if (upcoming.isNotEmpty) {
+      final first = upcoming.first;
+      final range = first.dateRangeLabel;
+      previewLine =
+          'Ближайшая${range.isNotEmpty ? ' ($range)' : ''}: ${first.contestName}';
+    } else if (pendingCount > 0) {
+      previewLine =
+          'На проверке: ${results.firstWhere((r) => r.isPendingReview).title}';
+      previewColor = MeshTheme.markThree;
+    }
+
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => _openTab(context, 0),
+        child: Padding(
+          padding: EdgeInsets.all(padding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: cs.primaryContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.emoji_events_rounded,
+                      color: cs.primary,
+                      size: 21,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Олимпиады и результаты',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          summaryParts.isNotEmpty
+                              ? summaryParts.join(' · ')
+                              : 'ВсОШ, МОШ, баллы по турам, награды и свои напоминания',
+                          style: TextStyle(
+                            fontSize: 12.2,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ],
+              ),
+              if (previewLine != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7.5),
+                  decoration: BoxDecoration(
+                    color: previewColor.withValues(alpha: 0.11),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: previewColor.withValues(alpha: 0.28),
+                    ),
+                  ),
+                  child: Text(
+                    previewLine,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurface,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 7,
+                runSpacing: 7,
+                children: [
+                  _HubShortcutChip(
+                    icon: Icons.event_available_rounded,
+                    label: 'Актуальные',
+                    onTap: () => _openTab(context, 0),
+                  ),
+                  _HubShortcutChip(
+                    icon: Icons.leaderboard_outlined,
+                    label: results.isNotEmpty
+                        ? 'Результаты (${results.length})'
+                        : 'Результаты',
+                    onTap: () => _openTab(context, 1),
+                  ),
+                  if (diplomas > 0)
+                    _HubShortcutChip(
+                      icon: Icons.workspace_premium_outlined,
+                      label: 'Награды ($diplomas)',
+                      onTap: () => _openTab(context, 2),
+                    ),
+                  _HubShortcutChip(
+                    icon: Icons.add_alert_outlined,
+                    label: '+ Своя',
+                    onTap: () => showTrackedOlympiadEditorSheet(context, ctrl),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HubShortcutChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _HubShortcutChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9.5, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: cs.outline),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14.5, color: cs.primary),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

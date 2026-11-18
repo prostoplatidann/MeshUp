@@ -37,9 +37,9 @@
      `uploading an existing file`.
   2. Откройте папку с распакованным проектом и перетащите ВСЕ файлы и
      папки внутрь окна браузера:
-     `.github`, `.gitignore`, `README.md`, `ИНСТРУКЦИЯ_СБОРКИ.txt`,
-     `analysis_options.yaml`, `pubspec.yaml`, `android_overlay`,
-     `assets`, `lib`, `test`.
+     `.github`, `.gitignore`, `README.md`, `ТЗ.md`,
+     `ИНСТРУКЦИЯ_СБОРКИ.txt`, `analysis_options.yaml`, `pubspec.yaml`,
+     `android_overlay`, `assets`, `lib`, `test`.
      (Важно: перетаскивайте именно содержимое папки, а не саму папку
      целиком, чтобы `pubspec.yaml` и `.github` оказались в корне!)
   3. Внизу нажмите `Commit changes`.

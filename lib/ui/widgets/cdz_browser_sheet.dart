@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/models/mesh_models.dart';
+import '../../core/models/olympiad_models.dart';
 import '../../state/app_controller.dart';
 
 Future<void> launchExternalUrl(BuildContext context, String rawUrl) async {
   final trimmed = rawUrl.trim();
   if (trimmed.isEmpty) return;
-  final uri =
-      Uri.tryParse(trimmed.startsWith('http') ? trimmed : 'https://$trimmed');
+  final safe = OlympiadParsing.sanitizeHttpUrl(trimmed, allowBareDomain: true);
+  if (safe.isEmpty) return;
+  final uri = Uri.tryParse(safe);
   if (uri == null) return;
   try {
     final launched = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
