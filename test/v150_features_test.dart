@@ -11,9 +11,9 @@ import 'package:meshup_app/core/theme/mesh_theme.dart';
 
 void main() {
   group('Item #1 — Subject-isolated pinned materials', () {
-    test('normalizes subject keys and never mixes different subjects', () {
+    test('normalizes subject keys (including subgroups) and never mixes different subjects', () {
       final kAlg1 = PinnedMaterial.normalizeSubjectKey('Алгебра');
-      final kAlg2 = PinnedMaterial.normalizeSubjectKey('  алгебра.  ');
+      final kAlg2 = PinnedMaterial.normalizeSubjectKey('  алгебра (1 гр.)  ');
       final kGeom = PinnedMaterial.normalizeSubjectKey('Геометрия');
       final kYo1 = PinnedMaterial.normalizeSubjectKey('Черчение и счёт');
       final kYo2 = PinnedMaterial.normalizeSubjectKey('Черчение и счет');
@@ -36,20 +36,27 @@ void main() {
         title: 'Учебник Алгебра 10 кл. (Мордкович)',
         originalFileName: algAtt.name,
         url: algAtt.url,
-        attachmentId: algAtt.id,
         sourceDateIso: '2026-09-02',
-        pinnedAtIso: '2026-09-02T10:00:00',
+        pinnedAtMs: 1756807200000,
         localUri: 'content://media/external/downloads/555',
       );
 
       expect(pinned.extensionBadge, 'PDF');
       expect(pinned.hasOfflineCopy, isTrue);
       expect(
-        pinned.matchesAttachment(algAtt, forSubject: 'Алгебра'),
+        pinned.matchesAttachment(
+          subject: 'Алгебра',
+          attachmentUrl: algAtt.url,
+          attachmentTitle: algAtt.name,
+        ),
         isTrue,
       );
       expect(
-        pinned.matchesAttachment(algAtt, forSubject: 'Геометрия'),
+        pinned.matchesAttachment(
+          subject: 'Геометрия',
+          attachmentUrl: algAtt.url,
+          attachmentTitle: algAtt.name,
+        ),
         isFalse,
       );
 
@@ -58,8 +65,11 @@ void main() {
       expect(localRestored.localUri, 'content://media/external/downloads/555');
 
       // Cross-device backup strips device-specific localUri
-      final backupRestored = PinnedMaterial.fromJson(pinned.toBackupJson());
-      expect(backupRestored.localUri, isNull);
+      final backupRestored = PinnedMaterial.fromJson(
+        pinned.toJson(includeLocalUri: false),
+        allowLocalUri: false,
+      );
+      expect(backupRestored.localUri, isEmpty);
       expect(backupRestored.title, pinned.title);
       expect(backupRestored.url, pinned.url);
     });
@@ -86,15 +96,11 @@ void main() {
       expect(restored.blockBorderWidth, 2.0);
 
       // Regular block has BorderSide.none in borderless mode
-      final normalShape =
-          MeshTheme.blockShape(restored, highlighted: false)
-              as RoundedRectangleBorder;
+      final normalShape = MeshTheme.blockShape(restored, highlighted: false);
       expect(normalShape.side, BorderSide.none);
 
       // Today block gets highlighted custom border
-      final todayShape =
-          MeshTheme.blockShape(restored, highlighted: true)
-              as RoundedRectangleBorder;
+      final todayShape = MeshTheme.blockShape(restored, highlighted: true);
       expect(todayShape.side.color, const Color(0xFF34D399));
       expect(todayShape.side.width, 2.0);
 
@@ -166,7 +172,7 @@ void main() {
         weeklyHours: 0.5,
       );
       expect(biweekly1.minRequired, 2);
-      expect(biweekly1.recommended, 3);
+      expect(biweekly1.recommendedCount, 3);
       expect(biweekly1.remainingToMin, 1);
       expect(biweekly1.hasMetMinimum, isFalse);
 
@@ -224,7 +230,7 @@ void main() {
         gradedMarksCount: 2,
         weeklyHours: 1.0,
       );
-      expect(status.isManualOverride, isTrue);
+      expect(status.isCustomOverride, isTrue);
       expect(status.minRequired, 4);
       expect(status.remainingToMin, 2);
     });
@@ -305,7 +311,7 @@ void main() {
             title: 'Сборник формул.pdf',
             originalFileName: 'formulas.pdf',
             url: 'https://school.mos.ru/ej/attachments/formulas.pdf',
-            pinnedAtIso: '2026-10-01T09:00:00',
+            pinnedAtMs: 1759309200000,
             localUri: 'content://media/external/downloads/999',
           ),
         ],
@@ -335,7 +341,7 @@ void main() {
       expect(parsed.customEvents?.single.title, 'Кружок робототехники');
       expect(parsed.trackedOlympiads?.single.title, 'ВсОШ по информатике');
       expect(parsed.pinnedMaterials?.single.title, 'Сборник формул.pdf');
-      expect(parsed.pinnedMaterials?.single.localUri, isNull);
+      expect(parsed.pinnedMaterials?.single.localUri, isEmpty);
     });
 
     test('rejects invalid backup JSON with clear FormatException', () {
