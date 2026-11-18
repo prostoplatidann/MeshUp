@@ -90,6 +90,13 @@ class MeshDateUtils {
 
   static DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
+  static DateTime? tryParseIso(String raw) {
+    final norm = normalizeIsoDate(raw);
+    if (norm.isEmpty) return null;
+    final parsed = DateTime.tryParse(norm);
+    return parsed != null ? dateOnly(parsed) : null;
+  }
+
   static DateTime mondayOf(DateTime d) {
     final base = dateOnly(d);
     return base.subtract(Duration(days: base.weekday - DateTime.monday));
