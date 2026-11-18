@@ -1,0 +1,358 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/app_settings.dart';
+import '../models/auth_session.dart';
+import '../models/custom_event.dart';
+import '../models/mesh_models.dart';
+import '../models/olympiad_models.dart';
+import '../models/pinned_material.dart';
+import 'native_bridge.dart';
+
+class CachedDiarySnapshot {
+  final StudentProfile? profile;
+  final Map<String, List<LessonItem>> lessonsByDate;
+  final List<HomeworkItem> homeworks;
+  final List<SubjectMarksSummary> subjects;
+  final Map<String, List<MealComplex>> mealsByDate;
+  final MealBalance? mealBalance;
+  final OlympiadsSnapshot olympiads;
+  final int updatedAtMs;
+  final int sizeBytes;
+
+  const CachedDiarySnapshot({
+    this.profile,
+    this.lessonsByDate = const {},
+    this.homeworks = const [],
+    this.subjects = const [],
+    this.mealsByDate = const {},
+    this.mealBalance,
+    this.olympiads = const OlympiadsSnapshot(),
+    this.updatedAtMs = 0,
+    this.sizeBytes = 0,
+  });
+
+  DateTime? get updatedAt =>
+      updatedAtMs > 0 ? DateTime.fromMillisecondsSinceEpoch(updatedAtMs) : null;
+
+  int get cachedDaysCount =>
+      lessonsByDate.values.where((list) => list.isNotEmpty).length;
+
+  int get cachedLessonsCount =>
+      lessonsByDate.values.fold<int>(0, (sum, list) => sum + list.length);
+
+  int get cachedMealDaysCount =>
+      mealsByDate.values.where((list) => list.isNotEmpty).length;
+
+  bool get hasData =>
+      profile != null ||
+      cachedLessonsCount > 0 ||
+      homeworks.isNotEmpty ||
+      subjects.isNotEmpty ||
+      cachedMealDaysCount > 0 ||
+      mealBalance != null ||
+      olympiads.hasAnyData;
+}
+
+class SettingsService {
+  static const String _settingsKey = 'meshup.settings.v1';
+  static const String _legacyPlaintextSessionKey = 'meshup.session.v1';
+  static const String _cacheKeyV2 = 'meshup.cache.v2';
+  static const String _legacyCacheKeyV1 = 'meshup.cache.v1';
+  static const String _customEventsKey = 'meshup.custom_events.v1';
+  static const String _trackedOlympiadsKey = 'meshup.tracked_olympiads.v1';
+  static const String _pinnedMaterialsKey = 'meshup.pinned_materials.v1';
+  static const int _maxCachedDays = 60;
+
+  bool _sessionEncryptedInKeystore = true;
+  bool get isSessionHardwareProtected => _sessionEncryptedInKeystore;
+
+  Future<AppSettings> loadSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_settingsKey);
+      if (raw == null || raw.isEmpty) return const AppSettings();
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return AppSettings.fromJson(decoded);
+      }
+    } catch (_) {}
+    return const AppSettings();
+  }
+
+  Future<void> saveSettings(AppSettings settings) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
+  }
+
+  /// Loads [AuthSession] from hardware-backed Android Keystore (AES-256-GCM).
+  /// Automatically migrates & permanently erases any legacy v1.0 plaintext session.
+  Future<AuthSession?> loadSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final secureRaw = await NativeBridge.loadSecureSession();
+      if (secureRaw != null && secureRaw.isNotEmpty) {
+        // Always scrub any legacy plaintext session remnant
+        if (prefs.containsKey(_legacyPlaintextSessionKey)) {
+          await prefs.remove(_legacyPlaintextSessionKey);
+        }
+        final decoded = jsonDecode(secureRaw);
+        if (decoded is Map<String, dynamic>) {
+          final session = AuthSession.fromJson(decoded);
+          _sessionEncryptedInKeystore = true;
+          return session.isAuthenticated ? session : null;
+        }
+      }
+
+      // One-time migration from legacy plaintext SharedPreferences -> Android Keystore
+      final legacyRaw = prefs.getString(_legacyPlaintextSessionKey);
+      if (legacyRaw != null && legacyRaw.isNotEmpty) {
+        final decoded = jsonDecode(legacyRaw);
+        if (decoded is Map<String, dynamic>) {
+          final session = AuthSession.fromJson(decoded);
+          if (session.isAuthenticated) {
+            final migrated =
+                await NativeBridge.saveSecureSession(jsonEncode(session.toJson()));
+            if (migrated) {
+              await prefs.remove(_legacyPlaintextSessionKey);
+              _sessionEncryptedInKeystore = true;
+            } else {
+              // Only remove plaintext after successful migration; never retain real token in plaintext on Android
+              await prefs.remove(_legacyPlaintextSessionKey);
+              _sessionEncryptedInKeystore = false;
+              return null;
+            }
+            return session;
+          }
+        }
+        await prefs.remove(_legacyPlaintextSessionKey);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Saves [AuthSession] exclusively in Android Keystore AES-256-GCM vault
+  /// (never writes real auth tokens into unencrypted SharedPreferences).
+  Future<void> saveSession(AuthSession? session) async {
+    final prefs = await SharedPreferences.getInstance();
+    // Guarantee legacy plaintext slot is always empty
+    if (prefs.containsKey(_legacyPlaintextSessionKey)) {
+      await prefs.remove(_legacyPlaintextSessionKey);
+    }
+
+    if (session == null || !session.isAuthenticated || session.isDemo) {
+      await NativeBridge.deleteSecureSession();
+      return;
+    }
+
+    final encoded = jsonEncode(session.toJson());
+    final saved = await NativeBridge.saveSecureSession(encoded);
+    _sessionEncryptedInKeystore = saved;
+  }
+
+  Future<CachedDiarySnapshot> loadCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw =
+          prefs.getString(_cacheKeyV2) ?? prefs.getString(_legacyCacheKeyV1);
+      if (raw == null || raw.isEmpty) return const CachedDiarySnapshot();
+      final byteLen = utf8.encode(raw).length;
+      final map = jsonDecode(raw);
+      if (map is! Map<String, dynamic>) return const CachedDiarySnapshot();
+
+      final profile = map['profile'] is Map<String, dynamic>
+          ? StudentProfile.fromJson(map['profile'] as Map<String, dynamic>)
+          : null;
+
+      final lessonsByDate = <String, List<LessonItem>>{};
+      if (map['lessonsByDate'] is Map) {
+        (map['lessonsByDate'] as Map).forEach((k, v) {
+          if (v is List) {
+            lessonsByDate[k.toString()] = v
+                .whereType<Map>()
+                .map((e) => LessonItem.fromJson(Map<String, dynamic>.from(e)))
+                .toList();
+          }
+        });
+      }
+
+      final homeworks = (map['homeworks'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => HomeworkItem.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+
+      final subjects = (map['subjects'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => SubjectMarksSummary.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+
+      final mealsByDate = <String, List<MealComplex>>{};
+      if (map['mealsByDate'] is Map) {
+        (map['mealsByDate'] as Map).forEach((k, v) {
+          if (v is List) {
+            mealsByDate[k.toString()] = v
+                .whereType<Map>()
+                .map((e) => MealComplex.fromJson(Map<String, dynamic>.from(e)))
+                .toList();
+          }
+        });
+      }
+
+      final mealBalance = map['mealBalance'] is Map<String, dynamic>
+          ? MealBalance.fromJson(map['mealBalance'] as Map<String, dynamic>)
+          : null;
+
+      final olympiads = map['olympiads'] is Map
+          ? OlympiadsSnapshot.fromJson(
+              Map<String, dynamic>.from(map['olympiads'] as Map),
+            )
+          : const OlympiadsSnapshot();
+
+      final updatedAtMs = (map['updatedAtMs'] as num?)?.toInt() ?? 0;
+
+      return CachedDiarySnapshot(
+        profile: profile,
+        lessonsByDate: lessonsByDate,
+        homeworks: homeworks,
+        subjects: subjects,
+        mealsByDate: mealsByDate,
+        mealBalance: mealBalance,
+        olympiads: olympiads,
+        updatedAtMs: updatedAtMs,
+        sizeBytes: byteLen,
+      );
+    } catch (_) {
+      return const CachedDiarySnapshot();
+    }
+  }
+
+  /// Saves offline diary snapshot and returns stored size in bytes.
+  Future<int> saveCache(CachedDiarySnapshot snapshot) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final prunedLessons = _pruneDateMap(snapshot.lessonsByDate);
+      final prunedMeals = _pruneDateMap(snapshot.mealsByDate);
+
+      final payload = {
+        'version': 2,
+        'updatedAtMs': snapshot.updatedAtMs,
+        'profile': snapshot.profile?.toJson(),
+        'lessonsByDate': prunedLessons.map(
+          (k, v) => MapEntry(k, v.map((l) => l.toJson()).toList()),
+        ),
+        'homeworks': snapshot.homeworks.map((h) => h.toJson()).toList(),
+        'subjects': snapshot.subjects.map((s) => s.toJson()).toList(),
+        'mealsByDate': prunedMeals.map(
+          (k, v) => MapEntry(k, v.map((m) => m.toJson()).toList()),
+        ),
+        'mealBalance': snapshot.mealBalance?.toJson(),
+        if (snapshot.olympiads.hasAnyData || snapshot.olympiads.syncedAtMs > 0)
+          'olympiads': snapshot.olympiads.toJson(),
+      };
+      final encoded = jsonEncode(payload);
+      await prefs.setString(_cacheKeyV2, encoded);
+      if (prefs.containsKey(_legacyCacheKeyV1)) {
+        await prefs.remove(_legacyCacheKeyV1);
+      }
+      return utf8.encode(encoded).length;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Map<String, List<T>> _pruneDateMap<T>(Map<String, List<T>> source) {
+    final nonEmpty = <String, List<T>>{};
+    source.forEach((k, v) {
+      if (v.isNotEmpty) nonEmpty[k] = v;
+    });
+    if (nonEmpty.length <= _maxCachedDays) return nonEmpty;
+
+    final sortedKeys = nonEmpty.keys.toList()..sort();
+    final keepKeys = sortedKeys.sublist(sortedKeys.length - _maxCachedDays);
+    return {for (final k in keepKeys) k: nonEmpty[k]!};
+  }
+
+  Future<void> clearCache() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_cacheKeyV2);
+    await prefs.remove(_legacyCacheKeyV1);
+  }
+
+  Future<List<CustomEvent>> loadCustomEvents() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_customEventsKey);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((m) => CustomEvent.fromJson(Map<String, dynamic>.from(m)))
+          .where((e) => e.id.isNotEmpty && e.title.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveCustomEvents(List<CustomEvent> events) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(events.map((e) => e.toJson()).toList());
+    await prefs.setString(_customEventsKey, encoded);
+  }
+
+  Future<List<TrackedOlympiad>> loadTrackedOlympiads() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_trackedOlympiadsKey);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((m) => TrackedOlympiad.fromJson(Map<String, dynamic>.from(m)))
+          .where(
+            (e) =>
+                e.id.isNotEmpty &&
+                e.title.isNotEmpty &&
+                e.dateIso.isNotEmpty,
+          )
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveTrackedOlympiads(List<TrackedOlympiad> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(items.map((e) => e.toJson()).toList());
+    await prefs.setString(_trackedOlympiadsKey, encoded);
+  }
+
+  Future<List<PinnedMaterial>> loadPinnedMaterials() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_pinnedMaterialsKey);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((m) => PinnedMaterial.fromJson(Map<String, dynamic>.from(m)))
+          .where(
+            (e) =>
+                e.id.isNotEmpty &&
+                e.subjectKey.isNotEmpty &&
+                e.title.isNotEmpty,
+          )
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> savePinnedMaterials(List<PinnedMaterial> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(items.map((e) => e.toJson()).toList());
+    await prefs.setString(_pinnedMaterialsKey, encoded);
+  }
+}

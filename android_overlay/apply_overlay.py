@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Applies MEShUp Android customizations, biometrics, notifications & security onto ./android."""
+import pathlib
+import re
+import shutil
+import xml.etree.ElementTree as ET
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+ANDROID_DIR = ROOT / "android"
+OVERLAY_DIR = ROOT / "android_overlay"
+
+
+def patch_gradle() -> None:
+    kts = ANDROID_DIR / "app" / "build.gradle.kts"
+    groovy = ANDROID_DIR / "app" / "build.gradle"
+    target = kts if kts.exists() else groovy
+    if not target.exists():
+        raise FileNotFoundError("Could not find android/app/build.gradle(.kts)")
+
+    text = target.read_text(encoding="utf-8")
+    if target.suffix == ".kts":
+        text = re.sub(
+            r"minSdk\s*=\s*(?:flutter\.minSdkVersion|\d+)",
+            "minSdk = 24",
+            text,
+            count=1,
+        )
+        dep_block = (
+            "\ndependencies {\n"
+            '    implementation("androidx.biometric:biometric:1.1.0")\n'
+            '    implementation("androidx.core:core-ktx:1.13.1")\n'
+            "}\n"
+        )
+        if "androidx.biometric:biometric" not in text:
+            text = text.rstrip() + "\n" + dep_block
+    else:
+        text = re.sub(
+            r"minSdkVersion\s+(?:flutter\.minSdkVersion|\d+)",
+            "minSdkVersion 24",
+            text,
+            count=1,
+        )
+        dep_block = (
+            "\ndependencies {\n"
+            "    implementation 'androidx.biometric:biometric:1.1.0'\n"
+            "    implementation 'androidx.core:core-ktx:1.13.1'\n"
+            "}\n"
+        )
+        if "androidx.biometric:biometric" not in text:
+            text = text.rstrip() + "\n" + dep_block
+
+    target.write_text(text, encoding="utf-8")
+    print("Patched Gradle (minSdk=24 + androidx.biometric) in", target.relative_to(ROOT))
+
+
+def _set_or_insert_app_attr(manifest_text: str, attr_name: str, attr_value: str) -> str:
+    pattern = rf'{re.escape(attr_name)}="[^"]*"'
+    replacement = f'{attr_name}="{attr_value}"'
+    if re.search(pattern, manifest_text):
+        return re.sub(pattern, replacement, manifest_text, count=1)
+    return manifest_text.replace(
+        "<application",
+        f"<application\n        {replacement}",
+        1,
+    )
+
+
+def _ensure_permission(manifest_text: str, perm: str) -> str:
+    if perm in manifest_text:
+        return manifest_text
+    return manifest_text.replace(
+        "<application",
+        f'    <uses-permission android:name="{perm}"/>\n    <application',
+        1,
+    )
+
+
+def patch_manifest() -> None:
+    manifest_path = ANDROID_DIR / "app" / "src" / "main" / "AndroidManifest.xml"
+    text = manifest_path.read_text(encoding="utf-8")
+
+    # Set clean Russian app label
+    text = re.sub(
+        r'android:label="[^"]*"',
+        'android:label="МЭШап"',
+        text,
+        count=1,
+    )
+
+    # Security hardening attributes on <application>
+    text = _set_or_insert_app_attr(text, "android:allowBackup", "false")
+    text = _set_or_insert_app_attr(text, "android:fullBackupContent", "@xml/backup_rules")
+    text = _set_or_insert_app_attr(text, "android:dataExtractionRules", "@xml/data_extraction_rules")
+    text = _set_or_insert_app_attr(text, "android:usesCleartextTraffic", "false")
+    text = _set_or_insert_app_attr(text, "android:networkSecurityConfig", "@xml/network_security_config")
+
+    # Required permissions (internet, biometric unlock, local event notifications)
+    for perm in (
+        "android.permission.INTERNET",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+    ):
+        text = _ensure_permission(text, perm)
+
+    # Register local event notification BroadcastReceiver
+    if ".NotificationReceiver" not in text:
+        receiver_xml = (
+            "        <receiver\n"
+            '            android:name=".NotificationReceiver"\n'
+            '            android:exported="false">\n'
+            "            <intent-filter>\n"
+            '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+            '                <action android:name="ru.meshup.meshup_app.EVENT_REMINDER" />\n'
+            "            </intent-filter>\n"
+            "        </receiver>\n"
+        )
+        text = text.replace("    </application>", f"{receiver_xml}    </application>", 1)
+
+    # Ensure <queries> for url_launcher Custom Tabs / external browser on Android 11+
+    if "<queries>" not in text:
+        queries_block = (
+            "    <queries>\n"
+            "        <intent>\n"
+            '            <action android:name="android.intent.action.VIEW" />\n'
+            '            <data android:scheme="https" />\n'
+            "        </intent>\n"
+            "        <intent>\n"
+            '            <action android:name="android.intent.action.VIEW" />\n'
+            '            <data android:scheme="http" />\n'
+            "        </intent>\n"
+            "    </queries>\n"
+        )
+        text = text.replace("</manifest>", f"{queries_block}</manifest>", 1)
+    elif 'android:scheme="https"' not in text:
+        https_intent = (
+            "        <intent>\n"
+            '            <action android:name="android.intent.action.VIEW" />\n'
+            '            <data android:scheme="https" />\n'
+            "        </intent>\n"
+        )
+        text = text.replace("<queries>", f"<queries>\n{https_intent}", 1)
+
+    manifest_path.write_text(text, encoding="utf-8")
+    ET.fromstring(text)
+    print("Patched AndroidManifest.xml (security, biometrics & notifications)")
+
+
+def install_kotlin_sources() -> None:
+    kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "ru" / "meshup" / "meshup_app"
+    kotlin_dir.mkdir(parents=True, exist_ok=True)
+    for kt_file in ("MainActivity.kt", "NotificationReceiver.kt"):
+        dst = kotlin_dir / kt_file
+        shutil.copy2(OVERLAY_DIR / kt_file, dst)
+        print("Installed", dst.relative_to(ROOT))
+
+    java_dir = ANDROID_DIR / "app" / "src" / "main" / "java"
+    if java_dir.exists():
+        for p in java_dir.rglob("MainActivity.java"):
+            p.unlink()
+
+
+def install_resources() -> None:
+    res_src = OVERLAY_DIR / "res"
+    res_dst = ANDROID_DIR / "app" / "src" / "main" / "res"
+    anydpi = res_dst / "mipmap-anydpi-v26"
+    if anydpi.exists():
+        shutil.rmtree(anydpi)
+    for folder in res_src.iterdir():
+        if folder.is_dir():
+            target = res_dst / folder.name
+            target.mkdir(parents=True, exist_ok=True)
+            for item in folder.iterdir():
+                shutil.copy2(item, target / item.name)
+    print("Installed MEShUp launcher icons & XML security policies")
+
+
+def main() -> None:
+    patch_gradle()
+    patch_manifest()
+    install_kotlin_sources()
+    install_resources()
+    print("MEShUp Android overlay applied successfully.")
+
+
+if __name__ == "__main__":
+    main()

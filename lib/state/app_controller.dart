@@ -1,0 +1,2265 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+import '../core/models/app_settings.dart';
+import '../core/models/auth_session.dart';
+import '../core/models/custom_event.dart';
+import '../core/models/mesh_models.dart';
+import '../core/models/olympiad_models.dart';
+import '../core/models/pinned_material.dart';
+import '../core/services/app_updater_service.dart';
+import '../core/services/demo_data.dart';
+import '../core/services/mesh_api_client.dart';
+import '../core/services/native_bridge.dart';
+import '../core/services/settings_service.dart';
+import '../core/utils/date_utils.dart';
+import '../core/utils/filename_formatter.dart';
+import '../core/utils/virtual_marks_math.dart';
+
+class DownloadOutcome {
+  final String formattedName;
+  final String displayPath;
+  final bool opened;
+  final String? shareFallbackPath;
+
+  const DownloadOutcome({
+    required this.formattedName,
+    required this.displayPath,
+    required this.opened,
+    this.shareFallbackPath,
+  });
+}
+
+class AppController extends ChangeNotifier {
+  final SettingsService _storage;
+  final MeshApiClient _api;
+  final AppUpdaterService _updater;
+
+  AppSettings _settings = const AppSettings();
+  AuthSession? _session;
+  StudentProfile? _profile;
+
+  DateTime _selectedDate = MeshDateUtils.dateOnly(DateTime.now());
+  final Map<String, List<LessonItem>> _lessonsByDate = {};
+  final Set<String> _loadedWeeks = {};
+  final Set<String> _loadingWeeks = {};
+  final Set<String> _prefetchingDays = {};
+  List<HomeworkItem> _homeworks = [];
+  List<SubjectMarksSummary> _subjects = [];
+  final Map<String, List<MealComplex>> _mealsByDate = {};
+  MealBalance? _mealBalance;
+  List<CustomEvent> _customEvents = [];
+  OlympiadsSnapshot _olympiads = const OlympiadsSnapshot();
+  List<TrackedOlympiad> _trackedOlympiads = [];
+  List<TrackedOlympiad> _demoTrackedOlympiads = [];
+  List<PinnedMaterial> _pinnedMaterials = [];
+  List<PinnedMaterial> _demoPinnedMaterials = [];
+  bool _isOlympiadsLoading = false;
+  bool _isLoadingMoreCatalog = false;
+  int _olympiadCatalogPage = 0;
+  String? _olympiadsError;
+
+  /// Ephemeral virtual marks keyed by `subjectId` (resets on logout / manual clear).
+  final Map<int, List<VirtualMarkEntry>> _virtualMarks = {};
+
+  bool _initialized = false;
+  bool _isLoading = false;
+  bool _isPreloadingCache = false;
+  bool _isOfflineBanner = false;
+  bool _authExpiredNotice = false;
+  int _lastSyncedAtMs = 0;
+  int _cacheSizeBytes = 0;
+  String? _scheduleError;
+  String? _lastError;
+
+  // App PIN & Android Biometric Lock state
+  bool _isPinEnabled = false;
+  bool _isAppLocked = false;
+  bool _isBiometricSupported = false;
+  int? _pausedAtMs;
+  bool _suppressLifecycleLock = false;
+
+  // Notifications & Auto-updater state
+  bool _osNotificationsGranted = false;
+  int _scheduledRemindersCount = 0;
+  UpdateCheckResult? _lastUpdateCheck;
+
+  AppController({
+    SettingsService? storage,
+    MeshApiClient? api,
+    AppUpdaterService? updater,
+  })  : _storage = storage ?? SettingsService(),
+        _api = api ?? MeshApiClient(),
+        _updater = updater ?? AppUpdaterService();
+
+  bool get initialized => _initialized;
+  bool get isLoading => _isLoading;
+  bool get isPreloadingCache => _isPreloadingCache;
+  bool get isOfflineBanner => _isOfflineBanner;
+  bool get authExpiredNotice => _authExpiredNotice;
+  String? get scheduleError => _scheduleError;
+  String? get lastError => _lastError;
+
+  // App lock getters
+  bool get isPinEnabled => _isPinEnabled;
+  bool get isAppLocked => _isPinEnabled && _isAppLocked && isAuthenticated;
+  bool get isBiometricSupported => _isBiometricSupported;
+  bool get canUseBiometricUnlock =>
+      _isPinEnabled && _isBiometricSupported && _settings.biometricUnlockEnabled;
+
+  // Notifications & updater getters
+  bool get osNotificationsGranted => _osNotificationsGranted;
+  int get scheduledRemindersCount => _scheduledRemindersCount;
+  UpdateCheckResult? get lastUpdateCheck => _lastUpdateCheck;
+  List<NavTabId> get activeNavTabs => _settings.navTabs;
+  List<SchoolTileId> get activeSchoolTiles => _settings.schoolTiles;
+  List<CustomEvent> get customEvents => List.unmodifiable(_customEvents);
+
+  // Subject-scoped pinned reference materials
+  List<PinnedMaterial> get pinnedMaterials =>
+      List.unmodifiable(isDemo ? _demoPinnedMaterials : _pinnedMaterials);
+
+  List<PinnedMaterial> pinnedMaterialsForSubject(String subject) {
+    final key = PinnedMaterial.normalizeSubjectKey(subject);
+    if (key.isEmpty) return const [];
+    final source = isDemo ? _demoPinnedMaterials : _pinnedMaterials;
+    return source.where((m) => m.subjectKey == key).toList();
+  }
+
+  bool isAttachmentPinned({
+    required String subject,
+    required LessonAttachment attachment,
+  }) {
+    return findPinnedAttachment(subject: subject, attachment: attachment) !=
+        null;
+  }
+
+  PinnedMaterial? findPinnedAttachment({
+    required String subject,
+    required LessonAttachment attachment,
+  }) {
+    final source = isDemo ? _demoPinnedMaterials : _pinnedMaterials;
+    for (final m in source) {
+      if (m.matchesAttachment(
+        subject: subject,
+        attachmentUrl: attachment.url,
+        attachmentTitle: attachment.name,
+      )) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  /// Estimates average weekly lesson hours for [subject] from cached schedule
+  /// (supports 1 hr / 2 weeks = 0.5, 1 hr/wk, 2 hrs/wk, 3+ hrs/wk).
+  double? estimateWeeklyHours(String subject) {
+    final targetKey = PinnedMaterial.normalizeSubjectKey(subject);
+    if (targetKey.isEmpty || _lessonsByDate.isEmpty) return null;
+    final weekTotalLessons = <String, int>{};
+    final weekSubjectLessons = <String, int>{};
+    _lessonsByDate.forEach((iso, lessons) {
+      final dt = DateTime.tryParse(iso);
+      if (dt == null) return;
+      final mondayIso = MeshDateUtils.toIsoDate(MeshDateUtils.mondayOf(dt));
+      for (final l in lessons) {
+        if (l.isExtraEvent) continue;
+        weekTotalLessons[mondayIso] = (weekTotalLessons[mondayIso] ?? 0) + 1;
+        if (PinnedMaterial.normalizeSubjectKey(l.subjectName) == targetKey) {
+          weekSubjectLessons[mondayIso] =
+              (weekSubjectLessons[mondayIso] ?? 0) + 1;
+        }
+      }
+    });
+    // Consider only regular school weeks with >= 10 lessons to ignore holidays.
+    final activeWeeks = weekTotalLessons.entries
+        .where((e) => e.value >= 10)
+        .map((e) => e.key)
+        .toList();
+    if (activeWeeks.isEmpty) return null;
+    var sum = 0;
+    for (final w in activeWeeks) {
+      sum += weekSubjectLessons[w] ?? 0;
+    }
+    if (sum == 0) return null;
+    return sum / activeWeeks.length;
+  }
+
+  // Olympiads & tracked olympiads getters
+  OlympiadsSnapshot get olympiads => _olympiads;
+  List<TrackedOlympiad> get trackedOlympiads =>
+      List.unmodifiable(isDemo ? _demoTrackedOlympiads : _trackedOlympiads);
+  List<TrackedOlympiad> get activeTrackedOlympiads {
+    final list = trackedOlympiads.where((t) => t.isActive()).toList()
+      ..sort((a, b) {
+        final d = a.dateIso.compareTo(b.dateIso);
+        return d != 0 ? d : a.startTime.compareTo(b.startTime);
+      });
+    return list;
+  }
+
+  bool get isOlympiadsLoading => _isOlympiadsLoading;
+  bool get isLoadingMoreCatalog => _isLoadingMoreCatalog;
+  String? get olympiadsError => _olympiadsError;
+  bool get canLoadMoreOlympiadCatalog =>
+      !isDemo &&
+      _olympiads.contestsAvailable &&
+      _olympiads.catalogContests.length < _olympiads.catalogTotal;
+
+  DateTime? get lastSyncedAt => _lastSyncedAtMs > 0
+      ? DateTime.fromMillisecondsSinceEpoch(_lastSyncedAtMs)
+      : null;
+  int get cacheSizeBytes => _cacheSizeBytes;
+  int get cachedDaysCount =>
+      _lessonsByDate.values.where((l) => l.isNotEmpty).length;
+  int get cachedLessonsCount =>
+      _lessonsByDate.values.fold<int>(0, (sum, l) => sum + l.length);
+  int get cachedMealDaysCount =>
+      _mealsByDate.values.where((l) => l.isNotEmpty).length;
+  bool get hasCachedData =>
+      _profile != null ||
+      cachedLessonsCount > 0 ||
+      _homeworks.isNotEmpty ||
+      _subjects.isNotEmpty ||
+      cachedMealDaysCount > 0 ||
+      _mealBalance != null ||
+      _olympiads.hasAnyData;
+  bool get isSessionHardwareProtected => _storage.isSessionHardwareProtected;
+
+  AppSettings get settings => _settings;
+  AuthSession? get session => _session;
+  bool get isAuthenticated => _session != null && _session!.isAuthenticated;
+  bool get isDemo => _session?.isDemo == true;
+
+  StudentProfile? get profile => _profile;
+  ChildAccount? get activeChild => _profile?.activeChild;
+  DateTime get selectedDate => _selectedDate;
+  String get selectedIso => MeshDateUtils.toIsoDate(_selectedDate);
+
+  List<HomeworkItem> get homeworks => _homeworks;
+
+  /// Counts ONLY current & upcoming incomplete assignments (today and forward) —
+  /// never inflates the tab badge with old past-week homework.
+  int get pendingHomeworksCount {
+    final todayIso = MeshDateUtils.toIsoDate(DateTime.now());
+    return _homeworks
+        .where((h) => !h.isDone && h.dueDate.compareTo(todayIso) >= 0)
+        .length;
+  }
+
+  List<SubjectMarksSummary> get subjects => _subjects;
+  MealBalance? get mealBalance => _mealBalance;
+
+  List<LessonItem> lessonsForDate(String isoDate) {
+    final raw = _lessonsByDate[isoDate] ?? const [];
+    if (raw.isEmpty) return const [];
+    final hideAllExtras = !_settings.showMeshExtraEvents;
+    final hiddenKeys = _settings.hiddenAfterSchoolKeys;
+    if (!hideAllExtras && hiddenKeys.isEmpty) return raw;
+    return raw.where((l) {
+      if (!l.isExtraEvent) return true;
+      if (hideAllExtras) return false;
+      return !hiddenKeys.contains(l.hideSignature);
+    }).toList();
+  }
+
+  List<CustomEvent> customEventsForDate(DateTime date) {
+    final matches = _customEvents.where((e) => e.occursOn(date)).toList()
+      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    return matches;
+  }
+
+  List<MealComplex> mealsForDate(String isoDate) =>
+      _mealsByDate[isoDate] ?? const [];
+
+  bool isWeekLoading(DateTime anchor) =>
+      _loadingWeeks.contains(MeshDateUtils.toIsoDate(MeshDateUtils.mondayOf(anchor)));
+
+  List<VirtualMarkEntry> virtualMarksFor(int subjectId) =>
+      List.unmodifiable(_virtualMarks[subjectId] ?? const []);
+
+  bool get hasAnyVirtualMarks =>
+      _virtualMarks.values.any((list) => list.isNotEmpty);
+
+  int get _effectiveStudentId {
+    final fromProf = _profile?.effectiveStudentId ?? 0;
+    if (fromProf > 0) return fromProf;
+    final s = _session;
+    if (s == null) return 0;
+    return s.studentId > 0 ? s.studentId : s.profileId;
+  }
+
+  String get _effectiveGuid {
+    final fromProf = _profile?.effectiveGuid ?? '';
+    if (fromProf.isNotEmpty) return fromProf;
+    return _session?.personGuid ?? '';
+  }
+
+  Future<void> init() async {
+    _settings = await _storage.loadSettings();
+    final localLists = await Future.wait<Object>([
+      _storage.loadCustomEvents(),
+      _storage.loadTrackedOlympiads(),
+      _storage.loadPinnedMaterials(),
+    ]);
+    _customEvents = localLists[0] as List<CustomEvent>;
+    _trackedOlympiads = localLists[1] as List<TrackedOlympiad>;
+    _pinnedMaterials = localLists[2] as List<PinnedMaterial>;
+
+    // Load security & OS status in parallel for instant startup
+    final secResults = await Future.wait<Object?>([
+      NativeBridge.hasAppPin(),
+      NativeBridge.isBiometricAvailable(),
+      NativeBridge.areNotificationsEnabled(),
+      _storage.loadSession(),
+    ]);
+    _isPinEnabled = secResults[0] == true;
+    _isBiometricSupported = secResults[1] == true;
+    _osNotificationsGranted = secResults[2] == true;
+    _session = secResults[3] as AuthSession?;
+
+    // Engage PIN lock immediately on cold start if a PIN is configured
+    _isAppLocked = _isPinEnabled && (_session?.isAuthenticated == true);
+    _syncWindowSecureFlag();
+
+    if (_session != null && _session!.isAuthenticated) {
+      if (_session!.isDemo) {
+        _populateDemoData(_selectedDate);
+      } else {
+        if (_settings.offlineCacheEnabled) {
+          final cache = await _storage.loadCache();
+          _profile = cache.profile;
+          _lessonsByDate.addAll(cache.lessonsByDate);
+          _homeworks = cache.homeworks;
+          _subjects = cache.subjects;
+          _mealsByDate.addAll(cache.mealsByDate);
+          _mealBalance = cache.mealBalance;
+          _olympiads = cache.olympiads;
+          _lastSyncedAtMs = cache.updatedAtMs;
+          _cacheSizeBytes = cache.sizeBytes;
+        }
+        unawaited(
+          NativeBridge.syncSessionCookies(
+            token: _session!.token,
+            cookieHeader: _session!.cookieHeader,
+          ),
+        );
+      }
+    }
+
+    _initialized = true;
+    notifyListeners();
+
+    unawaited(_syncEventNotifications());
+
+    if (_session != null && _session!.isAuthenticated && !_session!.isDemo) {
+      unawaited(refreshAll());
+    }
+  }
+
+  void _syncWindowSecureFlag() {
+    // Also hide content in Recents automatically whenever PIN lock is active
+    final shouldSecure = _settings.hideInRecents || _isPinEnabled;
+    unawaited(NativeBridge.setSecureScreen(shouldSecure));
+  }
+
+  Future<void> updateSettings(AppSettings next) async {
+    final foodToggledOn = !_settings.food.enabled && next.food.enabled;
+    final secureChanged = _settings.hideInRecents != next.hideInRecents;
+    final notifChanged =
+        _settings.notificationsEnabled != next.notificationsEnabled;
+    final cacheDisabled =
+        _settings.offlineCacheEnabled && !next.offlineCacheEnabled;
+    final cacheEnabled =
+        !_settings.offlineCacheEnabled && next.offlineCacheEnabled;
+    _settings = next;
+    notifyListeners();
+    await _storage.saveSettings(next);
+    if (secureChanged) {
+      _syncWindowSecureFlag();
+    }
+    if (notifChanged) {
+      unawaited(_syncEventNotifications());
+    }
+    if (cacheDisabled) {
+      await clearOfflineCache();
+    } else if (cacheEnabled && isAuthenticated && !isDemo) {
+      unawaited(_persistCache(markSyncedNow: false));
+    }
+    if (foodToggledOn && isAuthenticated && !isDemo) {
+      unawaited(_loadMealsForWeek(_selectedDate));
+    }
+  }
+
+  // ---------------- BOTTOM BAR & AFTER-SCHOOL CUSTOMIZATION ----------------
+
+  Future<void> setNavTabEnabled(NavTabId tab, bool enabled) async {
+    if (tab == NavTabId.profile) return; // Always keep Settings reachable
+    final current = List<NavTabId>.from(_settings.navTabs);
+    if (enabled) {
+      if (!current.contains(tab)) {
+        // Insert just before Profile so Profile stays comfortably on the right
+        final profIdx = current.indexOf(NavTabId.profile);
+        if (profIdx >= 0) {
+          current.insert(profIdx, tab);
+        } else {
+          current.add(tab);
+        }
+      }
+    } else {
+      if (current.length <= 2) return;
+      current.remove(tab);
+    }
+    await updateSettings(_settings.copyWith(navTabs: current));
+  }
+
+  Future<void> moveNavTab(int index, int delta) async {
+    final current = List<NavTabId>.from(_settings.navTabs);
+    final target = index + delta;
+    if (index < 0 ||
+        index >= current.length ||
+        target < 0 ||
+        target >= current.length) {
+      return;
+    }
+    final item = current.removeAt(index);
+    current.insert(target, item);
+    await updateSettings(_settings.copyWith(navTabs: current));
+  }
+
+  Future<void> applyNavPreset(List<NavTabId> preset) async {
+    await updateSettings(_settings.copyWith(navTabs: preset));
+  }
+
+  Future<void> hideAfterSchoolLesson(LessonItem lesson) async {
+    if (!lesson.isExtraEvent) return;
+    final next = <String>{
+      ..._settings.hiddenAfterSchoolKeys,
+      lesson.hideSignature,
+    }.toList();
+    await updateSettings(_settings.copyWith(hiddenAfterSchoolKeys: next));
+  }
+
+  Future<void> restoreAllHiddenAfterSchoolLessons() async {
+    await updateSettings(
+      _settings.copyWith(
+        hiddenAfterSchoolKeys: const [],
+        showMeshExtraEvents: true,
+      ),
+    );
+  }
+
+  // ---------------- PERSONAL EVENTS & NOTIFICATIONS ----------------
+
+  Future<void> saveCustomEvent(CustomEvent event) async {
+    final next = List<CustomEvent>.from(_customEvents);
+    final idx = next.indexWhere((e) => e.id == event.id);
+    if (idx >= 0) {
+      next[idx] = event;
+    } else {
+      next.add(event);
+    }
+    _customEvents = next;
+    notifyListeners();
+    await _storage.saveCustomEvents(next);
+
+    if (event.reminderEnabled && _settings.notificationsEnabled) {
+      if (!_osNotificationsGranted) {
+        await requestNotificationPermission();
+      }
+    }
+    await _syncEventNotifications();
+  }
+
+  Future<void> deleteCustomEvent(String eventId) async {
+    _customEvents = _customEvents.where((e) => e.id != eventId).toList();
+    notifyListeners();
+    await _storage.saveCustomEvents(_customEvents);
+    await _syncEventNotifications();
+  }
+
+  Future<void> skipCustomEventOccurrence(String eventId, String dateIso) async {
+    final idx = _customEvents.indexWhere((e) => e.id == eventId);
+    if (idx < 0) return;
+    final target = _customEvents[idx];
+    if (!target.isRecurring) {
+      await deleteCustomEvent(eventId);
+      return;
+    }
+    final nextExcluded = <String>{...target.excludedDates, dateIso}.toList()
+      ..sort();
+    await saveCustomEvent(target.copyWith(excludedDates: nextExcluded));
+  }
+
+  Future<void> toggleCustomEventEnabled(String eventId, bool enabled) async {
+    final idx = _customEvents.indexWhere((e) => e.id == eventId);
+    if (idx < 0) return;
+    await saveCustomEvent(_customEvents[idx].copyWith(enabled: enabled));
+  }
+
+  Future<bool> requestNotificationPermission() async {
+    _suppressLifecycleLock = true;
+    try {
+      final granted = await NativeBridge.requestNotificationPermission();
+      _osNotificationsGranted = granted;
+      notifyListeners();
+      if (granted) {
+        await _syncEventNotifications();
+      }
+      return granted;
+    } finally {
+      _suppressLifecycleLock = false;
+    }
+  }
+
+  Future<void> refreshNotificationPermission() async {
+    _osNotificationsGranted = await NativeBridge.areNotificationsEnabled();
+    notifyListeners();
+  }
+
+  Future<bool> sendTestNotification() async {
+    if (!_osNotificationsGranted) {
+      final ok = await requestNotificationPermission();
+      if (!ok) return false;
+    }
+    return NativeBridge.showTestNotification();
+  }
+
+  Future<void> _syncEventNotifications() async {
+    if (!_settings.notificationsEnabled ||
+        (_customEvents.isEmpty && _trackedOlympiads.isEmpty)) {
+      _scheduledRemindersCount = 0;
+      await NativeBridge.cancelAllNotifications();
+      notifyListeners();
+      return;
+    }
+    final eventPayloads =
+        CustomEvent.buildUpcomingReminders(_customEvents, maxTotal: 50);
+    final olympiadPayloads = TrackedOlympiad.buildUpcomingReminders(
+      _trackedOlympiads,
+      maxTotal: 35,
+    );
+    final byId = <int, ScheduledNotifPayload>{
+      for (final p in eventPayloads) p.id: p,
+      for (final p in olympiadPayloads) p.id: p,
+    };
+    final merged = byId.values.toList()
+      ..sort((a, b) => a.triggerAtMs.compareTo(b.triggerAtMs));
+    final capped = merged.length > 80 ? merged.sublist(0, 80) : merged;
+    if (capped.isEmpty) {
+      _scheduledRemindersCount = 0;
+      await NativeBridge.cancelAllNotifications();
+      notifyListeners();
+      return;
+    }
+    _scheduledRemindersCount = capped.length;
+    await NativeBridge.scheduleNotifications(capped);
+    notifyListeners();
+  }
+
+  // ---------------- OLYMPIADS & PERSONAL OLYMPIAD TRACKER ----------------
+
+  TrackedOlympiad? trackedForMeshContest(String contestId) {
+    if (contestId.isEmpty) return null;
+    for (final t in trackedOlympiads) {
+      if (t.meshContestId == contestId) return t;
+    }
+    return null;
+  }
+
+  bool isMeshContestTracked(String contestId) =>
+      trackedForMeshContest(contestId) != null;
+
+  Future<void> saveTrackedOlympiad(TrackedOlympiad item) async {
+    if (isDemo) {
+      final next = List<TrackedOlympiad>.from(_demoTrackedOlympiads);
+      final idx = next.indexWhere((e) => e.id == item.id);
+      if (idx >= 0) {
+        next[idx] = item;
+      } else {
+        next.add(item);
+      }
+      _demoTrackedOlympiads = next;
+      notifyListeners();
+      return;
+    }
+
+    final next = List<TrackedOlympiad>.from(_trackedOlympiads);
+    final idx = next.indexWhere((e) => e.id == item.id);
+    if (idx >= 0) {
+      next[idx] = item;
+    } else {
+      next.add(item);
+    }
+    _trackedOlympiads = next;
+    notifyListeners();
+    await _storage.saveTrackedOlympiads(next);
+
+    if (item.reminderEnabled &&
+        !item.completed &&
+        _settings.notificationsEnabled &&
+        !_osNotificationsGranted) {
+      await requestNotificationPermission();
+    }
+    await _syncEventNotifications();
+  }
+
+  Future<void> deleteTrackedOlympiad(String id) async {
+    if (isDemo) {
+      _demoTrackedOlympiads =
+          _demoTrackedOlympiads.where((e) => e.id != id).toList();
+      notifyListeners();
+      return;
+    }
+    _trackedOlympiads = _trackedOlympiads.where((e) => e.id != id).toList();
+    notifyListeners();
+    await _storage.saveTrackedOlympiads(_trackedOlympiads);
+    await _syncEventNotifications();
+  }
+
+  Future<void> toggleTrackedOlympiadCompleted(
+    String id,
+    bool completed,
+  ) async {
+    final source = isDemo ? _demoTrackedOlympiads : _trackedOlympiads;
+    final idx = source.indexWhere((e) => e.id == id);
+    if (idx < 0) return;
+    await saveTrackedOlympiad(source[idx].copyWith(completed: completed));
+  }
+
+  Future<void> refreshOlympiads({bool silent = false}) async {
+    final s = _session;
+    if (s == null || !s.isAuthenticated) return;
+    if (s.isDemo) {
+      _olympiads = DemoData.olympiadsSnapshot(_selectedDate);
+      notifyListeners();
+      return;
+    }
+    if (_isOlympiadsLoading) return;
+
+    _isOlympiadsLoading = true;
+    if (!silent) {
+      _olympiadsError = null;
+      notifyListeners();
+    }
+
+    try {
+      final guid = _effectiveGuid;
+      final fresh = await _api.fetchOlympiadsSnapshot(
+        s,
+        personGuid: guid,
+        previous: _olympiads,
+      );
+      if (_session?.token != s.token) return;
+      _olympiads = fresh;
+      _olympiadCatalogPage = 0;
+      if (!fresh.contestsAvailable &&
+          !fresh.portfolioAvailable &&
+          !fresh.hasAnyData) {
+        _olympiadsError = _isOfflineBanner
+            ? 'Нет подключения к интернету — данные олимпиад ещё не сохранены в кэше.'
+            : 'Сервис олимпиад МЭШ временно не ответил. Потяните вниз для повтора.';
+      } else {
+        _olympiadsError = null;
+      }
+      unawaited(_persistCache());
+    } catch (_) {
+      if (!silent && !_olympiads.hasAnyData) {
+        _olympiadsError =
+            'Не удалось обновить олимпиады МЭШ. Проверьте подключение к сети.';
+      }
+    } finally {
+      _isOlympiadsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadMoreOlympiadCatalog() async {
+    final s = _session;
+    if (s == null ||
+        s.isDemo ||
+        _isLoadingMoreCatalog ||
+        !canLoadMoreOlympiadCatalog) {
+      return;
+    }
+
+    _isLoadingMoreCatalog = true;
+    notifyListeners();
+    try {
+      final nextPage = _olympiadCatalogPage + 1;
+      final res = await _api.fetchContestsOverview(
+        s,
+        pageNumber: nextPage,
+        pageSize: 50,
+      );
+      if (_session?.token != s.token) return;
+      if (res.ok && res.items.isNotEmpty) {
+        final seen = <String>{
+          for (final c in _olympiads.catalogContests) c.contestId,
+        };
+        final appended = <OlympiadContestItem>[
+          ..._olympiads.catalogContests,
+          for (final c in res.items)
+            if (seen.add(c.contestId)) c,
+        ];
+        _olympiadCatalogPage = nextPage;
+        _olympiads = _olympiads.copyWith(
+          catalogContests: appended,
+          catalogTotal:
+              res.total >= appended.length ? res.total : appended.length,
+        );
+        unawaited(_persistCache());
+      } else if (res.ok && res.items.isEmpty) {
+        _olympiads = _olympiads.copyWith(
+          catalogTotal: _olympiads.catalogContests.length,
+        );
+      }
+    } catch (_) {
+      // Keep current catalog intact on transient network failure.
+    } finally {
+      _isLoadingMoreCatalog = false;
+      notifyListeners();
+    }
+  }
+
+  Future<OlympiadContestDetail?> loadContestDetail(
+    String contestId, {
+    bool force = false,
+  }) async {
+    if (contestId.isEmpty || !OlympiadParsing.isSafePathSegmentId(contestId)) {
+      return null;
+    }
+    final cached = _olympiads.cachedDetails[contestId];
+    final s = _session;
+    if (s == null || !s.isAuthenticated) return cached;
+    if (s.isDemo) return cached;
+    if (!force && cached != null) {
+      final ageMs = DateTime.now().millisecondsSinceEpoch - cached.loadedAtMs;
+      if (ageMs < 5 * 60 * 1000) return cached;
+    }
+
+    try {
+      final detail = await _api.fetchContestDetail(s, contestId);
+      if (_session?.token == s.token) {
+        _olympiads = _olympiads.withCachedDetail(detail);
+        notifyListeners();
+        unawaited(_persistCache());
+      }
+      return detail;
+    } catch (_) {
+      return cached;
+    }
+  }
+
+  Future<void> prepareMeshWebSession() async {
+    final s = _session;
+    if (s == null || s.isDemo || s.token.isEmpty) return;
+    await NativeBridge.syncSessionCookies(
+      token: s.token,
+      cookieHeader: s.cookieHeader,
+    );
+  }
+
+  Future<String?> resolveOlympiadDetailsLink({
+    required String contestId,
+    required String resultId,
+    String detailsUrl = '',
+  }) async {
+    final s = _session;
+    if (s == null) return null;
+    if (s.isDemo) {
+      final clean = OlympiadParsing.sanitizeHttpUrl(detailsUrl);
+      return clean.isNotEmpty ? clean : 'https://всош.цпм.рф';
+    }
+    await prepareMeshWebSession();
+    try {
+      final resolved = await _api.resolveContestResultDetailsUrl(
+        s,
+        contestId: contestId,
+        resultId: resultId,
+        detailsUrl: detailsUrl,
+      );
+      if (resolved != null && resolved.isNotEmpty) return resolved;
+    } catch (_) {}
+    if (OlympiadParsing.isSafePathSegmentId(contestId)) {
+      return 'https://school.mos.ru/contests/$contestId/result';
+    }
+    return null;
+  }
+
+  // ---------------- SECURE APP PIN & ANDROID BIOMETRICS ----------------
+
+  Future<bool> setupOrChangePin(String newPin) async {
+    final saved = await NativeBridge.setAppPin(newPin);
+    if (!saved) return false;
+    _isPinEnabled = true;
+    _isAppLocked = false;
+    _isBiometricSupported = await NativeBridge.isBiometricAvailable();
+    _syncWindowSecureFlag();
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> disablePin() async {
+    await NativeBridge.clearAppPin();
+    _isPinEnabled = false;
+    _isAppLocked = false;
+    _pausedAtMs = null;
+    if (_settings.biometricUnlockEnabled) {
+      _settings = _settings.copyWith(biometricUnlockEnabled: false);
+      await _storage.saveSettings(_settings);
+    }
+    _syncWindowSecureFlag();
+    notifyListeners();
+  }
+
+  Future<PinVerifyResult> verifyPin(
+    String pin, {
+    bool unlockOnSuccess = false,
+  }) async {
+    final res = await NativeBridge.verifyAppPin(pin);
+    if (res.ok && unlockOnSuccess) {
+      _isAppLocked = false;
+      _pausedAtMs = null;
+      notifyListeners();
+    }
+    return res;
+  }
+
+  Future<int> getPinLockoutSeconds() => NativeBridge.getPinLockoutSec();
+
+  Future<bool> unlockWithBiometric() async {
+    if (!canUseBiometricUnlock) return false;
+    _suppressLifecycleLock = true;
+    try {
+      final ok = await NativeBridge.authenticateBiometric(
+        title: 'Вход в МЭШап',
+        subtitle: 'Подтвердите отпечаток пальца для разблокировки',
+        negativeText: 'Ввести ПИН-код',
+      );
+      if (ok) {
+        _isAppLocked = false;
+        _pausedAtMs = null;
+        notifyListeners();
+      }
+      return ok;
+    } finally {
+      _suppressLifecycleLock = false;
+    }
+  }
+
+  Future<bool> toggleBiometricUnlock(bool enable) async {
+    if (!_isPinEnabled) return false;
+    if (!enable) {
+      await updateSettings(_settings.copyWith(biometricUnlockEnabled: false));
+      return true;
+    }
+    final avail = await NativeBridge.isBiometricAvailable();
+    _isBiometricSupported = avail;
+    if (!avail) {
+      notifyListeners();
+      return false;
+    }
+    _suppressLifecycleLock = true;
+    try {
+      final verified = await NativeBridge.authenticateBiometric(
+        title: 'Подключение отпечатка пальца',
+        subtitle: 'Приложите палец, чтобы включить вход по биометрии',
+        negativeText: 'Отмена',
+      );
+      if (verified) {
+        await updateSettings(_settings.copyWith(biometricUnlockEnabled: true));
+      }
+      return verified;
+    } finally {
+      _suppressLifecycleLock = false;
+    }
+  }
+
+  void lockAppNow() {
+    if (!_isPinEnabled || !isAuthenticated) return;
+    _isAppLocked = true;
+    notifyListeners();
+  }
+
+  void handleLifecyclePaused() {
+    if (!_isPinEnabled || !isAuthenticated || _suppressLifecycleLock) return;
+    _pausedAtMs ??= DateTime.now().millisecondsSinceEpoch;
+    if (_settings.autoLockSeconds <= 0 && !_isAppLocked) {
+      _isAppLocked = true;
+      notifyListeners();
+    }
+  }
+
+  void handleLifecycleResumed() {
+    unawaited(refreshNotificationPermission());
+    if (!_isPinEnabled || !isAuthenticated || _suppressLifecycleLock) return;
+    final paused = _pausedAtMs;
+    _pausedAtMs = null;
+    if (paused == null || _isAppLocked) return;
+    final elapsedSec =
+        (DateTime.now().millisecondsSinceEpoch - paused) ~/ 1000;
+    if (elapsedSec >= _settings.autoLockSeconds) {
+      _isAppLocked = true;
+      notifyListeners();
+    }
+  }
+
+  /// Safe PIN recovery: wipes PIN AND completely logs out (erases encrypted
+  /// mos.ru token, cookies, and offline cache) so no stranger can bypass PIN.
+  Future<void> forgotPinResetAll() async {
+    await disablePin();
+    await logout();
+  }
+
+  // ---------------- GITHUB RELEASES AUTO-UPDATER STUB ----------------
+
+  Future<UpdateCheckResult> checkForAppUpdates() async {
+    final res = await _updater.checkForUpdates(
+      channel: _settings.updateChannel,
+    );
+    _lastUpdateCheck = res;
+    notifyListeners();
+    return res;
+  }
+
+  Future<void> resetInterfaceSettings() async {
+    await updateSettings(_settings.resetInterfaceDefaults());
+  }
+
+  Future<void> resetAllSettings() async {
+    await updateSettings(const AppSettings());
+  }
+
+  Future<void> clearOfflineCache() async {
+    await _storage.clearCache();
+    _cacheSizeBytes = 0;
+    notifyListeners();
+  }
+
+  Future<void> clearWebCookiesOnly() async {
+    await NativeBridge.clearAndroidCookies();
+  }
+
+  /// Preloads current and next week schedules, lesson details, homeworks, marks, and meals
+  /// so the diary can be browsed fully offline.
+  Future<bool> preloadOfflineTwoWeeks() async {
+    if (isDemo || !isAuthenticated || _isPreloadingCache) return false;
+    _isPreloadingCache = true;
+    notifyListeners();
+    try {
+      if (!_settings.offlineCacheEnabled) {
+        _settings = _settings.copyWith(offlineCacheEnabled: true);
+        await _storage.saveSettings(_settings);
+      }
+      await refreshAll();
+      if (_isOfflineBanner || _authExpiredNotice) return false;
+
+      final curMonday = MeshDateUtils.mondayOf(_selectedDate);
+      final nextMonday = curMonday.add(const Duration(days: 7));
+      await loadWeek(nextMonday, force: true);
+
+      // Prefetch lesson details (teachers, topics, files, ЦДЗ) for current school week
+      for (var d = 0; d < 6; d++) {
+        final dayIso = MeshDateUtils.toIsoDate(curMonday.add(Duration(days: d)));
+        await prefetchDayLessonDetails(dayIso);
+      }
+      await refreshOlympiads(silent: true);
+      await _persistCache(markSyncedNow: true);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _isPreloadingCache = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> enterDemoMode() async {
+    _session = AuthSession(
+      token: 'demo',
+      isDemo: true,
+      savedAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    _authExpiredNotice = false;
+    _isOfflineBanner = false;
+    _scheduleError = null;
+    _lastError = null;
+    _virtualMarks.clear();
+    _loadedWeeks.clear();
+    _loadingWeeks.clear();
+    _prefetchingDays.clear();
+    _populateDemoData(_selectedDate);
+    await _storage.saveSession(_session);
+    notifyListeners();
+  }
+
+  void _populateDemoData(DateTime anchor) {
+    _profile = DemoData.profile();
+    _lessonsByDate
+      ..clear()
+      ..addAll(DemoData.weekLessons(anchor));
+    _homeworks = DemoData.homeworks();
+    _subjects = DemoData.subjects();
+    _mealsByDate
+      ..clear()
+      ..addAll(DemoData.weekMeals(anchor));
+    _mealBalance = DemoData.balance();
+    _olympiads = DemoData.olympiadsSnapshot(anchor);
+    if (_demoTrackedOlympiads.isEmpty) {
+      _demoTrackedOlympiads = DemoData.trackedOlympiads(anchor);
+    }
+    if (_demoPinnedMaterials.isEmpty) {
+      _demoPinnedMaterials = DemoData.pinnedMaterials();
+    }
+    _olympiadsError = null;
+    _loadedWeeks.add(MeshDateUtils.toIsoDate(MeshDateUtils.mondayOf(anchor)));
+  }
+
+  Future<void> loginWithSession(AuthSession newSession) async {
+    _isLoading = true;
+    _lastError = null;
+    _scheduleError = null;
+    _authExpiredNotice = false;
+    _isOfflineBanner = false;
+    notifyListeners();
+
+    try {
+      final prof = await _api.fetchProfile(newSession);
+      final enriched = newSession.copyWith(
+        profileId: prof.profileId > 0 ? prof.profileId : newSession.profileId,
+        role: prof.role,
+        studentId: prof.effectiveStudentId,
+        personGuid: prof.effectiveGuid.isNotEmpty
+            ? prof.effectiveGuid
+            : newSession.personGuid,
+      );
+      _session = enriched;
+      _profile = prof;
+      _lessonsByDate.clear();
+      _mealsByDate.clear();
+      _homeworks = [];
+      _subjects = [];
+      _mealBalance = null;
+      _olympiads = const OlympiadsSnapshot();
+      _olympiadsError = null;
+      _olympiadCatalogPage = 0;
+      _lastSyncedAtMs = 0;
+      _cacheSizeBytes = 0;
+      _loadedWeeks.clear();
+      _loadingWeeks.clear();
+      _prefetchingDays.clear();
+      _virtualMarks.clear();
+      await _storage.saveSession(enriched);
+      unawaited(
+        NativeBridge.syncSessionCookies(
+          token: enriched.token,
+          cookieHeader: enriched.cookieHeader,
+        ),
+      );
+      notifyListeners();
+
+      await refreshAll(skipProfileReload: true);
+    } catch (e) {
+      _isLoading = false;
+      _lastError = e.toString();
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<void> logout() async {
+    _session = null;
+    _profile = null;
+    _lessonsByDate.clear();
+    _loadedWeeks.clear();
+    _loadingWeeks.clear();
+    _prefetchingDays.clear();
+    _homeworks = [];
+    _subjects = [];
+    _mealsByDate.clear();
+    _mealBalance = null;
+    _olympiads = const OlympiadsSnapshot();
+    _demoTrackedOlympiads = [];
+    _isOlympiadsLoading = false;
+    _isLoadingMoreCatalog = false;
+    _olympiadCatalogPage = 0;
+    _olympiadsError = null;
+    _virtualMarks.clear();
+    _authExpiredNotice = false;
+    _isOfflineBanner = false;
+    _isAppLocked = false;
+    _pausedAtMs = null;
+    _lastSyncedAtMs = 0;
+    _cacheSizeBytes = 0;
+    _scheduleError = null;
+    _lastError = null;
+    notifyListeners();
+
+    await NativeBridge.clearAppPin();
+    _isPinEnabled = false;
+    _syncWindowSecureFlag();
+    await _storage.saveSession(null);
+    await _storage.clearCache();
+    await NativeBridge.clearAndroidCookies();
+  }
+
+  Future<void> selectChild(int index) async {
+    final p = _profile;
+    if (p == null || index < 0 || index >= p.children.length) return;
+    if (index == p.selectedChildIndex) return;
+    _profile = p.copyWith(selectedChildIndex: index);
+    final child = _profile!.activeChild;
+    if (_session != null && child != null) {
+      _session = _session!.copyWith(
+        studentId: child.id,
+        personGuid: child.contingentGuid,
+      );
+      await _storage.saveSession(_session);
+    }
+    _lessonsByDate.clear();
+    _mealsByDate.clear();
+    _olympiads = const OlympiadsSnapshot();
+    _olympiadCatalogPage = 0;
+    _olympiadsError = null;
+    _loadedWeeks.clear();
+    _loadingWeeks.clear();
+    _prefetchingDays.clear();
+    _virtualMarks.clear();
+    _scheduleError = null;
+    notifyListeners();
+    await refreshAll(skipProfileReload: true);
+  }
+
+  Future<void> selectDate(DateTime date) async {
+    final target = MeshDateUtils.dateOnly(date);
+    final prevIso = selectedIso;
+    _selectedDate = target;
+    final nextIso = selectedIso;
+    if (prevIso != nextIso) {
+      notifyListeners();
+    }
+
+    final mondayIso = MeshDateUtils.toIsoDate(MeshDateUtils.mondayOf(target));
+    if (isDemo) {
+      if (!_loadedWeeks.contains(mondayIso)) {
+        _lessonsByDate.addAll(DemoData.weekLessons(target));
+        _mealsByDate.addAll(DemoData.weekMeals(target));
+        _loadedWeeks.add(mondayIso);
+        notifyListeners();
+      }
+      return;
+    }
+
+    if (!_loadedWeeks.contains(mondayIso)) {
+      await loadWeek(target);
+    } else {
+      unawaited(prefetchDayLessonDetails(nextIso));
+    }
+  }
+
+  /// Confirms with `/profile` before showing an expired-session warning so that
+  /// isolated sub-service errors never trigger a false auth banner.
+  Future<void> _handlePotentialAuthError(MeshApiException e) async {
+    final s = _session;
+    if (s == null || s.isDemo) return;
+    if (!e.isUnauthorized) return;
+    final alive = await _api.verifySessionAlive(s);
+    if (!alive && _session?.token == s.token) {
+      _authExpiredNotice = true;
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshAll({bool skipProfileReload = false}) async {
+    final s = _session;
+    if (s == null || !s.isAuthenticated) return;
+    if (s.isDemo) {
+      _populateDemoData(_selectedDate);
+      notifyListeners();
+      return;
+    }
+
+    _isLoading = true;
+    _lastError = null;
+    _scheduleError = null;
+    notifyListeners();
+
+    try {
+      if (!skipProfileReload || _profile == null || _effectiveGuid.isEmpty) {
+        final prevChildIdx = _profile?.selectedChildIndex ?? 0;
+        final freshProfile = await _api.fetchProfile(s);
+        final safeIdx = freshProfile.children.isEmpty
+            ? 0
+            : prevChildIdx.clamp(0, freshProfile.children.length - 1);
+        _profile = freshProfile.copyWith(selectedChildIndex: safeIdx);
+
+        final activeSession = s.copyWith(
+          profileId: _profile!.profileId > 0 ? _profile!.profileId : s.profileId,
+          role: _profile!.role,
+          studentId: _effectiveStudentId,
+          personGuid: _effectiveGuid,
+        );
+        _session = activeSession;
+        await _storage.saveSession(activeSession);
+        _authExpiredNotice = false;
+      }
+
+      final activeSession = _session!;
+      final studentId = _effectiveStudentId;
+      final guid = _effectiveGuid;
+
+      final monday = MeshDateUtils.mondayOf(_selectedDate);
+      final sunday = monday.add(const Duration(days: 6));
+      final monStr = MeshDateUtils.toIsoDate(monday);
+      final sunStr = MeshDateUtils.toIsoDate(sunday);
+
+      final now = DateTime.now();
+      final hwFrom = MeshDateUtils.toIsoDate(now.subtract(const Duration(days: 2)));
+      final hwTo = MeshDateUtils.toIsoDate(now.add(const Duration(days: 18)));
+
+      // Run all data loads independently so one endpoint error never breaks others.
+      Object? eventsErr;
+      List<LessonItem>? eventsResult;
+
+      final futures = <Future<void>>[
+        () async {
+          if (guid.isEmpty) {
+            eventsErr = const MeshApiException(
+              'В профиле МЭШ не найден идентификатор ученика (person_id)',
+            );
+            return;
+          }
+          try {
+            eventsResult = await _api.fetchEvents(
+              activeSession,
+              personGuid: guid,
+              beginDate: monStr,
+              endDate: sunStr,
+            );
+          } catch (e) {
+            eventsErr = e;
+          }
+        }(),
+        () async {
+          if (studentId <= 0) return;
+          try {
+            final res = await _api.fetchSubjectMarks(
+              activeSession,
+              studentId: studentId,
+            );
+            if (res.isNotEmpty || _subjects.isEmpty) {
+              _subjects = res;
+            }
+          } catch (_) {}
+        }(),
+        () async {
+          if (studentId <= 0) return;
+          try {
+            final res = await _api.fetchHomeworks(
+              activeSession,
+              studentId: studentId,
+              from: hwFrom,
+              to: hwTo,
+            );
+            if (res.isNotEmpty || _homeworks.isEmpty) {
+              _homeworks = res;
+            }
+          } catch (_) {}
+        }(),
+        () async {
+          if (guid.isEmpty) return;
+          try {
+            final res = await _api.fetchMealsMenu(
+              activeSession,
+              personGuid: guid,
+              from: monStr,
+              to: sunStr,
+            );
+            if (res.isNotEmpty) {
+              _mealsByDate.addAll(res);
+            }
+          } catch (_) {}
+        }(),
+        () async {
+          if (guid.isEmpty) return;
+          try {
+            final bal = await _api.fetchMealBalance(
+              activeSession,
+              personGuid: guid,
+            );
+            if (bal != null) _mealBalance = bal;
+          } catch (_) {}
+        }(),
+      ];
+
+      await Future.wait(futures);
+
+      var anyNetworkSuccess = !skipProfileReload;
+      if (eventsResult != null) {
+        anyNetworkSuccess = true;
+        _storeWeekEvents(monday, eventsResult!);
+        _loadedWeeks.add(monStr);
+        _scheduleError = null;
+      } else if (eventsErr != null) {
+        if (MeshApiClient.isNetworkError(eventsErr!)) {
+          _isOfflineBanner = true;
+          final hasCachedSelectedDay =
+              (_lessonsByDate[selectedIso]?.isNotEmpty ?? false);
+          _scheduleError = hasCachedSelectedDay
+              ? null
+              : 'Нет подключения к интернету — расписание на этот день не сохранено в офлайн-кэше.';
+        } else {
+          _scheduleError = _friendlyScheduleError(eventsErr!);
+        }
+      }
+
+      if (eventsErr == null || !MeshApiClient.isNetworkError(eventsErr!)) {
+        _isOfflineBanner = false;
+        _authExpiredNotice = false;
+        if (anyNetworkSuccess || eventsResult != null) {
+          await _persistCache(markSyncedNow: true);
+        }
+      }
+
+      if (eventsResult != null) {
+        unawaited(prefetchDayLessonDetails(selectedIso));
+      }
+      if (!_isOfflineBanner) {
+        unawaited(refreshOlympiads(silent: true));
+      }
+    } on MeshApiException catch (e) {
+      if (e.isUnauthorized) {
+        _authExpiredNotice = true;
+      } else {
+        _isOfflineBanner = true;
+        if (!MeshApiClient.isNetworkError(e)) {
+          _lastError = e.message;
+        }
+      }
+    } catch (_) {
+      _isOfflineBanner = true;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  String _friendlyScheduleError(Object error) {
+    if (error is MeshApiException) {
+      if (error.statusCode != null) {
+        return 'Не удалось загрузить расписание (код ${error.statusCode})';
+      }
+      return error.message;
+    }
+    return 'Не удалось загрузить расписание. Проверьте интернет и повторите.';
+  }
+
+  void _storeWeekEvents(DateTime monday, List<LessonItem> events) {
+    final prevByDay = <String, Map<String, LessonItem>>{};
+    for (var i = 0; i < 7; i++) {
+      final dIso = MeshDateUtils.toIsoDate(monday.add(Duration(days: i)));
+      final existing = _lessonsByDate[dIso];
+      if (existing != null && existing.isNotEmpty) {
+        prevByDay[dIso] = {for (final l in existing) l.id: l};
+      }
+      _lessonsByDate[dIso] = [];
+    }
+
+    for (final ev in events) {
+      final prev = prevByDay[ev.date]?[ev.id];
+      final merged = (prev != null && prev.detailsLoaded)
+          ? ev.copyWith(
+              teacherName: ev.teacherName.isNotEmpty
+                  ? ev.teacherName
+                  : prev.teacherName,
+              isReplacement: ev.isReplacement || prev.isReplacement,
+              lessonTopic: prev.lessonTopic,
+              egeTasks: prev.egeTasks,
+              homeworkText: ev.homeworkText.isNotEmpty
+                  ? ev.homeworkText
+                  : prev.homeworkText,
+              homeworkEntryId: ev.homeworkEntryId ?? prev.homeworkEntryId,
+              homeworkEntryStudentId:
+                  ev.homeworkEntryStudentId ?? prev.homeworkEntryStudentId,
+              attachments: ev.attachments.isNotEmpty
+                  ? ev.attachments
+                  : prev.attachments,
+              materials: prev.materials,
+              lrsResults: prev.lrsResults,
+              detailsLoaded: true,
+            )
+          : ev;
+      _lessonsByDate.putIfAbsent(ev.date, () => []).add(merged);
+    }
+  }
+
+  Future<void> loadWeek(DateTime anchor, {bool force = false}) async {
+    final s = _session;
+    if (s == null || !s.isAuthenticated || s.isDemo) return;
+
+    final monday = MeshDateUtils.mondayOf(anchor);
+    final sunday = monday.add(const Duration(days: 6));
+    final monStr = MeshDateUtils.toIsoDate(monday);
+    final sunStr = MeshDateUtils.toIsoDate(sunday);
+
+    if (!force && _loadingWeeks.contains(monStr)) return;
+    _loadingWeeks.add(monStr);
+    _scheduleError = null;
+    notifyListeners();
+
+    try {
+      var guid = _effectiveGuid;
+      if (guid.isEmpty) {
+        final fresh = await _api.fetchProfile(s);
+        _profile = fresh;
+        guid = _effectiveGuid;
+        if (guid.isNotEmpty) {
+          _session = s.copyWith(
+            profileId: fresh.profileId,
+            role: fresh.role,
+            studentId: fresh.effectiveStudentId,
+            personGuid: guid,
+          );
+          await _storage.saveSession(_session);
+        }
+      }
+
+      if (guid.isEmpty) {
+        _scheduleError =
+            'Не найден идентификатор ученика (person_id). Потяните вниз для обновления.';
+        return;
+      }
+
+      final activeSession = _session!;
+      // Fetch events and food menu independently so food errors NEVER break schedule or auth!
+      final eventsFuture = _api.fetchEvents(
+        activeSession,
+        personGuid: guid,
+        beginDate: monStr,
+        endDate: sunStr,
+      );
+      final mealsFuture = _api
+          .fetchMealsMenu(
+            activeSession,
+            personGuid: guid,
+            from: monStr,
+            to: sunStr,
+          )
+          .catchError((_) => const <String, List<MealComplex>>{});
+
+      final events = await eventsFuture;
+      final meals = await mealsFuture;
+
+      _storeWeekEvents(monday, events);
+      if (meals.isNotEmpty) {
+        _mealsByDate.addAll(meals);
+      }
+      _loadedWeeks.add(monStr);
+      _scheduleError = null;
+      _isOfflineBanner = false;
+      _authExpiredNotice = false;
+      notifyListeners();
+
+      unawaited(_persistCache(markSyncedNow: true));
+      unawaited(prefetchDayLessonDetails(MeshDateUtils.toIsoDate(anchor)));
+    } on MeshApiException catch (e) {
+      if (MeshApiClient.isNetworkError(e)) {
+        _isOfflineBanner = true;
+        final anchorIso = MeshDateUtils.toIsoDate(anchor);
+        final hasCached = _lessonsByDate[anchorIso]?.isNotEmpty ?? false;
+        _scheduleError = hasCached
+            ? null
+            : 'Нет подключения к интернету — расписание на эту неделю не сохранено в офлайн-кэше.';
+      } else {
+        _scheduleError = _friendlyScheduleError(e);
+        unawaited(_handlePotentialAuthError(e));
+      }
+    } catch (e) {
+      _isOfflineBanner = true;
+      final anchorIso = MeshDateUtils.toIsoDate(anchor);
+      final hasCached = _lessonsByDate[anchorIso]?.isNotEmpty ?? false;
+      _scheduleError = hasCached
+          ? null
+          : 'Нет подключения к интернету — расписание на эту неделю не сохранено в офлайн-кэше.';
+    } finally {
+      _loadingWeeks.remove(monStr);
+      notifyListeners();
+    }
+  }
+
+  Future<void> _loadMealsForWeek(DateTime anchor) async {
+    final s = _session;
+    final guid = _effectiveGuid;
+    if (s == null || s.isDemo || guid.isEmpty) return;
+    final monday = MeshDateUtils.mondayOf(anchor);
+    final sunday = monday.add(const Duration(days: 6));
+    final meals = await _api.fetchMealsMenu(
+      s,
+      personGuid: guid,
+      from: MeshDateUtils.toIsoDate(monday),
+      to: MeshDateUtils.toIsoDate(sunday),
+    );
+    if (meals.isNotEmpty) {
+      _mealsByDate.addAll(meals);
+      notifyListeners();
+      await _persistCache();
+    }
+  }
+
+  /// Automatically enriches lessons of [isoDate] in the background (max 3 at a time)
+  /// so teachers, inline ЦДЗ launch buttons, LRS scores, and attachments show up on cards.
+  Future<void> prefetchDayLessonDetails(String isoDate) async {
+    final s = _session;
+    final studentId = _effectiveStudentId;
+    final guid = _effectiveGuid;
+    if (s == null || s.isDemo || studentId <= 0) return;
+    if (_prefetchingDays.contains(isoDate)) return;
+
+    final current = _lessonsByDate[isoDate];
+    if (current == null || current.isEmpty) return;
+
+    final pending = current
+        .where((l) =>
+            !l.detailsLoaded &&
+            !l.isCanceled &&
+            l.scheduleItemId.isNotEmpty &&
+            (l.source == 'PLAN' || l.source == 'EC' || l.source == 'AE'))
+        .toList();
+    if (pending.isEmpty) return;
+
+    _prefetchingDays.add(isoDate);
+    try {
+      const batchSize = 3;
+      var anyUpdated = false;
+      for (var i = 0; i < pending.length; i += batchSize) {
+        if (_session?.token != s.token) return;
+        final chunk = pending.skip(i).take(batchSize).toList();
+        final enrichedChunk = await Future.wait(
+          chunk.map(
+            (lesson) => _api
+                .fetchLessonDetails(
+                  s,
+                  lesson,
+                  studentId: studentId,
+                  personGuid: guid,
+                  loadLrs: _settings.showCdzResults,
+                )
+                .catchError((_) => lesson),
+          ),
+        );
+        final dayList = _lessonsByDate[isoDate];
+        if (dayList != null) {
+          for (final rich in enrichedChunk) {
+            final idx = dayList.indexWhere((x) => x.id == rich.id);
+            if (idx >= 0) {
+              dayList[idx] = rich;
+              anyUpdated = true;
+            }
+          }
+          if (anyUpdated) notifyListeners();
+        }
+      }
+      if (anyUpdated) {
+        unawaited(_persistCache());
+      }
+    } finally {
+      _prefetchingDays.remove(isoDate);
+    }
+  }
+
+  Future<LessonItem> ensureLessonDetails(LessonItem lesson) async {
+    final s = _session;
+    final studentId = _effectiveStudentId;
+    if (s == null || s.isDemo || studentId <= 0) return lesson;
+    if (lesson.detailsLoaded &&
+        (lesson.teacherName.isNotEmpty || lesson.materials.isNotEmpty)) {
+      return lesson;
+    }
+
+    final rich = await _api.fetchLessonDetails(
+      s,
+      lesson,
+      studentId: studentId,
+      personGuid: _effectiveGuid,
+      loadLrs: true,
+    );
+    final dayList = _lessonsByDate[lesson.date];
+    if (dayList != null) {
+      final idx = dayList.indexWhere((l) => l.id == lesson.id);
+      if (idx >= 0) {
+        dayList[idx] = rich;
+        notifyListeners();
+        unawaited(_persistCache());
+      }
+    }
+    return rich;
+  }
+
+  Future<void> refreshLessonLrs(LessonItem lesson) async {
+    final s = _session;
+    final guid = _effectiveGuid;
+    if (s == null || s.isDemo || guid.isEmpty || lesson.testMaterials.isEmpty) {
+      return;
+    }
+    final map = await _api.fetchLrsResultsForLesson(
+      s,
+      lesson: lesson,
+      personGuid: guid,
+    );
+    if (map.isEmpty) return;
+    final dayList = _lessonsByDate[lesson.date];
+    if (dayList != null) {
+      final idx = dayList.indexWhere((l) => l.id == lesson.id);
+      if (idx >= 0) {
+        dayList[idx] = dayList[idx].copyWith(
+          lrsResults: {...dayList[idx].lrsResults, ...map},
+        );
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<MarkDetails?> loadMarkDetails(MarkItem mark) async {
+    final s = _session;
+    if (s == null) return null;
+    if (s.isDemo) return DemoData.markDetails(mark);
+    final studentId = _effectiveStudentId;
+    if (studentId <= 0) return null;
+    return _api.fetchMarkDetails(s, markId: mark.id, studentId: studentId);
+  }
+
+  Future<String?> resolveCdzLaunchUrl(
+    CdzMaterial material, {
+    int? homeworkEntryId,
+    LessonItem? parentLesson,
+  }) async {
+    final s = _session;
+    if (s == null) return null;
+    if (s.isDemo) {
+      return material.launchUrl.isNotEmpty
+          ? material.launchUrl
+          : 'https://uchebnik.mos.ru/';
+    }
+
+    await NativeBridge.syncSessionCookies(
+      token: s.token,
+      cookieHeader: s.cookieHeader,
+    );
+
+    var entryId = material.homeworkEntryId ?? homeworkEntryId;
+    if (entryId == null && parentLesson != null) {
+      final enriched = await ensureLessonDetails(parentLesson);
+      entryId = enriched.homeworkEntryId;
+    }
+
+    return _api.launchCdzMaterial(
+      s,
+      material: material,
+      homeworkEntryId: entryId,
+    );
+  }
+
+  Future<void> toggleHomeworkDone({
+    required int? homeworkEntryStudentId,
+    required bool targetDone,
+    String? homeworkId,
+    String? lessonDate,
+    String? lessonId,
+  }) async {
+    // Optimistic update in Homeworks tab
+    _homeworks = _homeworks.map((h) {
+      final match = (homeworkId != null && h.id == homeworkId) ||
+          (homeworkEntryStudentId != null &&
+              h.homeworkEntryStudentId == homeworkEntryStudentId);
+      return match ? h.copyWith(isDone: targetDone) : h;
+    }).toList();
+
+    // Optimistic update in Schedule tab
+    if (lessonDate != null && lessonId != null) {
+      final list = _lessonsByDate[lessonDate];
+      if (list != null) {
+        final idx = list.indexWhere((l) => l.id == lessonId);
+        if (idx >= 0) {
+          list[idx] = list[idx].copyWith(homeworkDone: targetDone);
+        }
+      }
+    } else if (homeworkEntryStudentId != null) {
+      for (final list in _lessonsByDate.values) {
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].homeworkEntryStudentId == homeworkEntryStudentId) {
+            list[i] = list[i].copyWith(homeworkDone: targetDone);
+          }
+        }
+      }
+    }
+    notifyListeners();
+
+    final s = _session;
+    if (s != null && !s.isDemo && homeworkEntryStudentId != null) {
+      try {
+        await _api.setHomeworkDone(
+          s,
+          homeworkEntryStudentId: homeworkEntryStudentId,
+          done: targetDone,
+        );
+      } catch (_) {}
+    }
+    unawaited(_persistCache());
+  }
+
+  Future<DownloadOutcome> downloadAttachment(
+    LessonAttachment attachment, {
+    required String subject,
+    required String teacher,
+  }) async {
+    final s = _session;
+    if (s == null) throw const MeshApiException('Не выполнен вход');
+
+    final formatted = MeshUpFilenameFormatter.formatDownloadName(
+      attachment.name,
+      FilenameMeta(subject: subject, teacher: teacher),
+      _settings.filename,
+    );
+
+    final Uint8List bytes;
+    if (s.isDemo || attachment.url.isEmpty) {
+      bytes = Uint8List.fromList(
+        'Демо-файл МЭШап\nПредмет: $subject\nУчитель: $teacher\nИмя: $formatted\n'
+            .codeUnits,
+      );
+    } else {
+      bytes = await _api.downloadFileBytes(s, attachment.url);
+    }
+
+    final mime = NativeBridge.inferMimeType(formatted);
+    final nativeRes = await NativeBridge.saveToDownloads(
+      bytes: bytes,
+      fileName: formatted,
+      mimeType: mime,
+      openAfter: true,
+    );
+    if (nativeRes != null && nativeRes.saved) {
+      return DownloadOutcome(
+        formattedName: formatted,
+        displayPath: nativeRes.displayPath,
+        opened: nativeRes.opened,
+        shareFallbackPath: nativeRes.localPath,
+      );
+    }
+
+    final dir = await getTemporaryDirectory();
+    final localFile = File('${dir.path}/$formatted');
+    await localFile.writeAsBytes(bytes, flush: true);
+    return DownloadOutcome(
+      formattedName: formatted,
+      displayPath: formatted,
+      opened: false,
+      shareFallbackPath: localFile.path,
+    );
+  }
+
+  Future<void> shareLocalFile(String path, String name) async {
+    await Share.shareXFiles([XFile(path, name: name)], text: name);
+  }
+
+  // ---------------- SUBJECT PINNED REFERENCE MATERIALS ----------------
+
+  Future<PinnedMaterial> pinAttachment(
+    LessonAttachment attachment, {
+    required String subject,
+    String teacher = '',
+    String sourceDateIso = '',
+    String? customTitle,
+    bool cacheOffline = true,
+  }) async {
+    final existing =
+        findPinnedAttachment(subject: subject, attachment: attachment);
+    if (existing != null) {
+      if (customTitle != null && customTitle.trim().isNotEmpty) {
+        await renamePinnedMaterial(existing.id, customTitle.trim());
+      }
+      return existing;
+    }
+
+    final cleanSubject = subject.trim().isNotEmpty ? subject.trim() : 'Предмет';
+    final key = PinnedMaterial.normalizeSubjectKey(cleanSubject);
+    final rawTitle = (customTitle != null && customTitle.trim().isNotEmpty)
+        ? customTitle.trim()
+        : attachment.name.trim();
+    final displayTitle = rawTitle.isNotEmpty ? rawTitle : 'Материал';
+    final cleanUrl = OlympiadParsing.sanitizeHttpUrl(attachment.url);
+    final mime = NativeBridge.inferMimeType(
+      attachment.name.isNotEmpty ? attachment.name : displayTitle,
+    );
+
+    final created = PinnedMaterial(
+      id: 'pin_${DateTime.now().microsecondsSinceEpoch}',
+      subjectKey: key,
+      subjectName: cleanSubject,
+      title: displayTitle,
+      originalFileName:
+          attachment.name.isNotEmpty ? attachment.name : displayTitle,
+      url: cleanUrl,
+      mimeType: mime,
+      sourceDateIso: MeshDateUtils.normalizeIsoDate(sourceDateIso),
+      teacherName: teacher.trim(),
+      pinnedAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+
+    if (isDemo) {
+      _demoPinnedMaterials = [created, ..._demoPinnedMaterials];
+      notifyListeners();
+      return created;
+    }
+
+    _pinnedMaterials = [created, ..._pinnedMaterials];
+    notifyListeners();
+    await _storage.savePinnedMaterials(_pinnedMaterials);
+
+    // Background-save an offline copy so the textbook opens instantly without network.
+    if (cacheOffline && cleanUrl.isNotEmpty) {
+      unawaited(_cachePinnedMaterialOffline(created));
+    }
+    return created;
+  }
+
+  Future<String?> _cachePinnedMaterialOffline(
+    PinnedMaterial item, {
+    bool openAfter = false,
+  }) async {
+    final s = _session;
+    if (s == null || s.isDemo || item.url.isEmpty) return null;
+    try {
+      final bytes = await _api.downloadFileBytes(s, item.url);
+      final safeName = MeshUpFilenameFormatter.formatDownloadName(
+        item.effectiveFileName,
+        FilenameMeta(subject: item.subjectName, teacher: item.teacherName),
+        const FilenameConfig(
+          tokens: ['subject', 'filename'],
+          enabled: {'subject': true, 'filename': true},
+          separator: ' — ',
+        ),
+      );
+      final mime = item.mimeType.isNotEmpty
+          ? item.mimeType
+          : NativeBridge.inferMimeType(safeName);
+      final saved = await NativeBridge.saveToDownloads(
+        bytes: bytes,
+        fileName: safeName,
+        mimeType: mime,
+        openAfter: openAfter,
+        subDir: 'Закрепленные',
+      );
+      final uri = saved?.localPath ?? '';
+      if (uri.startsWith('content://media/')) {
+        final idx = _pinnedMaterials.indexWhere((m) => m.id == item.id);
+        if (idx >= 0) {
+          _pinnedMaterials[idx] = _pinnedMaterials[idx].copyWith(
+            localUri: uri,
+            mimeType: mime,
+          );
+          notifyListeners();
+          await _storage.savePinnedMaterials(_pinnedMaterials);
+        }
+        return uri;
+      }
+      return saved?.localPath;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<DownloadOutcome> openPinnedMaterial(PinnedMaterial item) async {
+    final mime = item.mimeType.isNotEmpty
+        ? item.mimeType
+        : NativeBridge.inferMimeType(item.effectiveFileName);
+
+    // 1. Try instant offline open from saved MediaStore copy.
+    if (item.hasOfflineCopy) {
+      final openedOffline = await NativeBridge.openSavedFile(
+        uri: item.localUri,
+        mimeType: mime,
+      );
+      if (openedOffline) {
+        return DownloadOutcome(
+          formattedName: item.effectiveFileName,
+          displayPath: 'Офлайн-копия (${item.subjectName})',
+          opened: true,
+          shareFallbackPath: item.localUri,
+        );
+      }
+    }
+
+    // 2. Demo fallback or fresh download + save offline copy + open.
+    final s = _session;
+    if (s == null) throw const MeshApiException('Не выполнен вход');
+
+    final Uint8List bytes;
+    if (s.isDemo || item.url.isEmpty) {
+      bytes = Uint8List.fromList(
+        utf8.encode(
+          'Закреплённый материал МЭШап\n'
+          'Предмет: ${item.subjectName}\n'
+          'Файл: ${item.title}\n'
+          'Учитель: ${item.teacherName}\n',
+        ),
+      );
+    } else {
+      bytes = await _api.downloadFileBytes(s, item.url);
+    }
+
+    final safeName = MeshUpFilenameFormatter.formatDownloadName(
+      item.effectiveFileName,
+      FilenameMeta(subject: item.subjectName, teacher: item.teacherName),
+      const FilenameConfig(
+        tokens: ['subject', 'filename'],
+        enabled: {'subject': true, 'filename': true},
+        separator: ' — ',
+      ),
+    );
+    final saved = await NativeBridge.saveToDownloads(
+      bytes: bytes,
+      fileName: safeName,
+      mimeType: mime,
+      openAfter: true,
+      subDir: 'Закрепленные',
+    );
+    if (saved != null && saved.saved) {
+      final uri = saved.localPath ?? '';
+      if (!isDemo && uri.startsWith('content://media/')) {
+        final idx = _pinnedMaterials.indexWhere((m) => m.id == item.id);
+        if (idx >= 0) {
+          _pinnedMaterials[idx] = _pinnedMaterials[idx].copyWith(
+            localUri: uri,
+            mimeType: mime,
+          );
+          notifyListeners();
+          await _storage.savePinnedMaterials(_pinnedMaterials);
+        }
+      }
+      return DownloadOutcome(
+        formattedName: safeName,
+        displayPath: saved.displayPath,
+        opened: saved.opened,
+        shareFallbackPath: saved.localPath,
+      );
+    }
+
+    final dir = await getTemporaryDirectory();
+    final localFile = File('${dir.path}/$safeName');
+    await localFile.writeAsBytes(bytes, flush: true);
+    return DownloadOutcome(
+      formattedName: safeName,
+      displayPath: safeName,
+      opened: false,
+      shareFallbackPath: localFile.path,
+    );
+  }
+
+  Future<void> renamePinnedMaterial(String id, String newTitle) async {
+    final clean = newTitle.trim();
+    if (clean.isEmpty) return;
+    final trimmed = clean.length > 160 ? clean.substring(0, 160) : clean;
+    if (isDemo) {
+      _demoPinnedMaterials = _demoPinnedMaterials
+          .map((m) => m.id == id ? m.copyWith(title: trimmed) : m)
+          .toList();
+      notifyListeners();
+      return;
+    }
+    _pinnedMaterials = _pinnedMaterials
+        .map((m) => m.id == id ? m.copyWith(title: trimmed) : m)
+        .toList();
+    notifyListeners();
+    await _storage.savePinnedMaterials(_pinnedMaterials);
+  }
+
+  Future<void> unpinMaterial(String id) async {
+    if (isDemo) {
+      _demoPinnedMaterials =
+          _demoPinnedMaterials.where((m) => m.id != id).toList();
+      notifyListeners();
+      return;
+    }
+    _pinnedMaterials = _pinnedMaterials.where((m) => m.id != id).toList();
+    notifyListeners();
+    await _storage.savePinnedMaterials(_pinnedMaterials);
+  }
+
+  Future<void> clearAllPinnedMaterials() async {
+    if (isDemo) {
+      _demoPinnedMaterials = [];
+      notifyListeners();
+      return;
+    }
+    _pinnedMaterials = [];
+    notifyListeners();
+    await _storage.savePinnedMaterials(const []);
+  }
+
+  // ---------------- SCHOOL TILES, MESH EXTRAS & ATTESTATION ----------------
+
+  Future<void> setSchoolTileEnabled(SchoolTileId tile, bool enabled) async {
+    final next = List<SchoolTileId>.from(_settings.schoolTiles);
+    if (enabled) {
+      if (!next.contains(tile)) next.add(tile);
+    } else {
+      next.remove(tile);
+    }
+    await updateSettings(_settings.copyWith(schoolTiles: next));
+  }
+
+  Future<void> reorderSchoolTiles(int oldIndex, int newIndex) async {
+    final next = List<SchoolTileId>.from(_settings.schoolTiles);
+    if (oldIndex < 0 || oldIndex >= next.length) return;
+    var target = newIndex;
+    if (target > oldIndex) target -= 1;
+    target = target.clamp(0, next.length - 1);
+    final moved = next.removeAt(oldIndex);
+    next.insert(target, moved);
+    await updateSettings(_settings.copyWith(schoolTiles: next));
+  }
+
+  Future<void> resetSchoolTiles() async {
+    await updateSettings(
+      _settings.copyWith(schoolTiles: AppSettings.defaultSchoolTiles),
+    );
+  }
+
+  Future<void> setMeshExtraEnabled(String id, bool enabled) async {
+    if (!MeshExtraShortcut.validIds.contains(id)) return;
+    final next = List<String>.from(_settings.enabledMeshExtras);
+    if (enabled) {
+      if (!next.contains(id)) next.add(id);
+    } else {
+      next.remove(id);
+    }
+    await updateSettings(_settings.copyWith(enabledMeshExtras: next));
+  }
+
+  Future<void> disableAllOptionalMeshFeatures() async {
+    final coreOnly = _settings.schoolTiles
+        .where((t) => !t.isOptionalMeshExtra)
+        .toList();
+    await updateSettings(
+      _settings.copyWith(
+        enabledMeshExtras: const [],
+        schoolTiles: coreOnly,
+      ),
+    );
+  }
+
+  Future<void> setSubjectAttestationOverride(
+    String subjectName,
+    int? minMarks,
+  ) async {
+    final key = PinnedMaterial.normalizeSubjectKey(subjectName);
+    if (key.isEmpty) return;
+    final next = Map<String, int>.from(_settings.subjectAttestationOverrides);
+    if (minMarks == null) {
+      next.remove(key);
+    } else {
+      next[key] = minMarks.clamp(1, 10);
+    }
+    await updateSettings(
+      _settings.copyWith(subjectAttestationOverrides: next),
+    );
+  }
+
+  Future<void> clearAllAttestationOverrides() async {
+    await updateSettings(
+      _settings.copyWith(subjectAttestationOverrides: const {}),
+    );
+  }
+
+  // ---------------- SETTINGS EXPORT & IMPORT ----------------
+
+  SettingsBackupBundle buildSettingsBackup({
+    bool includeEvents = true,
+    bool includeOlympiads = true,
+    bool includePinned = true,
+  }) {
+    return SettingsBackupBundle(
+      appVersion: AppUpdaterService.currentVersion,
+      exportedAt: DateTime.now().toIso8601String(),
+      settings: _settings,
+      customEvents: includeEvents ? List.of(_customEvents) : null,
+      trackedOlympiads: includeOlympiads
+          ? List.of(isDemo ? _demoTrackedOlympiads : _trackedOlympiads)
+          : null,
+      pinnedMaterials: includePinned
+          ? List.of(isDemo ? _demoPinnedMaterials : _pinnedMaterials)
+          : null,
+    );
+  }
+
+  Future<SaveDownloadResult> exportSettingsToFile({
+    bool includeEvents = true,
+    bool includeOlympiads = true,
+    bool includePinned = true,
+    bool shareAfter = false,
+  }) async {
+    final bundle = buildSettingsBackup(
+      includeEvents: includeEvents,
+      includeOlympiads: includeOlympiads,
+      includePinned: includePinned,
+    );
+    final jsonText = bundle.toPrettyJson();
+    final bytes = Uint8List.fromList(utf8.encode(jsonText));
+    final dateTag = MeshDateUtils.toIsoDate(DateTime.now());
+    final fileName = 'MEShUp-settings-$dateTag.json';
+
+    final res = await NativeBridge.saveToDownloads(
+      bytes: bytes,
+      fileName: fileName,
+      mimeType: 'application/json',
+      openAfter: false,
+      shareAfter: shareAfter,
+    );
+    if (res != null && res.saved) {
+      return res;
+    }
+
+    // Fallback: write to temp directory and open OS share sheet.
+    final dir = await getTemporaryDirectory();
+    final local = File('${dir.path}/$fileName');
+    await local.writeAsBytes(bytes, flush: true);
+    if (shareAfter) {
+      await shareLocalFile(local.path, fileName);
+    }
+    return SaveDownloadResult(
+      saved: true,
+      opened: false,
+      shared: shareAfter,
+      displayPath: fileName,
+      localPath: local.path,
+    );
+  }
+
+  Future<void> applySettingsBackup(
+    SettingsBackupBundle bundle, {
+    bool mergeLists = true,
+  }) async {
+    await updateSettings(bundle.settings);
+
+    if (bundle.customEvents != null) {
+      if (mergeLists) {
+        final byId = {for (final e in _customEvents) e.id: e};
+        for (final incoming in bundle.customEvents!) {
+          byId[incoming.id] = incoming;
+        }
+        _customEvents = byId.values.toList();
+      } else {
+        _customEvents = List.of(bundle.customEvents!);
+      }
+      await _storage.saveCustomEvents(_customEvents);
+    }
+
+    if (bundle.trackedOlympiads != null) {
+      if (isDemo) {
+        _demoTrackedOlympiads = mergeLists
+            ? {
+                for (final t in _demoTrackedOlympiads) t.id: t,
+                for (final t in bundle.trackedOlympiads!) t.id: t,
+              }.values.toList()
+            : List.of(bundle.trackedOlympiads!);
+      } else {
+        _trackedOlympiads = mergeLists
+            ? {
+                for (final t in _trackedOlympiads) t.id: t,
+                for (final t in bundle.trackedOlympiads!) t.id: t,
+              }.values.toList()
+            : List.of(bundle.trackedOlympiads!);
+        await _storage.saveTrackedOlympiads(_trackedOlympiads);
+      }
+    }
+
+    if (bundle.pinnedMaterials != null) {
+      final target = isDemo ? _demoPinnedMaterials : _pinnedMaterials;
+      // Preserve device-local offline copies when URLs match.
+      final localByUrl = <String, String>{
+        for (final m in target)
+          if (m.url.isNotEmpty && m.hasOfflineCopy) m.url: m.localUri,
+      };
+      final hydrated = bundle.pinnedMaterials!.map((m) {
+        final cached = localByUrl[m.url];
+        return cached != null ? m.copyWith(localUri: cached) : m;
+      }).toList();
+
+      final merged = mergeLists
+          ? {
+              for (final m in target) m.id: m,
+              for (final m in hydrated) m.id: m,
+            }.values.toList()
+          : hydrated;
+
+      if (isDemo) {
+        _demoPinnedMaterials = merged;
+      } else {
+        _pinnedMaterials = merged;
+        await _storage.savePinnedMaterials(_pinnedMaterials);
+      }
+    }
+
+    notifyListeners();
+    unawaited(_syncEventNotifications());
+  }
+
+  // Virtual marks calculator (strictly integer weights 1..5)
+  void addVirtualMark(int subjectId, int value, {int weight = 1}) {
+    if (value < 2 || value > 5) return;
+    final cleanWeight = weight.clamp(1, 5);
+    final list = _virtualMarks.putIfAbsent(subjectId, () => []);
+    list.add(VirtualMarkEntry(value: value, weight: cleanWeight));
+    notifyListeners();
+  }
+
+  void removeVirtualMarkAt(int subjectId, int index) {
+    final list = _virtualMarks[subjectId];
+    if (list == null || index < 0 || index >= list.length) return;
+    list.removeAt(index);
+    notifyListeners();
+  }
+
+  void clearVirtualMarksForSubject(int subjectId) {
+    if (_virtualMarks.remove(subjectId) != null) {
+      notifyListeners();
+    }
+  }
+
+  void clearAllVirtualMarks() {
+    if (_virtualMarks.isNotEmpty) {
+      _virtualMarks.clear();
+      notifyListeners();
+    }
+  }
+
+  Future<void> _persistCache({bool markSyncedNow = false}) async {
+    if (isDemo) return;
+    if (markSyncedNow || _lastSyncedAtMs == 0) {
+      _lastSyncedAtMs = DateTime.now().millisecondsSinceEpoch;
+    }
+    if (!_settings.offlineCacheEnabled) return;
+    final bytes = await _storage.saveCache(
+      CachedDiarySnapshot(
+        profile: _profile,
+        lessonsByDate: _lessonsByDate,
+        homeworks: _homeworks,
+        subjects: _subjects,
+        mealsByDate: _mealsByDate,
+        mealBalance: _mealBalance,
+        olympiads: _olympiads,
+        updatedAtMs: _lastSyncedAtMs,
+      ),
+    );
+    if (bytes > 0 && bytes != _cacheSizeBytes) {
+      _cacheSizeBytes = bytes;
+      notifyListeners();
+    }
+  }
+}

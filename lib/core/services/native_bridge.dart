@@ -1,0 +1,372 @@
+import 'package:flutter/services.dart';
+
+class SaveDownloadResult {
+  final bool saved;
+  final bool opened;
+  final bool shared;
+  final String displayPath;
+  final String? localPath;
+
+  const SaveDownloadResult({
+    required this.saved,
+    required this.opened,
+    this.shared = false,
+    required this.displayPath,
+    this.localPath,
+  });
+}
+
+class PickedTextFile {
+  final String name;
+  final String content;
+
+  const PickedTextFile({required this.name, required this.content});
+}
+
+class PinVerifyResult {
+  final bool ok;
+  final int failedAttempts;
+  final int lockoutSec;
+
+  const PinVerifyResult({
+    required this.ok,
+    this.failedAttempts = 0,
+    this.lockoutSec = 0,
+  });
+}
+
+class ScheduledNotifPayload {
+  final int id;
+  final int triggerAtMs;
+  final String title;
+  final String body;
+
+  const ScheduledNotifPayload({
+    required this.id,
+    required this.triggerAtMs,
+    required this.title,
+    required this.body,
+  });
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'triggerAtMs': triggerAtMs,
+        'title': title,
+        'body': body,
+      };
+}
+
+class NativeBridge {
+  static const MethodChannel _channel = MethodChannel('ru.meshup/native');
+
+  // ---------------- SESSION KEYSTORE VAULT ----------------
+
+  static Future<bool> saveSecureSession(String payload) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'saveSecureSession',
+        {'payload': payload},
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  static Future<String?> loadSecureSession() async {
+    try {
+      return await _channel.invokeMethod<String>('loadSecureSession');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  static Future<void> deleteSecureSession() async {
+    try {
+      await _channel.invokeMethod<bool>('deleteSecureSession');
+    } catch (_) {}
+  }
+
+  static Future<void> setSecureScreen(bool enabled) async {
+    try {
+      await _channel.invokeMethod<bool>(
+        'setSecureScreen',
+        {'enabled': enabled},
+      );
+    } catch (_) {}
+  }
+
+  // ---------------- SECURE APP PIN & ANDROID BIOMETRICS ----------------
+
+  static Future<bool> hasAppPin() async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('hasAppPin');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<int> getPinLockoutSec() async {
+    try {
+      final sec = await _channel.invokeMethod<int>('getPinLockoutSec');
+      return sec ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Stores a one-way PBKDF2-HMAC-SHA256 (210,000 iter, 256-bit salt) PIN verifier
+  /// encrypted under a dedicated Android Keystore AES-256-GCM hardware key.
+  static Future<bool> setAppPin(String pin) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'setAppPin',
+        {'pin': pin},
+      );
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<PinVerifyResult> verifyAppPin(String pin) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'verifyAppPin',
+        {'pin': pin},
+      );
+      if (raw == null) return const PinVerifyResult(ok: false);
+      return PinVerifyResult(
+        ok: raw['ok'] == true,
+        failedAttempts: (raw['failedAttempts'] as num?)?.toInt() ?? 0,
+        lockoutSec: (raw['lockoutSec'] as num?)?.toInt() ?? 0,
+      );
+    } catch (_) {
+      return const PinVerifyResult(ok: false);
+    }
+  }
+
+  static Future<void> clearAppPin() async {
+    try {
+      await _channel.invokeMethod<bool>('clearAppPin');
+    } catch (_) {}
+  }
+
+  static Future<bool> isBiometricAvailable() async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('isBiometricAvailable');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> authenticateBiometric({
+    String title = 'Вход в МЭШап',
+    String subtitle = 'Приложите палец к сканеру отпечатков',
+    String negativeText = 'Ввести ПИН-код',
+  }) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('authenticateBiometric', {
+        'title': title,
+        'subtitle': subtitle,
+        'negativeText': negativeText,
+      });
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---------------- LOCAL EVENT NOTIFICATIONS ----------------
+
+  static Future<bool> areNotificationsEnabled() async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('areNotificationsEnabled');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> requestNotificationPermission() async {
+    try {
+      final ok =
+          await _channel.invokeMethod<bool>('requestNotificationPermission');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> scheduleNotifications(
+    List<ScheduledNotifPayload> items,
+  ) async {
+    try {
+      await _channel.invokeMethod<bool>('scheduleNotifications', {
+        'items': items.map((e) => e.toMap()).toList(),
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> cancelAllNotifications() async {
+    try {
+      await _channel.invokeMethod<bool>('cancelAllNotifications');
+    } catch (_) {}
+  }
+
+  static Future<bool> showTestNotification({
+    String title = 'МЭШап · Напоминания',
+    String body = 'Уведомления о ваших событиях работают исправно!',
+  }) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('showTestNotification', {
+        'title': title,
+        'body': body,
+      });
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---------------- MESH COOKIES & DOWNLOADS ----------------
+
+  static Future<Map<String, String>> getAndroidCookies([
+    List<String>? urls,
+  ]) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'getCookies',
+        urls != null ? {'urls': urls} : null,
+      );
+      if (raw == null) return const {};
+      final out = <String, String>{};
+      raw.forEach((k, v) {
+        if (k != null && v != null) {
+          out[k.toString()] = v.toString();
+        }
+      });
+      return out;
+    } on PlatformException {
+      return const {};
+    } on MissingPluginException {
+      return const {};
+    }
+  }
+
+  static Future<void> syncSessionCookies({
+    required String token,
+    String cookieHeader = '',
+  }) async {
+    if (token.isEmpty && cookieHeader.isEmpty) return;
+    try {
+      await _channel.invokeMethod('setCookies', {
+        'token': token,
+        'cookieHeader': cookieHeader,
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> clearAndroidCookies() async {
+    try {
+      await _channel.invokeMethod('clearCookies');
+    } catch (_) {}
+  }
+
+  static Future<SaveDownloadResult?> saveToDownloads({
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+    bool openAfter = true,
+    bool shareAfter = false,
+    String subDir = '',
+  }) async {
+    try {
+      final res =
+          await _channel.invokeMethod<Map<Object?, Object?>>('saveDownload', {
+        'bytes': bytes,
+        'fileName': fileName,
+        'mimeType': mimeType,
+        'openAfter': openAfter,
+        'shareAfter': shareAfter,
+        if (subDir.isNotEmpty) 'subDir': subDir,
+      });
+      if (res == null) return null;
+      return SaveDownloadResult(
+        saved: true,
+        opened: res['opened'] == true,
+        shared: res['shared'] == true,
+        displayPath: res['displayPath']?.toString() ?? fileName,
+        localPath: (res['uri'] ?? res['localPath'])?.toString(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Opens a previously saved MediaStore file URI offline if it still exists.
+  static Future<bool> openSavedFile({
+    required String uri,
+    required String mimeType,
+  }) async {
+    if (uri.trim().isEmpty) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('openSavedFile', {
+        'uri': uri,
+        'mimeType': mimeType,
+      });
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens the Android system document picker to read a UTF-8 JSON/text file.
+  static Future<PickedTextFile?> pickTextFile() async {
+    try {
+      final raw =
+          await _channel.invokeMethod<Map<Object?, Object?>>('pickTextFile');
+      if (raw == null) return null;
+      final content = raw['content']?.toString();
+      if (content == null) return null;
+      return PickedTextFile(
+        name: raw['name']?.toString() ?? 'settings.json',
+        content: content,
+      );
+    } on PlatformException catch (e) {
+      throw Exception(e.message ?? 'Не удалось прочитать выбранный файл');
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  static String inferMimeType(String filename) {
+    final lower = filename.toLowerCase();
+    if (lower.endsWith('.json')) return 'application/json';
+    if (lower.endsWith('.pdf')) return 'application/pdf';
+    if (lower.endsWith('.docx')) {
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    }
+    if (lower.endsWith('.doc')) return 'application/msword';
+    if (lower.endsWith('.xlsx')) {
+      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    }
+    if (lower.endsWith('.xls')) return 'application/vnd.ms-excel';
+    if (lower.endsWith('.pptx')) {
+      return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    }
+    if (lower.endsWith('.ppt')) return 'application/vnd.ms-powerpoint';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.zip')) return 'application/zip';
+    if (lower.endsWith('.txt')) return 'text/plain';
+    return 'application/octet-stream';
+  }
+}

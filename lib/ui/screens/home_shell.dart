@@ -1,0 +1,316 @@
+import 'package:flutter/material.dart';
+import '../../core/models/app_settings.dart';
+import '../../core/theme/mesh_theme.dart';
+import '../../core/utils/date_utils.dart';
+import '../../state/app_controller.dart';
+import 'custom_events_screen.dart';
+import 'homeworks_screen.dart';
+import 'marks_screen.dart';
+import 'schedule_screen.dart';
+import 'school_screen.dart';
+import 'settings_screen.dart';
+
+/// Shared metadata for every customizable bottom navigation tab.
+({String label, String description, IconData icon, IconData selectedIcon})
+    navTabMeta(NavTabId id) {
+  switch (id) {
+    case NavTabId.schedule:
+      return (
+        label: 'Расписание',
+        description: 'Уроки, перемены, внеурочные и личные события',
+        icon: Icons.calendar_today_outlined,
+        selectedIcon: Icons.calendar_today_rounded,
+      );
+    case NavTabId.homeworks:
+      return (
+        label: 'Задания',
+        description: 'Актуальные ДЗ на сегодня и вперёд, ЦДЗ и файлы',
+        icon: Icons.assignment_outlined,
+        selectedIcon: Icons.assignment_rounded,
+      );
+    case NavTabId.marks:
+      return (
+        label: 'Оценки',
+        description: 'Предметы, средний балл, цель и виртуальный калькулятор',
+        icon: Icons.star_border_rounded,
+        selectedIcon: Icons.star_rounded,
+      );
+    case NavTabId.events:
+      return (
+        label: 'События',
+        description: 'Свои кружки, репетиторы, расписание и напоминания',
+        icon: Icons.event_note_outlined,
+        selectedIcon: Icons.event_note_rounded,
+      );
+    case NavTabId.school:
+      return (
+        label: 'Школа',
+        description: 'Баланс «Москвёнок», лимит буфета и меню столовой',
+        icon: Icons.school_outlined,
+        selectedIcon: Icons.school_rounded,
+      );
+    case NavTabId.profile:
+      return (
+        label: 'Профиль',
+        description: 'Ученик, кастомизация, код-пароль и все настройки',
+        icon: Icons.person_outline_rounded,
+        selectedIcon: Icons.person_rounded,
+      );
+  }
+}
+
+/// Dynamic navigation shell matching «Дневник МЭШ» by default and fully
+/// customizable by the user (add, remove, and reorder bottom tabs).
+class HomeShell extends StatefulWidget {
+  final AppController ctrl;
+
+  const HomeShell({super.key, required this.ctrl});
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  NavTabId _activeTab = NavTabId.schedule;
+
+  void _openTabOrPush(NavTabId target) {
+    final tabs = widget.ctrl.activeNavTabs;
+    if (tabs.contains(target)) {
+      if (_activeTab != target) {
+        setState(() => _activeTab = target);
+      }
+      return;
+    }
+    // Tab was removed from bottom bar by user — open cleanly as a pushed screen
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _buildScreenFor(target),
+      ),
+    );
+  }
+
+  Widget _buildScreenFor(NavTabId id) {
+    final ctrl = widget.ctrl;
+    switch (id) {
+      case NavTabId.schedule:
+        return ScheduleScreen(
+          key: const ValueKey('tab_schedule'),
+          ctrl: ctrl,
+          onOpenProfile: () => _openTabOrPush(NavTabId.profile),
+          onOpenSchoolFood: () => _openTabOrPush(NavTabId.school),
+        );
+      case NavTabId.homeworks:
+        return HomeworksScreen(
+          key: const ValueKey('tab_homeworks'),
+          ctrl: ctrl,
+        );
+      case NavTabId.marks:
+        return MarksScreen(
+          key: const ValueKey('tab_marks'),
+          ctrl: ctrl,
+          onOpenSettings: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => MarksSettingsPage(ctrl: ctrl),
+            ),
+          ),
+        );
+      case NavTabId.events:
+        return CustomEventsScreen(
+          key: const ValueKey('tab_events'),
+          ctrl: ctrl,
+        );
+      case NavTabId.school:
+        return SchoolScreen(
+          key: const ValueKey('tab_school'),
+          ctrl: ctrl,
+          onOpenSettings: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => FoodSettingsPage(ctrl: ctrl),
+            ),
+          ),
+        );
+      case NavTabId.profile:
+        return SettingsScreen(
+          key: const ValueKey('tab_profile'),
+          ctrl: ctrl,
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final ctrl = widget.ctrl;
+    final tabs = ctrl.activeNavTabs;
+    var selectedIdx = tabs.indexOf(_activeTab);
+    if (selectedIdx < 0) {
+      selectedIdx = 0;
+      _activeTab = tabs.first;
+    }
+
+    final pendingHw = ctrl.pendingHomeworksCount;
+    final syncedAt = ctrl.lastSyncedAt;
+
+    return Scaffold(
+      body: Column(
+        children: [
+          if (ctrl.authExpiredNotice)
+            SafeArea(
+              bottom: false,
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: cs.error.withValues(alpha: 0.14),
+                  border: Border(
+                    bottom: BorderSide(color: cs.error.withValues(alpha: 0.3)),
+                  ),
+                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.lock_clock_rounded, size: 18, color: cs.error),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Сессия mos.ru истекла — выполните вход заново',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: cs.error,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => ctrl.logout(),
+                      child: const Text('Войти'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (ctrl.isOfflineBanner)
+            SafeArea(
+              bottom: false,
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: MeshTheme.markThree.withValues(alpha: 0.14),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: MeshTheme.markThree.withValues(alpha: 0.35),
+                    ),
+                  ),
+                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.cloud_off_rounded,
+                      size: 18,
+                      color: MeshTheme.markThree,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Без интернета · офлайн-режим',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            syncedAt != null
+                                ? 'Данные актуальны на ${MeshDateUtils.formatActualAsOf(syncedAt)}'
+                                : 'Показаны сохранённые на устройстве данные',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    if (ctrl.isLoading)
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        onPressed: () => ctrl.refreshAll(),
+                        child: const Text(
+                          'Обновить',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: selectedIdx,
+              children: tabs.map(_buildScreenFor).toList(),
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: cs.outline, width: 1)),
+        ),
+        child: NavigationBar(
+          selectedIndex: selectedIdx,
+          onDestinationSelected: (idx) {
+            if (idx >= 0 && idx < tabs.length) {
+              setState(() => _activeTab = tabs[idx]);
+            }
+          },
+          destinations: tabs.map((id) {
+            final meta = navTabMeta(id);
+            if (id == NavTabId.homeworks) {
+              return NavigationDestination(
+                icon: _badgedHwIcon(Icon(meta.icon), pendingHw, cs),
+                selectedIcon:
+                    _badgedHwIcon(Icon(meta.selectedIcon), pendingHw, cs),
+                label: meta.label,
+              );
+            }
+            return NavigationDestination(
+              icon: Icon(meta.icon),
+              selectedIcon: Icon(meta.selectedIcon),
+              label: meta.label,
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _badgedHwIcon(Widget icon, int count, ColorScheme cs) {
+    if (count <= 0) return icon;
+    return Badge(
+      backgroundColor: cs.primary,
+      textColor: Colors.white,
+      label: Text(
+        count > 99 ? '99+' : '$count',
+        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+      ),
+      child: icon,
+    );
+  }
+}
