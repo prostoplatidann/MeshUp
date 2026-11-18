@@ -52,8 +52,11 @@ class AppController extends ChangeNotifier {
 
   bool _initialized = false;
   bool _isLoading = false;
+  bool _isPreloadingCache = false;
   bool _isOfflineBanner = false;
   bool _authExpiredNotice = false;
+  int _lastSyncedAtMs = 0;
+  int _cacheSizeBytes = 0;
   String? _scheduleError;
   String? _lastError;
 
@@ -65,10 +68,30 @@ class AppController extends ChangeNotifier {
 
   bool get initialized => _initialized;
   bool get isLoading => _isLoading;
+  bool get isPreloadingCache => _isPreloadingCache;
   bool get isOfflineBanner => _isOfflineBanner;
   bool get authExpiredNotice => _authExpiredNotice;
   String? get scheduleError => _scheduleError;
   String? get lastError => _lastError;
+
+  DateTime? get lastSyncedAt => _lastSyncedAtMs > 0
+      ? DateTime.fromMillisecondsSinceEpoch(_lastSyncedAtMs)
+      : null;
+  int get cacheSizeBytes => _cacheSizeBytes;
+  int get cachedDaysCount =>
+      _lessonsByDate.values.where((l) => l.isNotEmpty).length;
+  int get cachedLessonsCount =>
+      _lessonsByDate.values.fold<int>(0, (sum, l) => sum + l.length);
+  int get cachedMealDaysCount =>
+      _mealsByDate.values.where((l) => l.isNotEmpty).length;
+  bool get hasCachedData =>
+      _profile != null ||
+      cachedLessonsCount > 0 ||
+      _homeworks.isNotEmpty ||
+      _subjects.isNotEmpty ||
+      cachedMealDaysCount > 0 ||
+      _mealBalance != null;
+  bool get isSessionHardwareProtected => _storage.isSessionHardwareProtected;
 
   AppSettings get settings => _settings;
   AuthSession? get session => _session;
@@ -116,19 +139,24 @@ class AppController extends ChangeNotifier {
 
   Future<void> init() async {
     _settings = await _storage.loadSettings();
+    unawaited(NativeBridge.setSecureScreen(_settings.hideInRecents));
     _session = await _storage.loadSession();
 
     if (_session != null && _session!.isAuthenticated) {
       if (_session!.isDemo) {
         _populateDemoData(_selectedDate);
       } else {
-        final cache = await _storage.loadCache();
-        _profile = cache.profile;
-        _lessonsByDate.addAll(cache.lessonsByDate);
-        _homeworks = cache.homeworks;
-        _subjects = cache.subjects;
-        _mealsByDate.addAll(cache.mealsByDate);
-        _mealBalance = cache.mealBalance;
+        if (_settings.offlineCacheEnabled) {
+          final cache = await _storage.loadCache();
+          _profile = cache.profile;
+          _lessonsByDate.addAll(cache.lessonsByDate);
+          _homeworks = cache.homeworks;
+          _subjects = cache.subjects;
+          _mealsByDate.addAll(cache.mealsByDate);
+          _mealBalance = cache.mealBalance;
+          _lastSyncedAtMs = cache.updatedAtMs;
+          _cacheSizeBytes = cache.sizeBytes;
+        }
         unawaited(
           NativeBridge.syncSessionCookies(
             token: _session!.token,
@@ -148,9 +176,22 @@ class AppController extends ChangeNotifier {
 
   Future<void> updateSettings(AppSettings next) async {
     final foodToggledOn = !_settings.food.enabled && next.food.enabled;
+    final secureChanged = _settings.hideInRecents != next.hideInRecents;
+    final cacheDisabled =
+        _settings.offlineCacheEnabled && !next.offlineCacheEnabled;
+    final cacheEnabled =
+        !_settings.offlineCacheEnabled && next.offlineCacheEnabled;
     _settings = next;
     notifyListeners();
     await _storage.saveSettings(next);
+    if (secureChanged) {
+      unawaited(NativeBridge.setSecureScreen(next.hideInRecents));
+    }
+    if (cacheDisabled) {
+      await clearOfflineCache();
+    } else if (cacheEnabled && isAuthenticated && !isDemo) {
+      unawaited(_persistCache(markSyncedNow: false));
+    }
     if (foodToggledOn && isAuthenticated && !isDemo) {
       unawaited(_loadMealsForWeek(_selectedDate));
     }
@@ -158,6 +199,53 @@ class AppController extends ChangeNotifier {
 
   Future<void> resetInterfaceSettings() async {
     await updateSettings(_settings.resetInterfaceDefaults());
+  }
+
+  Future<void> resetAllSettings() async {
+    await updateSettings(const AppSettings());
+  }
+
+  Future<void> clearOfflineCache() async {
+    await _storage.clearCache();
+    _cacheSizeBytes = 0;
+    notifyListeners();
+  }
+
+  Future<void> clearWebCookiesOnly() async {
+    await NativeBridge.clearAndroidCookies();
+  }
+
+  /// Preloads current and next week schedules, lesson details, homeworks, marks, and meals
+  /// so the diary can be browsed fully offline.
+  Future<bool> preloadOfflineTwoWeeks() async {
+    if (isDemo || !isAuthenticated || _isPreloadingCache) return false;
+    _isPreloadingCache = true;
+    notifyListeners();
+    try {
+      if (!_settings.offlineCacheEnabled) {
+        _settings = _settings.copyWith(offlineCacheEnabled: true);
+        await _storage.saveSettings(_settings);
+      }
+      await refreshAll();
+      if (_isOfflineBanner || _authExpiredNotice) return false;
+
+      final curMonday = MeshDateUtils.mondayOf(_selectedDate);
+      final nextMonday = curMonday.add(const Duration(days: 7));
+      await loadWeek(nextMonday, force: true);
+
+      // Prefetch lesson details (teachers, topics, files, ЦДЗ) for current school week
+      for (var d = 0; d < 6; d++) {
+        final dayIso = MeshDateUtils.toIsoDate(curMonday.add(Duration(days: d)));
+        await prefetchDayLessonDetails(dayIso);
+      }
+      await _persistCache(markSyncedNow: true);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _isPreloadingCache = false;
+      notifyListeners();
+    }
   }
 
   Future<void> enterDemoMode() async {
@@ -218,6 +306,8 @@ class AppController extends ChangeNotifier {
       _homeworks = [];
       _subjects = [];
       _mealBalance = null;
+      _lastSyncedAtMs = 0;
+      _cacheSizeBytes = 0;
       _loadedWeeks.clear();
       _loadingWeeks.clear();
       _prefetchingDays.clear();
@@ -254,6 +344,8 @@ class AppController extends ChangeNotifier {
     _virtualMarks.clear();
     _authExpiredNotice = false;
     _isOfflineBanner = false;
+    _lastSyncedAtMs = 0;
+    _cacheSizeBytes = 0;
     _scheduleError = null;
     _lastError = null;
     notifyListeners();
@@ -451,17 +543,32 @@ class AppController extends ChangeNotifier {
 
       await Future.wait(futures);
 
+      var anyNetworkSuccess = !skipProfileReload;
       if (eventsResult != null) {
+        anyNetworkSuccess = true;
         _storeWeekEvents(monday, eventsResult!);
         _loadedWeeks.add(monStr);
         _scheduleError = null;
       } else if (eventsErr != null) {
-        _scheduleError = _friendlyScheduleError(eventsErr!);
+        if (MeshApiClient.isNetworkError(eventsErr!)) {
+          _isOfflineBanner = true;
+          final hasCachedSelectedDay =
+              (_lessonsByDate[selectedIso]?.isNotEmpty ?? false);
+          _scheduleError = hasCachedSelectedDay
+              ? null
+              : 'Нет подключения к интернету — расписание на этот день не сохранено в офлайн-кэше.';
+        } else {
+          _scheduleError = _friendlyScheduleError(eventsErr!);
+        }
       }
 
-      _isOfflineBanner = false;
-      _authExpiredNotice = false;
-      await _persistCache();
+      if (eventsErr == null || !MeshApiClient.isNetworkError(eventsErr!)) {
+        _isOfflineBanner = false;
+        _authExpiredNotice = false;
+        if (anyNetworkSuccess || eventsResult != null) {
+          await _persistCache(markSyncedNow: true);
+        }
+      }
 
       if (eventsResult != null) {
         unawaited(prefetchDayLessonDetails(selectedIso));
@@ -470,8 +577,10 @@ class AppController extends ChangeNotifier {
       if (e.isUnauthorized) {
         _authExpiredNotice = true;
       } else {
-        _lastError = e.message;
         _isOfflineBanner = true;
+        if (!MeshApiClient.isNetworkError(e)) {
+          _lastError = e.message;
+        }
       }
     } catch (_) {
       _isOfflineBanner = true;
@@ -597,14 +706,27 @@ class AppController extends ChangeNotifier {
       _authExpiredNotice = false;
       notifyListeners();
 
-      unawaited(_persistCache());
+      unawaited(_persistCache(markSyncedNow: true));
       unawaited(prefetchDayLessonDetails(MeshDateUtils.toIsoDate(anchor)));
     } on MeshApiException catch (e) {
-      _scheduleError = _friendlyScheduleError(e);
-      unawaited(_handlePotentialAuthError(e));
+      if (MeshApiClient.isNetworkError(e)) {
+        _isOfflineBanner = true;
+        final anchorIso = MeshDateUtils.toIsoDate(anchor);
+        final hasCached = _lessonsByDate[anchorIso]?.isNotEmpty ?? false;
+        _scheduleError = hasCached
+            ? null
+            : 'Нет подключения к интернету — расписание на эту неделю не сохранено в офлайн-кэше.';
+      } else {
+        _scheduleError = _friendlyScheduleError(e);
+        unawaited(_handlePotentialAuthError(e));
+      }
     } catch (e) {
-      _scheduleError = _friendlyScheduleError(e);
       _isOfflineBanner = true;
+      final anchorIso = MeshDateUtils.toIsoDate(anchor);
+      final hasCached = _lessonsByDate[anchorIso]?.isNotEmpty ?? false;
+      _scheduleError = hasCached
+          ? null
+          : 'Нет подключения к интернету — расписание на эту неделю не сохранено в офлайн-кэше.';
     } finally {
       _loadingWeeks.remove(monStr);
       notifyListeners();
@@ -915,8 +1037,13 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<void> _persistCache() async {
-    await _storage.saveCache(
+  Future<void> _persistCache({bool markSyncedNow = false}) async {
+    if (isDemo) return;
+    if (markSyncedNow || _lastSyncedAtMs == 0) {
+      _lastSyncedAtMs = DateTime.now().millisecondsSinceEpoch;
+    }
+    if (!_settings.offlineCacheEnabled) return;
+    final bytes = await _storage.saveCache(
       CachedDiarySnapshot(
         profile: _profile,
         lessonsByDate: _lessonsByDate,
@@ -924,7 +1051,12 @@ class AppController extends ChangeNotifier {
         subjects: _subjects,
         mealsByDate: _mealsByDate,
         mealBalance: _mealBalance,
+        updatedAtMs: _lastSyncedAtMs,
       ),
     );
+    if (bytes > 0 && bytes != _cacheSizeBytes) {
+      _cacheSizeBytes = bytes;
+      notifyListeners();
+    }
   }
 }

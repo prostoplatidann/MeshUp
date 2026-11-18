@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/mesh_theme.dart';
+import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
 import 'homeworks_screen.dart';
 import 'marks_screen.dart';
@@ -30,6 +32,7 @@ class _HomeShellState extends State<HomeShell> {
     final cs = Theme.of(context).colorScheme;
     final ctrl = widget.ctrl;
     final pendingHw = ctrl.pendingHomeworksCount;
+    final syncedAt = ctrl.lastSyncedAt;
 
     return Scaffold(
       body: Column(
@@ -39,16 +42,21 @@ class _HomeShellState extends State<HomeShell> {
               bottom: false,
               child: Container(
                 width: double.infinity,
-                color: cs.error.withValues(alpha: 0.14),
+                decoration: BoxDecoration(
+                  color: cs.error.withValues(alpha: 0.14),
+                  border: Border(
+                    bottom: BorderSide(color: cs.error.withValues(alpha: 0.3)),
+                  ),
+                ),
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 child: Row(
                   children: [
                     Icon(Icons.lock_clock_rounded, size: 18, color: cs.error),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Сессия mos.ru истекла — войдите заново',
+                        'Сессия mos.ru истекла — выполните вход заново',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -69,30 +77,69 @@ class _HomeShellState extends State<HomeShell> {
               bottom: false,
               child: Container(
                 width: double.infinity,
-                color: cs.surfaceContainerHigh,
+                decoration: BoxDecoration(
+                  color: MeshTheme.markThree.withValues(alpha: 0.14),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: MeshTheme.markThree.withValues(alpha: 0.35),
+                    ),
+                  ),
+                ),
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 child: Row(
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.cloud_off_rounded,
-                      size: 16,
-                      color: cs.onSurfaceVariant,
+                      size: 18,
+                      color: MeshTheme.markThree,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        'Нет связи с МЭШ — показаны сохранённые данные',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Без интернета · офлайн-режим',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            syncedAt != null
+                                ? 'Данные актуальны на ${MeshDateUtils.formatActualAsOf(syncedAt)}'
+                                : 'Показаны сохранённые на устройстве данные',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    TextButton(
-                      onPressed: ctrl.isLoading ? null : () => ctrl.refreshAll(),
-                      child: const Text('Обновить'),
-                    ),
+                    const SizedBox(width: 6),
+                    if (ctrl.isLoading)
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        onPressed: () => ctrl.refreshAll(),
+                        child: const Text(
+                          'Обновить',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -109,11 +156,19 @@ class _HomeShellState extends State<HomeShell> {
                 HomeworksScreen(ctrl: ctrl),
                 MarksScreen(
                   ctrl: ctrl,
-                  onOpenSettings: () => _goToTab(4),
+                  onOpenSettings: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => MarksSettingsPage(ctrl: ctrl),
+                    ),
+                  ),
                 ),
                 SchoolScreen(
                   ctrl: ctrl,
-                  onOpenSettings: () => _goToTab(4),
+                  onOpenSettings: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => FoodSettingsPage(ctrl: ctrl),
+                    ),
+                  ),
                 ),
                 SettingsScreen(ctrl: ctrl),
               ],

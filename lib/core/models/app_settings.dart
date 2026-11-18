@@ -181,6 +181,10 @@ class AppSettings {
   final bool virtualMarksEnabled;
   final double targetGpa;
 
+  // Offline cache & privacy/security
+  final bool offlineCacheEnabled;
+  final bool hideInRecents;
+
   // Food & filename builder
   final FoodSettings food;
   final FilenameConfig filename;
@@ -210,6 +214,8 @@ class AppSettings {
     this.showGoalProgress = true,
     this.virtualMarksEnabled = true,
     this.targetGpa = 4.50,
+    this.offlineCacheEnabled = true,
+    this.hideInRecents = false,
     this.food = const FoodSettings(),
     this.filename = const FilenameConfig(),
   });
@@ -242,6 +248,8 @@ class AppSettings {
     bool? showGoalProgress,
     bool? virtualMarksEnabled,
     double? targetGpa,
+    bool? offlineCacheEnabled,
+    bool? hideInRecents,
     FoodSettings? food,
     FilenameConfig? filename,
   }) {
@@ -272,15 +280,19 @@ class AppSettings {
       showGoalProgress: showGoalProgress ?? this.showGoalProgress,
       virtualMarksEnabled: virtualMarksEnabled ?? this.virtualMarksEnabled,
       targetGpa: targetGpa ?? this.targetGpa,
+      offlineCacheEnabled: offlineCacheEnabled ?? this.offlineCacheEnabled,
+      hideInRecents: hideInRecents ?? this.hideInRecents,
       food: food ?? this.food,
       filename: filename ?? this.filename,
     );
   }
 
-  /// Resets visual/interface preferences while keeping school URL, food breaks, and filename rules.
+  /// Resets visual/interface preferences while keeping school URL, security, cache, food, and filename rules.
   AppSettings resetInterfaceDefaults() {
     return AppSettings(
       schoolStaffUrl: schoolStaffUrl,
+      offlineCacheEnabled: offlineCacheEnabled,
+      hideInRecents: hideInRecents,
       food: food,
       filename: filename,
     );
@@ -312,6 +324,8 @@ class AppSettings {
         'showGoalProgress': showGoalProgress,
         'virtualMarksEnabled': virtualMarksEnabled,
         'targetGpa': targetGpa,
+        'offlineCacheEnabled': offlineCacheEnabled,
+        'hideInRecents': hideInRecents,
         'food': food.toJson(),
         'filename': filename.toJson(),
       };
@@ -368,6 +382,8 @@ class AppSettings {
       showGoalProgress: readBool('showGoalProgress', true),
       virtualMarksEnabled: readBool('virtualMarksEnabled', true),
       targetGpa: readDouble(json['targetGpa'], 4.50, 2.5, 5.0),
+      offlineCacheEnabled: readBool('offlineCacheEnabled', true),
+      hideInRecents: readBool('hideInRecents', false),
       food: FoodSettings.fromJson(
         json['food'] is Map
             ? Map<String, dynamic>.from(json['food'] as Map)

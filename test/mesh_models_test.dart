@@ -3,6 +3,7 @@ import 'package:meshup_app/core/models/app_settings.dart';
 import 'package:meshup_app/core/models/auth_session.dart';
 import 'package:meshup_app/core/models/mesh_models.dart';
 import 'package:meshup_app/core/services/mesh_api_client.dart';
+import 'package:meshup_app/core/utils/date_utils.dart';
 
 void main() {
   group('AuthSession cookie parsing', () {
@@ -302,6 +303,77 @@ void main() {
       expect(restored.fontScale, 1.08);
       expect(restored.cardRadius, 24.0);
       expect(restored.showNavLabels, isFalse);
+    });
+  });
+
+  group('Session security & offline cache helpers', () {
+    test('isTrustedMeshUri permits only https://mos.ru and https://*.mos.ru', () {
+      expect(
+        MeshApiClient.isTrustedMeshUri(
+          Uri.parse('https://school.mos.ru/api/family/web/v1/profile'),
+        ),
+        isTrue,
+      );
+      expect(
+        MeshApiClient.isTrustedMeshUri(
+          Uri.parse('https://dnevnik.mos.ru/ej/attachments/file.pdf'),
+        ),
+        isTrue,
+      );
+      expect(
+        MeshApiClient.isTrustedMeshUri(Uri.parse('https://mos.ru/')),
+        isTrue,
+      );
+      // Reject plaintext HTTP even on school.mos.ru
+      expect(
+        MeshApiClient.isTrustedMeshUri(
+          Uri.parse('http://school.mos.ru/api/family/web/v1/profile'),
+        ),
+        isFalse,
+      );
+      // Reject lookalike / suffix-spoofed / external domains
+      expect(
+        MeshApiClient.isTrustedMeshUri(Uri.parse('https://evilmos.ru/')),
+        isFalse,
+      );
+      expect(
+        MeshApiClient.isTrustedMeshUri(
+          Uri.parse('https://school.mos.ru.attacker.example/file.pdf'),
+        ),
+        isFalse,
+      );
+      expect(
+        MeshApiClient.isTrustedMeshUri(
+          Uri.parse('https://cdn.example.org/attachment.pdf'),
+        ),
+        isFalse,
+      );
+    });
+
+    test('AuthSession strips tracker cookies and redacts token in toString()', () {
+      final session = AuthSession.parseFromCookies({
+        'https://school.mos.ru':
+            'aupd_token=super_secret_jwt_token_1234567890; '
+                'profile_id=42; _ym_uid=99999; _ga=GA1.2.3; tmr_lvid=abc',
+      });
+      expect(session, isNotNull);
+      expect(session!.cookieHeader, contains('aupd_token='));
+      expect(session.cookieHeader, isNot(contains('_ym_uid')));
+      expect(session.cookieHeader, isNot(contains('_ga')));
+      expect(session.cookieHeader, isNot(contains('tmr_lvid')));
+      expect(session.toString(), isNot(contains('super_secret_jwt_token')));
+    });
+
+    test('offline cache timestamp & privacy settings serialize cleanly', () {
+      final formatted = MeshDateUtils.formatActualAsOf(
+        DateTime(2026, 11, 17, 14, 5),
+      );
+      expect(formatted, '17 ноября 2026 в 14:05');
+
+      const s = AppSettings(offlineCacheEnabled: false, hideInRecents: true);
+      final restored = AppSettings.fromJson(s.toJson());
+      expect(restored.offlineCacheEnabled, isFalse);
+      expect(restored.hideInRecents, isTrue);
     });
   });
 }

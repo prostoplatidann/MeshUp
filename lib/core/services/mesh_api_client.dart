@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../models/auth_session.dart';
@@ -33,6 +35,55 @@ class MeshApiClient {
 
   MeshApiClient({http.Client? httpClient})
       : _http = httpClient ?? http.Client();
+
+  /// Returns `true` strictly for `https://mos.ru` and `https://*.mos.ru`.
+  /// Session tokens and cookies must NEVER be transmitted to any other origin.
+  static bool isTrustedMeshUri(Uri uri) {
+    if (uri.scheme.toLowerCase() != 'https') return false;
+    final host = uri.host.toLowerCase().trim();
+    if (host.isEmpty) return false;
+    return host == 'mos.ru' || host.endsWith('.mos.ru');
+  }
+
+  /// Identifies connectivity / offline errors so the app keeps showing cached data
+  /// with an offline banner instead of dropping session state.
+  static bool isNetworkError(Object error) {
+    if (error is SocketException ||
+        error is HandshakeException ||
+        error is TimeoutException ||
+        error is http.ClientException) {
+      return true;
+    }
+    if (error is MeshApiException) {
+      final code = error.statusCode;
+      return code == null || code == 502 || code == 503 || code == 504;
+    }
+    final text = error.toString().toLowerCase();
+    return text.contains('socketexception') ||
+        text.contains('failed host lookup') ||
+        text.contains('network is unreachable') ||
+        text.contains('connection refused') ||
+        text.contains('connection reset') ||
+        text.contains('timed out');
+  }
+
+  static Map<String, String> _stripSensitiveHeaders(
+    Map<String, String> headers,
+  ) {
+    final safe = <String, String>{};
+    headers.forEach((k, v) {
+      final lower = k.toLowerCase();
+      if (lower == 'authorization' ||
+          lower == 'auth-token' ||
+          lower == 'cookie' ||
+          lower == 'profile-id' ||
+          lower == 'x-mes-roleid') {
+        return;
+      }
+      safe[k] = v;
+    });
+    return safe;
+  }
 
   Map<String, String> _headers(
     AuthSession session, {
@@ -87,6 +138,11 @@ class MeshApiClient {
     Map<String, String> headers, {
     Duration timeout = const Duration(seconds: 20),
   }) async {
+    if (!isTrustedMeshUri(uri)) {
+      throw const MeshApiException(
+        'Заблокирован запрос с токеном на недоверенный домен',
+      );
+    }
     final resp = await _http.get(uri, headers: headers).timeout(timeout);
     if (resp.statusCode == 401) {
       throw const MeshApiException(
@@ -1677,26 +1733,64 @@ class MeshApiClient {
     return null;
   }
 
+  /// Downloads an attachment safely:
+  /// - Enforces HTTPS.
+  /// - Sends `Authorization`/`Auth-Token`/`Cookie` ONLY to `https://*.mos.ru`.
+  /// - Follows redirects manually so credentials are NEVER forwarded to external CDNs/hosts.
   Future<Uint8List> downloadFileBytes(AuthSession session, String url) async {
-    final uri = Uri.parse(url.startsWith('http') ? url : '$baseUrl$url');
-    final resp = await _http
-        .get(
-          uri,
-          headers: {
-            if (session.token.isNotEmpty)
-              'Authorization': 'Bearer ${session.token}',
-            if (session.token.isNotEmpty) 'Auth-Token': session.token,
-            if (session.cookieHeader.isNotEmpty) 'Cookie': session.cookieHeader,
-          },
-        )
-        .timeout(const Duration(seconds: 40));
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw MeshApiException(
-        'Не удалось скачать файл (${resp.statusCode})',
-        statusCode: resp.statusCode,
+    var currentUri = Uri.parse(url.startsWith('http') ? url : '$baseUrl$url');
+    if (currentUri.scheme.toLowerCase() != 'https') {
+      throw const MeshApiException(
+        'Заблокировано небезопасное соединение (разрешён только HTTPS)',
       );
     }
-    return resp.bodyBytes;
+
+    final meshHeaders = <String, String>{
+      'Accept': '*/*',
+      if (session.token.isNotEmpty) 'Authorization': 'Bearer ${session.token}',
+      if (session.token.isNotEmpty) 'Auth-Token': session.token,
+      if (session.cookieHeader.isNotEmpty) 'Cookie': session.cookieHeader,
+    };
+    final externalHeaders = _stripSensitiveHeaders(meshHeaders);
+
+    for (var hop = 0; hop <= 5; hop++) {
+      final sendHeaders =
+          isTrustedMeshUri(currentUri) ? meshHeaders : externalHeaders;
+      final req = http.Request('GET', currentUri)
+        ..followRedirects = false
+        ..headers.addAll(sendHeaders);
+      final streamed =
+          await _http.send(req).timeout(const Duration(seconds: 40));
+      final resp = await http.Response.fromStream(streamed);
+
+      if (resp.statusCode >= 300 && resp.statusCode < 400) {
+        final location = resp.headers['location']?.trim() ?? '';
+        if (location.isEmpty) {
+          throw MeshApiException(
+            'Пустое перенаправление при скачивании (${resp.statusCode})',
+            statusCode: resp.statusCode,
+          );
+        }
+        final nextUri = currentUri.resolve(location);
+        if (nextUri.scheme.toLowerCase() != 'https') {
+          throw const MeshApiException(
+            'Заблокировано перенаправление на незащищённый адрес (HTTP)',
+          );
+        }
+        currentUri = nextUri;
+        continue;
+      }
+
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        throw MeshApiException(
+          'Не удалось скачать файл (${resp.statusCode})',
+          statusCode: resp.statusCode,
+        );
+      }
+      return resp.bodyBytes;
+    }
+
+    throw const MeshApiException('Слишком много перенаправлений при скачивании');
   }
 
   static String _cleanNullable(dynamic v) {

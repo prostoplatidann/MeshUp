@@ -50,45 +50,63 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _openManualTokenDialog() async {
     if (_busy) return;
     final tokenCtrl = TextEditingController();
+    var obscure = true;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Вход по токену'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Вставьте JWT-токен (cookie aupd_token с сайта school.mos.ru):',
-              style: TextStyle(
-                fontSize: 13,
-                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Вход по токену'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Вставьте JWT-токен (cookie aupd_token с school.mos.ru). '
+                'Токен шифруется в Android Keystore и отправляется только на *.mos.ru.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                ),
               ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: tokenCtrl,
+                obscureText: obscure,
+                maxLines: 1,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
+                decoration: InputDecoration(
+                  hintText: 'eyJhbGciOi...',
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    tooltip: obscure ? 'Показать' : 'Скрыть',
+                    icon: Icon(
+                      obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () => setDialogState(() => obscure = !obscure),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: tokenCtrl,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                hintText: 'eyJhbGciOi...',
-                border: OutlineInputBorder(),
-              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Войти'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Войти'),
-          ),
-        ],
       ),
     );
     final raw = tokenCtrl.text.trim();
+    tokenCtrl.clear();
     tokenCtrl.dispose();
 
     if (ok != true || raw.isEmpty || !mounted) return;
@@ -349,6 +367,17 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: (req) {
+            final raw = req.url.trim();
+            if (raw == 'about:blank') return NavigationDecision.navigate;
+            final uri = Uri.tryParse(raw);
+            if (uri == null || uri.scheme.toLowerCase() != 'https') {
+              return NavigationDecision.prevent;
+            }
+            return _isAllowedAuthHost(uri.host)
+                ? NavigationDecision.navigate
+                : NavigationDecision.prevent;
+          },
           onProgress: (p) {
             if (mounted && !_detachingWebView) {
               setState(() => _progress = p);
@@ -377,11 +406,45 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
     });
   }
 
+  static const List<String> _allowedAuthDomains = [
+    'mos.ru',
+    'gosuslugi.ru',
+    'gu-st.ru',
+    'vk.com',
+    'vk.ru',
+    'sber.ru',
+    'sberbank.ru',
+    'yandex.ru',
+    'tbank.ru',
+    'tinkoff.ru',
+    'alfabank.ru',
+    'max.ru',
+  ];
+
+  bool _isAllowedAuthHost(String rawHost) {
+    final host = rawHost.toLowerCase().trim();
+    if (host.isEmpty) return false;
+    for (final d in _allowedAuthDomains) {
+      if (host == d || host.endsWith('.$d')) return true;
+    }
+    return false;
+  }
+
+  bool _isStrictMeshDiaryUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme.toLowerCase() != 'https') return false;
+    final host = uri.host.toLowerCase();
+    return host == 'school.mos.ru' ||
+        host.endsWith('.school.mos.ru') ||
+        host == 'dnevnik.mos.ru' ||
+        host.endsWith('.dnevnik.mos.ru');
+  }
+
   bool _isPostAuthMeshUrl(String url) {
+    if (!_isStrictMeshDiaryUrl(url)) return false;
     final lower = url.toLowerCase();
-    if (lower.contains('login.mos.ru')) return false;
     if (lower.contains('/auth/sudir/login')) return false;
-    return lower.contains('school.mos.ru') || lower.contains('dnevnik.mos.ru');
+    return true;
   }
 
   @override
@@ -406,8 +469,7 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
 
       if (_captured || !mounted) return;
 
-      if (_lastUrl.contains('school.mos.ru') ||
-          _lastUrl.contains('dnevnik.mos.ru')) {
+      if (_isStrictMeshDiaryUrl(_lastUrl)) {
         try {
           final jsRaw =
               await _controller.runJavaScriptReturningResult('document.cookie');

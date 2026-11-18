@@ -111,6 +111,15 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: (req) {
+            final raw = req.url.trim();
+            if (raw == 'about:blank') return NavigationDecision.navigate;
+            final uri = Uri.tryParse(raw);
+            if (uri == null || uri.scheme.toLowerCase() != 'https') {
+              return NavigationDecision.prevent;
+            }
+            return NavigationDecision.navigate;
+          },
           onProgress: (p) {
             if (mounted && !_closing) setState(() => _progress = p);
           },

@@ -152,6 +152,40 @@ class MeshDateUtils {
     return '$dd.$mm.${parsed.year}';
   }
 
+  /// Formats exact offline/sync timestamp in natural Russian:
+  /// e.g. `17 ноября 2026 в 14:35`.
+  static String formatActualAsOf(DateTime dt) {
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '${local.day} ${_monthsGenitive[local.month - 1]} ${local.year} в $hh:$mm';
+  }
+
+  /// Compact date-time formatter: `17 ноября, 14:35` (adds year if different).
+  static String formatSyncCompact(DateTime dt) {
+    final local = dt.toLocal();
+    final now = DateTime.now();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    final sameDay = local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day;
+    if (sameDay) return 'сегодня в $hh:$mm';
+    final yearPart = local.year == now.year ? '' : ' ${local.year}';
+    return '${local.day} ${_monthsGenitive[local.month - 1]}$yearPart, $hh:$mm';
+  }
+
+  static String formatBytesRu(int bytes) {
+    if (bytes <= 0) return '0 КБ';
+    if (bytes < 1024) return '$bytes Б';
+    final kb = bytes / 1024.0;
+    if (kb < 1024) {
+      return '${kb < 10 ? kb.toStringAsFixed(1).replaceAll('.', ',') : kb.round()} КБ';
+    }
+    final mb = kb / 1024.0;
+    return '${mb.toStringAsFixed(1).replaceAll('.', ',')} МБ';
+  }
+
   static int? minutesFromHhMm(String hhMm) {
     final parts = hhMm.split(':');
     if (parts.length < 2) return null;
@@ -174,4 +208,8 @@ class MeshDateUtils {
   static String pluralMarks(int n) => pluralRu(n, 'оценка', 'оценки', 'оценок');
   static String pluralFives(int n) => pluralRu(n, 'пятёрка', 'пятёрки', 'пятёрок');
   static String pluralMinutes(int n) => pluralRu(n, 'минута', 'минуты', 'минут');
+  static String pluralDays(int n) => pluralRu(n, 'день', 'дня', 'дней');
+  static String pluralTasks(int n) => pluralRu(n, 'задание', 'задания', 'заданий');
+  static String pluralSubjects(int n) =>
+      pluralRu(n, 'предмет', 'предмета', 'предметов');
 }

@@ -81,11 +81,19 @@ class AuthSession {
     return null;
   }
 
+  DateTime? get savedAtDateTime =>
+      savedAtMs > 0 ? DateTime.fromMillisecondsSinceEpoch(savedAtMs) : null;
+
   bool get isExpired {
     final exp = jwtExpiry;
     if (exp == null) return false;
     return DateTime.now().isAfter(exp);
   }
+
+  /// Never include token contents in `toString()` to avoid accidental log leakage.
+  @override
+  String toString() =>
+      'AuthSession(role: $normalizedRole, isDemo: $isDemo, authenticated: $isAuthenticated)';
 
   Map<String, dynamic> toJson() => {
         'token': token,
@@ -215,10 +223,28 @@ class AuthSession {
       }
     }
 
-    // Prioritize school.mos.ru cookies for Cookie header without bloating size
+    // Filter out analytics/tracker cookies and CRLF characters; keep only MESH auth/session cookies.
     final headerSource = schoolKv.isNotEmpty ? schoolKv : kv;
+    const trackerPrefixes = [
+      '_ym_',
+      '_ga',
+      '_gid',
+      'tmr_',
+      'sputnik_',
+      'top100',
+      'adrum',
+    ];
+    final safeCookieName = RegExp(r'^[A-Za-z0-9_.-]{1,64}$');
+    final filteredCookies = headerSource.entries.where((e) {
+      final k = e.key.trim();
+      final lower = k.toLowerCase();
+      if (!safeCookieName.hasMatch(k)) return false;
+      if (trackerPrefixes.any((p) => lower.startsWith(p))) return false;
+      if (e.value.contains('\r') || e.value.contains('\n')) return false;
+      return true;
+    });
     final cookieHeader =
-        headerSource.entries.map((e) => '${e.key}=${e.value}').join('; ');
+        filteredCookies.map((e) => '${e.key}=${e.value}').join('; ');
 
     final draft = AuthSession(
       token: token,

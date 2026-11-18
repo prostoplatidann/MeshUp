@@ -17,3 +17,4 @@ android/
 Thumbs.db
 *.apk
 *.aab
+__pycache__/

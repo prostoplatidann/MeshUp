@@ -17,6 +17,50 @@ class SaveDownloadResult {
 class NativeBridge {
   static const MethodChannel _channel = MethodChannel('ru.meshup/native');
 
+  /// Persists serialized session inside hardware-backed Android Keystore (AES-256-GCM).
+  /// Returns `true` when encrypted storage succeeded on Android.
+  static Future<bool> saveSecureSession(String payload) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'saveSecureSession',
+        {'payload': payload},
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Loads and decrypts session from Android Keystore AES-256-GCM vault.
+  static Future<String?> loadSecureSession() async {
+    try {
+      return await _channel.invokeMethod<String>('loadSecureSession');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// Immediately wipes encrypted session from Android Keystore vault.
+  static Future<void> deleteSecureSession() async {
+    try {
+      await _channel.invokeMethod<bool>('deleteSecureSession');
+    } catch (_) {}
+  }
+
+  /// Enables or disables Android `FLAG_SECURE` (blocks screenshots & recents preview).
+  static Future<void> setSecureScreen(bool enabled) async {
+    try {
+      await _channel.invokeMethod<bool>(
+        'setSecureScreen',
+        {'enabled': enabled},
+      );
+    } catch (_) {}
+  }
+
   static Future<Map<String, String>> getAndroidCookies([List<String>? urls]) async {
     try {
       final raw = await _channel.invokeMethod<Map<Object?, Object?>>(

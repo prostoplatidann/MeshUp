@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Applies MEShUp Android customizations onto a freshly `flutter create`d ./android directory."""
+"""Applies MEShUp Android customizations & security hardening onto ./android."""
 import pathlib
 import re
 import shutil
@@ -19,7 +19,6 @@ def patch_gradle() -> None:
 
     text = target.read_text(encoding="utf-8")
     if target.suffix == ".kts":
-        # Replace minSdk = flutter.minSdkVersion (or numeric < 24) with minSdk = 24
         new_text = re.sub(
             r"minSdk\s*=\s*(?:flutter\.minSdkVersion|\d+)",
             "minSdk = 24",
@@ -39,6 +38,18 @@ def patch_gradle() -> None:
     print("Patched Gradle minSdk=24 in", target.relative_to(ROOT))
 
 
+def _set_or_insert_app_attr(manifest_text: str, attr_name: str, attr_value: str) -> str:
+    pattern = rf'{re.escape(attr_name)}="[^"]*"'
+    replacement = f'{attr_name}="{attr_value}"'
+    if re.search(pattern, manifest_text):
+        return re.sub(pattern, replacement, manifest_text, count=1)
+    return manifest_text.replace(
+        "<application",
+        f"<application\n        {replacement}",
+        1,
+    )
+
+
 def patch_manifest() -> None:
     manifest_path = ANDROID_DIR / "app" / "src" / "main" / "AndroidManifest.xml"
     text = manifest_path.read_text(encoding="utf-8")
@@ -50,6 +61,15 @@ def patch_manifest() -> None:
         text,
         count=1,
     )
+
+    # Session & network security hardening:
+    # - Disable auto/ADB backups and exclude session vault + WebView cookies from extraction
+    # - Enforce strict HTTPS-only (no cleartext HTTP, system CAs only)
+    text = _set_or_insert_app_attr(text, "android:allowBackup", "false")
+    text = _set_or_insert_app_attr(text, "android:fullBackupContent", "@xml/backup_rules")
+    text = _set_or_insert_app_attr(text, "android:dataExtractionRules", "@xml/data_extraction_rules")
+    text = _set_or_insert_app_attr(text, "android:usesCleartextTraffic", "false")
+    text = _set_or_insert_app_attr(text, "android:networkSecurityConfig", "@xml/network_security_config")
 
     # Ensure INTERNET permission
     if "android.permission.INTERNET" not in text:
@@ -74,20 +94,18 @@ def patch_manifest() -> None:
             "    </queries>\n"
         )
         text = text.replace("</manifest>", f"{queries_block}</manifest>", 1)
-    else:
-        if 'android:scheme="https"' not in text:
-            https_intent = (
-                "        <intent>\n"
-                '            <action android:name="android.intent.action.VIEW" />\n'
-                '            <data android:scheme="https" />\n'
-                "        </intent>\n"
-            )
-            text = text.replace("<queries>", f"<queries>\n{https_intent}", 1)
+    elif 'android:scheme="https"' not in text:
+        https_intent = (
+            "        <intent>\n"
+            '            <action android:name="android.intent.action.VIEW" />\n'
+            '            <data android:scheme="https" />\n'
+            "        </intent>\n"
+        )
+        text = text.replace("<queries>", f"<queries>\n{https_intent}", 1)
 
     manifest_path.write_text(text, encoding="utf-8")
-    # Quick XML sanity check
     ET.fromstring(text)
-    print("Patched AndroidManifest.xml")
+    print("Patched AndroidManifest.xml with security rules")
 
 
 def install_main_activity() -> None:
@@ -103,7 +121,7 @@ def install_main_activity() -> None:
     print("Installed MainActivity.kt at", dst.relative_to(ROOT))
 
 
-def install_icons() -> None:
+def install_resources() -> None:
     res_src = OVERLAY_DIR / "res"
     res_dst = ANDROID_DIR / "app" / "src" / "main" / "res"
     anydpi = res_dst / "mipmap-anydpi-v26"
@@ -115,14 +133,14 @@ def install_icons() -> None:
             target.mkdir(parents=True, exist_ok=True)
             for item in folder.iterdir():
                 shutil.copy2(item, target / item.name)
-    print("Installed MEShUp launcher mipmap icons")
+    print("Installed MEShUp launcher icons & XML security policies")
 
 
 def main() -> None:
     patch_gradle()
     patch_manifest()
     install_main_activity()
-    install_icons()
+    install_resources()
     print("MEShUp Android overlay applied successfully.")
 
 
