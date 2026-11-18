@@ -152,7 +152,7 @@ void main() {
         'https://school.mos.ru/ej/attachments/files/lab.pdf',
       );
       expect(merged.testMaterials.length, 1);
-      expect(merged.testMaterials.first.id, 'cdz-uuid-1');
+      expect(merged.testMaterials.first.uuid, 'cdz-uuid-1');
     });
   });
 
