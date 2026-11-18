@@ -435,7 +435,7 @@ class MarkItem {
 
   bool get isPointExpired {
     if (!isPoint) return false;
-    if (pointDate == null || pointDate!.trim().isEmpty) return true;
+    if (pointDate == null || pointDate!.trim().isEmpty) return false;
     final norm = MeshDateUtils.normalizeIsoDate(pointDate!);
     final parsed = DateTime.tryParse(norm);
     if (parsed == null) return false;

@@ -596,31 +596,82 @@ class MeshApiClient {
         }
       }
 
-      // In real MESH, teacher files often arrive in `additional_materials` with `type: "attachments"`!
-      final rawAdd = (hw['additional_materials'] as List?) ??
-          (hw['materials'] as List?) ??
-          const [];
-      for (final matRaw in rawAdd) {
-        if (matRaw is! Map) continue;
-        final m = Map<String, dynamic>.from(matRaw);
+      void ingestAdditionalMaterial(
+        Map<String, dynamic> m, {
+        int? entryId,
+        int? stuId,
+        String? fallbackMode,
+        required String fallbackPurpose,
+      }) {
+        final nestedItems = m['items'];
+        if (nestedItems is List && nestedItems.isNotEmpty) {
+          for (final subRaw in nestedItems) {
+            if (subRaw is! Map) continue;
+            final mergedItem = <String, dynamic>{
+              if (m['type'] != null) 'type': m['type'],
+              if (m['type_name'] != null) 'type_name': m['type_name'],
+              if (m['action_id'] != null) 'action_id': m['action_id'],
+              if (m['action_name'] != null) 'action_name': m['action_name'],
+              if (m['selected_mode'] != null) 'selected_mode': m['selected_mode'],
+              ...Map<String, dynamic>.from(subRaw),
+            };
+            if (CdzMaterial.isAttachmentEntry(mergedItem)) {
+              addAttachment(
+                LessonAttachment.fromJson(
+                  mergedItem,
+                  homeworkEntryStudentId: stuId,
+                ),
+              );
+            } else {
+              final parsed = CdzMaterial.fromJson(
+                mergedItem,
+                homeworkEntryId: entryId,
+                homeworkEntryStudentId: stuId,
+                fallbackMode: fallbackMode,
+                fallbackPurpose: fallbackPurpose,
+              );
+              if (parsed.uuid.isNotEmpty || parsed.title.isNotEmpty) {
+                addMaterial(parsed);
+              }
+            }
+          }
+          return;
+        }
+
         if (CdzMaterial.isAttachmentEntry(m)) {
           addAttachment(
             LessonAttachment.fromJson(
               m,
-              homeworkEntryStudentId: curStuId ?? hwEntryStudentId,
+              homeworkEntryStudentId: stuId,
             ),
           );
         } else {
           final parsed = CdzMaterial.fromJson(
             m,
-            homeworkEntryId: curEntryId ?? hwEntryId,
-            homeworkEntryStudentId: curStuId ?? hwEntryStudentId,
-            fallbackPurpose: 'for_home',
+            homeworkEntryId: entryId,
+            homeworkEntryStudentId: stuId,
+            fallbackMode: fallbackMode,
+            fallbackPurpose: fallbackPurpose,
           );
           if (parsed.uuid.isNotEmpty || parsed.title.isNotEmpty) {
             addMaterial(parsed);
           }
         }
+      }
+
+      // In real MESH, teacher files arrive in `additional_materials` with `type: "attachments"`
+      // (either flat in `familyweb` or grouped under `items[]` in `familymp`).
+      final rawAdd = (hw['additional_materials'] as List?) ??
+          (hw['materials'] as List?) ??
+          const [];
+      for (final matRaw in rawAdd) {
+        if (matRaw is! Map) continue;
+        ingestAdditionalMaterial(
+          Map<String, dynamic>.from(matRaw),
+          entryId: curEntryId ?? hwEntryId,
+          stuId: curStuId ?? hwEntryStudentId,
+          fallbackPurpose: 'for_home',
+        );
       }
     }
 

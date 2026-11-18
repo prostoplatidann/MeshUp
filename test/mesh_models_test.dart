@@ -65,11 +65,12 @@ void main() {
 
       expect(lessons.length, 1);
       final l = lessons.first;
-      expect(l.id, '88112233');
+      expect(l.id, '659102341');
+      expect(l.sourceId, '88112233');
       expect(l.subjectName, 'Физика');
       expect(l.startTime, '08:30');
       expect(l.endTime, '09:15');
-      expect(l.room, '305');
+      expect(l.room, 'каб. 305');
       expect(l.isCanceled, isFalse);
       expect(l.isMissed, isTrue);
       expect(l.isReplacement, isTrue);
