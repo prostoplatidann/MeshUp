@@ -15,6 +15,7 @@ import 'homeworks_screen.dart';
 import 'marks_screen.dart';
 import 'schedule_screen.dart';
 import 'school_screen.dart';
+import 'settings_v15_pages.dart';
 
 /// Clean, structured «Профиль» hub: Account card + categorized settings sub-pages.
 class SettingsScreen extends StatelessWidget {
@@ -144,7 +145,37 @@ class SettingsScreen extends StatelessWidget {
 
   String _navSummary(AppSettings s) {
     final labels = s.navTabs.map((t) => navTabMeta(t).label).join(' · ');
-    return '${s.navTabs.length} вкл.: $labels';
+    return 'Вкладки: $labels · «Школа»: ${s.schoolTiles.length}';
+  }
+
+  String _blocksSummary(AppSettings s) {
+    final parts = <String>[];
+    parts.add(
+      s.customBlockColor != null ? 'Свой цвет блоков' : 'Фон из темы',
+    );
+    if (s.highlightTodayBlocks) {
+      parts.add('Рамка «Сегодня»');
+    } else {
+      parts.add('Без рамки «Сегодня»');
+    }
+    if (s.customBlockBorderColor == AppSettings.borderlessSentinel) {
+      parts.add('Без обводки');
+    }
+    return parts.join(' · ');
+  }
+
+  String _pinnedSummary() {
+    final total = ctrl.pinnedMaterials.length;
+    if (total == 0) return 'Учебники и справочники отдельно для каждого предмета';
+    final subjects =
+        ctrl.pinnedMaterials.map((m) => m.subjectKey).toSet().length;
+    return 'Файлов: $total · предметов: $subjects';
+  }
+
+  String _extrasSummary(AppSettings s) {
+    final count = s.enabledOptionalMeshCount;
+    if (count == 0) return 'Все выключены по умолчанию';
+    return 'Включено разделов: $count';
   }
 
   String _eventsSummary(AppSettings s) {
@@ -323,12 +354,10 @@ class SettingsScreen extends StatelessWidget {
                                     _StatusPill(
                                       icon: ctrl.isOfflineBanner
                                           ? Icons.cloud_off_rounded
-                                          : Icons.check_circle_outline_rounded,
+                                          : Icons.sync_rounded,
                                       label: ctrl.isOfflineBanner
-                                          ? 'Офлайн · ${MeshDateUtils.formatSyncCompact(synced)}'
-                                          : MeshDateUtils.formatSyncCompact(
-                                              synced,
-                                            ),
+                                          ? 'Без сети · данные от ${MeshDateUtils.formatSyncCompact(synced)}'
+                                          : 'Данные обновлены: ${MeshDateUtils.formatSyncCompact(synced)}',
                                       color: ctrl.isOfflineBanner
                                           ? MeshTheme.markThree
                                           : MeshTheme.markFive,
@@ -434,7 +463,7 @@ class SettingsScreen extends StatelessWidget {
                 _MenuTile(
                   icon: Icons.palette_outlined,
                   iconColor: cs.primary,
-                  title: 'Оформление и интерфейс',
+                  title: 'Оформление и темы',
                   subtitle: _appearanceSummary(s),
                   onTap: () => _open(
                     context,
@@ -443,9 +472,20 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 Divider(height: 1, indent: 60, color: cs.outlineVariant),
                 _MenuTile(
+                  icon: Icons.crop_square_rounded,
+                  iconColor: MeshTheme.defaultDarkTodayBorder,
+                  title: 'Блоки и обводка',
+                  subtitle: _blocksSummary(s),
+                  onTap: () => _open(
+                    context,
+                    BlockStylingSettingsPage(ctrl: ctrl),
+                  ),
+                ),
+                Divider(height: 1, indent: 60, color: cs.outlineVariant),
+                _MenuTile(
                   icon: Icons.dashboard_customize_outlined,
                   iconColor: const Color(0xFF6366F1),
-                  title: 'Нижняя панель и разделы',
+                  title: 'Нижняя панель и плитки «Школы»',
                   subtitle: _navSummary(s),
                   onTap: () => _open(
                     context,
@@ -487,6 +527,30 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 Divider(height: 1, indent: 60, color: cs.outlineVariant),
                 _MenuTile(
+                  icon: Icons.fact_check_outlined,
+                  iconColor: const Color(0xFF14B8A6),
+                  title: 'Итоговые оценки и аттестация',
+                  subtitle: s.showAttestationCounter
+                      ? 'Итог вместо балла · норма от ${s.attestationAutoByWorkload ? '${s.attestationBiweeklyMin}–${s.attestationThreePlusMin}' : '${s.attestationDefaultMin}'} оц.'
+                      : 'Триместровые оценки и счётчик аттестации',
+                  onTap: () => _open(
+                    context,
+                    AttestationSettingsPage(ctrl: ctrl),
+                  ),
+                ),
+                Divider(height: 1, indent: 60, color: cs.outlineVariant),
+                _MenuTile(
+                  icon: Icons.push_pin_outlined,
+                  iconColor: const Color(0xFFF97316),
+                  title: 'Закреплённые файлы по предметам',
+                  subtitle: _pinnedSummary(),
+                  onTap: () => _open(
+                    context,
+                    PinnedMaterialsManagerPage(ctrl: ctrl),
+                  ),
+                ),
+                Divider(height: 1, indent: 60, color: cs.outlineVariant),
+                _MenuTile(
                   icon: Icons.restaurant_rounded,
                   iconColor: MeshTheme.markFive,
                   title: 'Питание «МЭШ Еда»',
@@ -500,11 +564,22 @@ class SettingsScreen extends StatelessWidget {
                 _MenuTile(
                   icon: Icons.drive_file_rename_outline_rounded,
                   iconColor: const Color(0xFF8B5CF6),
-                  title: 'Скачивание файлов',
+                  title: 'Скачивание и имена файлов',
                   subtitle: _filenameSummary(s.filename),
                   onTap: () => _open(
                     context,
                     FilenameSettingsPage(ctrl: ctrl),
+                  ),
+                ),
+                Divider(height: 1, indent: 60, color: cs.outlineVariant),
+                _MenuTile(
+                  icon: Icons.extension_outlined,
+                  iconColor: const Color(0xFF64748B),
+                  title: 'Дополнительные разделы МЭШ',
+                  subtitle: _extrasSummary(s),
+                  onTap: () => _open(
+                    context,
+                    OptionalMeshExtrasPage(ctrl: ctrl),
                   ),
                 ),
               ],
@@ -527,6 +602,17 @@ class SettingsScreen extends StatelessWidget {
                   onTap: () => _open(
                     context,
                     AppLockSettingsPage(ctrl: ctrl),
+                  ),
+                ),
+                Divider(height: 1, indent: 60, color: cs.outlineVariant),
+                _MenuTile(
+                  icon: Icons.import_export_rounded,
+                  iconColor: const Color(0xFF3B82F6),
+                  title: 'Экспорт и импорт настроек',
+                  subtitle: 'Сохранение и восстановление настроек из JSON-файла',
+                  onTap: () => _open(
+                    context,
+                    SettingsBackupPage(ctrl: ctrl),
                   ),
                 ),
                 Divider(height: 1, indent: 60, color: cs.outlineVariant),
@@ -3264,6 +3350,29 @@ class NavigationCustomizationPage extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
+              ),
+              const _GroupCaption('ВКЛАДКА «ШКОЛА»'),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: Icon(
+                    Icons.dashboard_customize_outlined,
+                    color: cs.primary,
+                  ),
+                  title: const Text(
+                    'Настроить плитки во вкладке «Школа»',
+                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    'Активно плиток: ${s.schoolTiles.length} · перестановка, скрытие и добавление',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  onTap: () => showSchoolTilesCustomizerSheet(context, ctrl),
                 ),
               ),
 

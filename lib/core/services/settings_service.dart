@@ -5,6 +5,7 @@ import '../models/auth_session.dart';
 import '../models/custom_event.dart';
 import '../models/mesh_models.dart';
 import '../models/olympiad_models.dart';
+import '../models/pinned_material.dart';
 import 'native_bridge.dart';
 
 class CachedDiarySnapshot {
@@ -59,6 +60,7 @@ class SettingsService {
   static const String _legacyCacheKeyV1 = 'meshup.cache.v1';
   static const String _customEventsKey = 'meshup.custom_events.v1';
   static const String _trackedOlympiadsKey = 'meshup.tracked_olympiads.v1';
+  static const String _pinnedMaterialsKey = 'meshup.pinned_materials.v1';
   static const int _maxCachedDays = 60;
 
   bool _sessionEncryptedInKeystore = true;
@@ -324,5 +326,33 @@ class SettingsService {
     final prefs = await SharedPreferences.getInstance();
     final encoded = jsonEncode(items.map((e) => e.toJson()).toList());
     await prefs.setString(_trackedOlympiadsKey, encoded);
+  }
+
+  Future<List<PinnedMaterial>> loadPinnedMaterials() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_pinnedMaterialsKey);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((m) => PinnedMaterial.fromJson(Map<String, dynamic>.from(m)))
+          .where(
+            (e) =>
+                e.id.isNotEmpty &&
+                e.subjectKey.isNotEmpty &&
+                e.title.isNotEmpty,
+          )
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> savePinnedMaterials(List<PinnedMaterial> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(items.map((e) => e.toJson()).toList());
+    await prefs.setString(_pinnedMaterialsKey, encoded);
   }
 }

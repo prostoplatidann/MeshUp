@@ -13,6 +13,7 @@ import '../widgets/clickable_homework_text.dart';
 import '../widgets/lesson_detail_sheet.dart';
 import '../widgets/mark_badge.dart';
 import '../widgets/mark_detail_sheet.dart';
+import '../widgets/pinned_materials_widgets.dart';
 import 'custom_events_screen.dart';
 
 class ScheduleScreen extends StatefulWidget {
@@ -153,6 +154,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final isToday = selected == today;
     final monday = MeshDateUtils.mondayOf(selected);
     final initials = ctrl.profile?.initials ?? 'М';
+    final child = ctrl.activeChild;
+    final hasMultiChildren = (ctrl.profile?.children.length ?? 0) > 1;
+    final rawHeaderName = child != null
+        ? child.shortName
+        : [ctrl.profile?.firstName ?? '', ctrl.profile?.lastName ?? '']
+            .where((p) => p.trim().isNotEmpty)
+            .join(' ');
+    final headerTitle =
+        rawHeaderName.trim().isNotEmpty ? rawHeaderName.trim() : 'Расписание';
+    final headerClass = child?.className.trim() ?? '';
+    final showAttendanceShortcut = ctrl.settings
+        .isMeshExtraEnabled(MeshExtraShortcut.scheduleAttendance);
+    final showYearCalShortcut = ctrl.settings
+        .isMeshExtraEnabled(MeshExtraShortcut.scheduleYearCalendar);
 
     return Scaffold(
       backgroundColor: cs.surface,
@@ -194,21 +209,63 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const Text(
-                          'День',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: _handleAvatarTap,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          headerTitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 15.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      if (hasMultiChildren) ...[
+                                        const SizedBox(width: 2),
+                                        Icon(
+                                          Icons.unfold_more_rounded,
+                                          size: 16,
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  if (headerClass.isNotEmpty)
+                                    Text(
+                                      headerClass,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                         if (!isToday) ...[
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           InkWell(
                             borderRadius: BorderRadius.circular(10),
                             onTap: () => _jumpToDate(today),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
+                                horizontal: 8,
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
@@ -218,7 +275,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               child: Text(
                                 'Сегодня',
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
                                   color: cs.primary,
                                 ),
@@ -226,7 +283,31 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             ),
                           ),
                         ],
-                        const Spacer(),
+                        if (showAttendanceShortcut)
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: 'Посещаемость (проход и выход)',
+                            icon: const Icon(Icons.badge_outlined, size: 20),
+                            onPressed: () => openMeshSectionUrl(
+                              context,
+                              ctrl,
+                              title: 'Посещаемость',
+                              url: 'https://school.mos.ru/diary/school/attendance',
+                            ),
+                          ),
+                        if (showYearCalShortcut)
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: 'Календарь учебного года',
+                            icon:
+                                const Icon(Icons.date_range_rounded, size: 20),
+                            onPressed: () => openMeshSectionUrl(
+                              context,
+                              ctrl,
+                              title: 'Календарь учебного года',
+                              url: 'https://school.mos.ru/diary/schedules/year',
+                            ),
+                          ),
                         InkWell(
                           borderRadius: BorderRadius.circular(10),
                           onTap: _pickCalendarDate,
@@ -906,6 +987,9 @@ class _LessonCard extends StatelessWidget {
         s.showCdzButtons && (tests.isNotEmpty || secondaries.isNotEmpty);
     final showCountersFallback = !showCdzRow &&
         (lesson.hwCountExecute > 0 || lesson.hwCountLearn > 0);
+    final hasPinnedForSubject = s.showPinnedFilesOnCard &&
+        !lesson.isExtraEvent &&
+        ctrl.pinnedMaterialsForSubject(lesson.subjectName).isNotEmpty;
     final hasHomeworkSection = s.showHomeworkOnCard &&
         (lesson.homeworkText.isNotEmpty ||
             showCdzRow ||
@@ -914,14 +998,10 @@ class _LessonCard extends StatelessWidget {
 
     return Card(
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-        side: BorderSide(
-          color: liveStatus != null
-              ? cs.primary.withValues(alpha: 0.65)
-              : cs.outline,
-          width: liveStatus != null ? 1.3 : 1.0,
-        ),
+      shape: MeshTheme.blockShape(
+        s,
+        highlighted: liveStatus != null,
+        radiusOverride: radius,
       ),
       child: InkWell(
         onTap: () => showLessonDetailSheet(context, ctrl, lesson),
@@ -1275,9 +1355,60 @@ class _LessonCard extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (lesson.attachments.length == 1 &&
+                              !lesson.isExtraEvent)
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => handlePinAttachmentTap(
+                                context,
+                                ctrl,
+                                attachment: lesson.attachments.first,
+                                subject: lesson.subjectName,
+                                teacher: lesson.teacherName,
+                                sourceDateIso: lesson.date,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                child: Tooltip(
+                                  message: ctrl.isAttachmentPinned(
+                                    subject: lesson.subjectName,
+                                    attachment: lesson.attachments.first,
+                                  )
+                                      ? 'Открепить файл'
+                                      : 'Закрепить для предмета',
+                                  child: Icon(
+                                    ctrl.isAttachmentPinned(
+                                      subject: lesson.subjectName,
+                                      attachment: lesson.attachments.first,
+                                    )
+                                        ? Icons.push_pin_rounded
+                                        : Icons.push_pin_outlined,
+                                    size: 15,
+                                    color: ctrl.isAttachmentPinned(
+                                      subject: lesson.subjectName,
+                                      attachment: lesson.attachments.first,
+                                    )
+                                        ? cs.primary
+                                        : cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ],
+                  ],
+                  // Subject-specific collapsible pinned files dropdown
+                  // (rendered right after teacher attachments, or below lesson when no new files)
+                  if (hasPinnedForSubject) ...[
+                    const SizedBox(height: 8),
+                    PinnedMaterialsDropdown(
+                      ctrl: ctrl,
+                      subject: lesson.subjectName,
+                    ),
                   ],
                 ],
               ),

@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/models/olympiad_models.dart';
+import '../../core/services/native_bridge.dart';
 import '../../state/app_controller.dart';
 
 Future<void> launchExternalUrl(BuildContext context, String rawUrl) async {
@@ -82,6 +83,46 @@ Future<void> openCdzMaterial(
 
   if (lessonToRefreshLrs != null && material.isTest) {
     await ctrl.refreshLessonLrs(lessonToRefreshLrs);
+  }
+}
+
+/// Opens an optional authenticated MESH section (`school.mos.ru` / `uchebnik.mos.ru`)
+/// inside the session-synced in-app browser (or external browser if configured).
+Future<void> openMeshSectionUrl(
+  BuildContext context,
+  AppController ctrl, {
+  required String title,
+  required String url,
+}) async {
+  final safe = OlympiadParsing.sanitizeHttpUrl(url);
+  if (safe.isEmpty) return;
+  final session = ctrl.session;
+  if (session == null || ctrl.isDemo) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Раздел «$title» открывается после входа в аккаунт МЭШ.',
+          ),
+        ),
+      );
+    }
+    return;
+  }
+  await NativeBridge.syncSessionCookies(
+    token: session.token,
+    cookieHeader: session.cookieHeader,
+  );
+  if (!context.mounted) return;
+  if (ctrl.settings.openCdzInApp) {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => CdzBrowserPage(title: title, initialUrl: safe),
+      ),
+    );
+  } else {
+    await launchExternalUrl(context, safe);
   }
 }
 

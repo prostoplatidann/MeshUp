@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,7 @@ import '../core/models/auth_session.dart';
 import '../core/models/custom_event.dart';
 import '../core/models/mesh_models.dart';
 import '../core/models/olympiad_models.dart';
+import '../core/models/pinned_material.dart';
 import '../core/services/app_updater_service.dart';
 import '../core/services/demo_data.dart';
 import '../core/services/mesh_api_client.dart';
@@ -54,6 +56,8 @@ class AppController extends ChangeNotifier {
   OlympiadsSnapshot _olympiads = const OlympiadsSnapshot();
   List<TrackedOlympiad> _trackedOlympiads = [];
   List<TrackedOlympiad> _demoTrackedOlympiads = [];
+  List<PinnedMaterial> _pinnedMaterials = [];
+  List<PinnedMaterial> _demoPinnedMaterials = [];
   bool _isOlympiadsLoading = false;
   bool _isLoadingMoreCatalog = false;
   int _olympiadCatalogPage = 0;
@@ -112,7 +116,78 @@ class AppController extends ChangeNotifier {
   int get scheduledRemindersCount => _scheduledRemindersCount;
   UpdateCheckResult? get lastUpdateCheck => _lastUpdateCheck;
   List<NavTabId> get activeNavTabs => _settings.navTabs;
+  List<SchoolTileId> get activeSchoolTiles => _settings.schoolTiles;
   List<CustomEvent> get customEvents => List.unmodifiable(_customEvents);
+
+  // Subject-scoped pinned reference materials
+  List<PinnedMaterial> get pinnedMaterials =>
+      List.unmodifiable(isDemo ? _demoPinnedMaterials : _pinnedMaterials);
+
+  List<PinnedMaterial> pinnedMaterialsForSubject(String subject) {
+    final key = PinnedMaterial.normalizeSubjectKey(subject);
+    if (key.isEmpty) return const [];
+    final source = isDemo ? _demoPinnedMaterials : _pinnedMaterials;
+    return source.where((m) => m.subjectKey == key).toList();
+  }
+
+  bool isAttachmentPinned({
+    required String subject,
+    required LessonAttachment attachment,
+  }) {
+    return findPinnedAttachment(subject: subject, attachment: attachment) !=
+        null;
+  }
+
+  PinnedMaterial? findPinnedAttachment({
+    required String subject,
+    required LessonAttachment attachment,
+  }) {
+    final source = isDemo ? _demoPinnedMaterials : _pinnedMaterials;
+    for (final m in source) {
+      if (m.matchesAttachment(
+        subject: subject,
+        attachmentUrl: attachment.url,
+        attachmentTitle: attachment.name,
+      )) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  /// Estimates average weekly lesson hours for [subject] from cached schedule
+  /// (supports 1 hr / 2 weeks = 0.5, 1 hr/wk, 2 hrs/wk, 3+ hrs/wk).
+  double? estimateWeeklyHours(String subject) {
+    final targetKey = PinnedMaterial.normalizeSubjectKey(subject);
+    if (targetKey.isEmpty || _lessonsByDate.isEmpty) return null;
+    final weekTotalLessons = <String, int>{};
+    final weekSubjectLessons = <String, int>{};
+    _lessonsByDate.forEach((iso, lessons) {
+      final dt = DateTime.tryParse(iso);
+      if (dt == null) return;
+      final mondayIso = MeshDateUtils.toIsoDate(MeshDateUtils.mondayOf(dt));
+      for (final l in lessons) {
+        if (l.isExtraEvent) continue;
+        weekTotalLessons[mondayIso] = (weekTotalLessons[mondayIso] ?? 0) + 1;
+        if (PinnedMaterial.normalizeSubjectKey(l.subjectName) == targetKey) {
+          weekSubjectLessons[mondayIso] =
+              (weekSubjectLessons[mondayIso] ?? 0) + 1;
+        }
+      }
+    });
+    // Consider only regular school weeks with >= 10 lessons to ignore holidays.
+    final activeWeeks = weekTotalLessons.entries
+        .where((e) => e.value >= 10)
+        .map((e) => e.key)
+        .toList();
+    if (activeWeeks.isEmpty) return null;
+    var sum = 0;
+    for (final w in activeWeeks) {
+      sum += weekSubjectLessons[w] ?? 0;
+    }
+    if (sum == 0) return null;
+    return sum / activeWeeks.length;
+  }
 
   // Olympiads & tracked olympiads getters
   OlympiadsSnapshot get olympiads => _olympiads;
@@ -229,9 +304,11 @@ class AppController extends ChangeNotifier {
     final localLists = await Future.wait<Object>([
       _storage.loadCustomEvents(),
       _storage.loadTrackedOlympiads(),
+      _storage.loadPinnedMaterials(),
     ]);
     _customEvents = localLists[0] as List<CustomEvent>;
     _trackedOlympiads = localLists[1] as List<TrackedOlympiad>;
+    _pinnedMaterials = localLists[2] as List<PinnedMaterial>;
 
     // Load security & OS status in parallel for instant startup
     final secResults = await Future.wait<Object?>([
@@ -935,6 +1012,9 @@ class AppController extends ChangeNotifier {
     _olympiads = DemoData.olympiadsSnapshot(anchor);
     if (_demoTrackedOlympiads.isEmpty) {
       _demoTrackedOlympiads = DemoData.trackedOlympiads(anchor);
+    }
+    if (_demoPinnedMaterials.isEmpty) {
+      _demoPinnedMaterials = DemoData.pinnedMaterials();
     }
     _olympiadsError = null;
     _loadedWeeks.add(MeshDateUtils.toIsoDate(MeshDateUtils.mondayOf(anchor)));
@@ -1685,6 +1765,449 @@ class AppController extends ChangeNotifier {
 
   Future<void> shareLocalFile(String path, String name) async {
     await Share.shareXFiles([XFile(path, name: name)], text: name);
+  }
+
+  // ---------------- SUBJECT PINNED REFERENCE MATERIALS ----------------
+
+  Future<PinnedMaterial> pinAttachment(
+    LessonAttachment attachment, {
+    required String subject,
+    String teacher = '',
+    String sourceDateIso = '',
+    String? customTitle,
+    bool cacheOffline = true,
+  }) async {
+    final existing =
+        findPinnedAttachment(subject: subject, attachment: attachment);
+    if (existing != null) {
+      if (customTitle != null && customTitle.trim().isNotEmpty) {
+        await renamePinnedMaterial(existing.id, customTitle.trim());
+      }
+      return existing;
+    }
+
+    final cleanSubject = subject.trim().isNotEmpty ? subject.trim() : 'Предмет';
+    final key = PinnedMaterial.normalizeSubjectKey(cleanSubject);
+    final rawTitle = (customTitle != null && customTitle.trim().isNotEmpty)
+        ? customTitle.trim()
+        : attachment.name.trim();
+    final displayTitle = rawTitle.isNotEmpty ? rawTitle : 'Материал';
+    final cleanUrl = OlympiadParsing.sanitizeHttpUrl(attachment.url);
+    final mime = NativeBridge.inferMimeType(
+      attachment.name.isNotEmpty ? attachment.name : displayTitle,
+    );
+
+    final created = PinnedMaterial(
+      id: 'pin_${DateTime.now().microsecondsSinceEpoch}',
+      subjectKey: key,
+      subjectName: cleanSubject,
+      title: displayTitle,
+      originalFileName:
+          attachment.name.isNotEmpty ? attachment.name : displayTitle,
+      url: cleanUrl,
+      mimeType: mime,
+      sourceDateIso: MeshDateUtils.normalizeIsoDate(sourceDateIso),
+      teacherName: teacher.trim(),
+      pinnedAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+
+    if (isDemo) {
+      _demoPinnedMaterials = [created, ..._demoPinnedMaterials];
+      notifyListeners();
+      return created;
+    }
+
+    _pinnedMaterials = [created, ..._pinnedMaterials];
+    notifyListeners();
+    await _storage.savePinnedMaterials(_pinnedMaterials);
+
+    // Background-save an offline copy so the textbook opens instantly without network.
+    if (cacheOffline && cleanUrl.isNotEmpty) {
+      unawaited(_cachePinnedMaterialOffline(created));
+    }
+    return created;
+  }
+
+  Future<String?> _cachePinnedMaterialOffline(
+    PinnedMaterial item, {
+    bool openAfter = false,
+  }) async {
+    final s = _session;
+    if (s == null || s.isDemo || item.url.isEmpty) return null;
+    try {
+      final bytes = await _api.downloadFileBytes(s, item.url);
+      final safeName = MeshUpFilenameFormatter.formatDownloadName(
+        item.effectiveFileName,
+        FilenameMeta(subject: item.subjectName, teacher: item.teacherName),
+        const FilenameConfig(
+          tokens: ['subject', 'filename'],
+          enabled: {'subject': true, 'filename': true},
+          separator: ' — ',
+        ),
+      );
+      final mime = item.mimeType.isNotEmpty
+          ? item.mimeType
+          : NativeBridge.inferMimeType(safeName);
+      final saved = await NativeBridge.saveToDownloads(
+        bytes: bytes,
+        fileName: safeName,
+        mimeType: mime,
+        openAfter: openAfter,
+        subDir: 'Закрепленные',
+      );
+      final uri = saved?.localPath ?? '';
+      if (uri.startsWith('content://media/')) {
+        final idx = _pinnedMaterials.indexWhere((m) => m.id == item.id);
+        if (idx >= 0) {
+          _pinnedMaterials[idx] = _pinnedMaterials[idx].copyWith(
+            localUri: uri,
+            mimeType: mime,
+          );
+          notifyListeners();
+          await _storage.savePinnedMaterials(_pinnedMaterials);
+        }
+        return uri;
+      }
+      return saved?.localPath;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<DownloadOutcome> openPinnedMaterial(PinnedMaterial item) async {
+    final mime = item.mimeType.isNotEmpty
+        ? item.mimeType
+        : NativeBridge.inferMimeType(item.effectiveFileName);
+
+    // 1. Try instant offline open from saved MediaStore copy.
+    if (item.hasOfflineCopy) {
+      final openedOffline = await NativeBridge.openSavedFile(
+        uri: item.localUri,
+        mimeType: mime,
+      );
+      if (openedOffline) {
+        return DownloadOutcome(
+          formattedName: item.effectiveFileName,
+          displayPath: 'Офлайн-копия (${item.subjectName})',
+          opened: true,
+          shareFallbackPath: item.localUri,
+        );
+      }
+    }
+
+    // 2. Demo fallback or fresh download + save offline copy + open.
+    final s = _session;
+    if (s == null) throw const MeshApiException('Не выполнен вход');
+
+    final Uint8List bytes;
+    if (s.isDemo || item.url.isEmpty) {
+      bytes = Uint8List.fromList(
+        utf8.encode(
+          'Закреплённый материал МЭШап\n'
+          'Предмет: ${item.subjectName}\n'
+          'Файл: ${item.title}\n'
+          'Учитель: ${item.teacherName}\n',
+        ),
+      );
+    } else {
+      bytes = await _api.downloadFileBytes(s, item.url);
+    }
+
+    final safeName = MeshUpFilenameFormatter.formatDownloadName(
+      item.effectiveFileName,
+      FilenameMeta(subject: item.subjectName, teacher: item.teacherName),
+      const FilenameConfig(
+        tokens: ['subject', 'filename'],
+        enabled: {'subject': true, 'filename': true},
+        separator: ' — ',
+      ),
+    );
+    final saved = await NativeBridge.saveToDownloads(
+      bytes: bytes,
+      fileName: safeName,
+      mimeType: mime,
+      openAfter: true,
+      subDir: 'Закрепленные',
+    );
+    if (saved != null && saved.saved) {
+      final uri = saved.localPath ?? '';
+      if (!isDemo && uri.startsWith('content://media/')) {
+        final idx = _pinnedMaterials.indexWhere((m) => m.id == item.id);
+        if (idx >= 0) {
+          _pinnedMaterials[idx] = _pinnedMaterials[idx].copyWith(
+            localUri: uri,
+            mimeType: mime,
+          );
+          notifyListeners();
+          await _storage.savePinnedMaterials(_pinnedMaterials);
+        }
+      }
+      return DownloadOutcome(
+        formattedName: safeName,
+        displayPath: saved.displayPath,
+        opened: saved.opened,
+        shareFallbackPath: saved.localPath,
+      );
+    }
+
+    final dir = await getTemporaryDirectory();
+    final localFile = File('${dir.path}/$safeName');
+    await localFile.writeAsBytes(bytes, flush: true);
+    return DownloadOutcome(
+      formattedName: safeName,
+      displayPath: safeName,
+      opened: false,
+      shareFallbackPath: localFile.path,
+    );
+  }
+
+  Future<void> renamePinnedMaterial(String id, String newTitle) async {
+    final clean = newTitle.trim();
+    if (clean.isEmpty) return;
+    final trimmed = clean.length > 160 ? clean.substring(0, 160) : clean;
+    if (isDemo) {
+      _demoPinnedMaterials = _demoPinnedMaterials
+          .map((m) => m.id == id ? m.copyWith(title: trimmed) : m)
+          .toList();
+      notifyListeners();
+      return;
+    }
+    _pinnedMaterials = _pinnedMaterials
+        .map((m) => m.id == id ? m.copyWith(title: trimmed) : m)
+        .toList();
+    notifyListeners();
+    await _storage.savePinnedMaterials(_pinnedMaterials);
+  }
+
+  Future<void> unpinMaterial(String id) async {
+    if (isDemo) {
+      _demoPinnedMaterials =
+          _demoPinnedMaterials.where((m) => m.id != id).toList();
+      notifyListeners();
+      return;
+    }
+    _pinnedMaterials = _pinnedMaterials.where((m) => m.id != id).toList();
+    notifyListeners();
+    await _storage.savePinnedMaterials(_pinnedMaterials);
+  }
+
+  Future<void> clearAllPinnedMaterials() async {
+    if (isDemo) {
+      _demoPinnedMaterials = [];
+      notifyListeners();
+      return;
+    }
+    _pinnedMaterials = [];
+    notifyListeners();
+    await _storage.savePinnedMaterials(const []);
+  }
+
+  // ---------------- SCHOOL TILES, MESH EXTRAS & ATTESTATION ----------------
+
+  Future<void> setSchoolTileEnabled(SchoolTileId tile, bool enabled) async {
+    final next = List<SchoolTileId>.from(_settings.schoolTiles);
+    if (enabled) {
+      if (!next.contains(tile)) next.add(tile);
+    } else {
+      next.remove(tile);
+    }
+    await updateSettings(_settings.copyWith(schoolTiles: next));
+  }
+
+  Future<void> reorderSchoolTiles(int oldIndex, int newIndex) async {
+    final next = List<SchoolTileId>.from(_settings.schoolTiles);
+    if (oldIndex < 0 || oldIndex >= next.length) return;
+    var target = newIndex;
+    if (target > oldIndex) target -= 1;
+    target = target.clamp(0, next.length - 1);
+    final moved = next.removeAt(oldIndex);
+    next.insert(target, moved);
+    await updateSettings(_settings.copyWith(schoolTiles: next));
+  }
+
+  Future<void> resetSchoolTiles() async {
+    await updateSettings(
+      _settings.copyWith(schoolTiles: AppSettings.defaultSchoolTiles),
+    );
+  }
+
+  Future<void> setMeshExtraEnabled(String id, bool enabled) async {
+    if (!MeshExtraShortcut.validIds.contains(id)) return;
+    final next = List<String>.from(_settings.enabledMeshExtras);
+    if (enabled) {
+      if (!next.contains(id)) next.add(id);
+    } else {
+      next.remove(id);
+    }
+    await updateSettings(_settings.copyWith(enabledMeshExtras: next));
+  }
+
+  Future<void> disableAllOptionalMeshFeatures() async {
+    final coreOnly = _settings.schoolTiles
+        .where((t) => !t.isOptionalMeshExtra)
+        .toList();
+    await updateSettings(
+      _settings.copyWith(
+        enabledMeshExtras: const [],
+        schoolTiles: coreOnly,
+      ),
+    );
+  }
+
+  Future<void> setSubjectAttestationOverride(
+    String subjectName,
+    int? minMarks,
+  ) async {
+    final key = PinnedMaterial.normalizeSubjectKey(subjectName);
+    if (key.isEmpty) return;
+    final next = Map<String, int>.from(_settings.subjectAttestationOverrides);
+    if (minMarks == null) {
+      next.remove(key);
+    } else {
+      next[key] = minMarks.clamp(1, 10);
+    }
+    await updateSettings(
+      _settings.copyWith(subjectAttestationOverrides: next),
+    );
+  }
+
+  Future<void> clearAllAttestationOverrides() async {
+    await updateSettings(
+      _settings.copyWith(subjectAttestationOverrides: const {}),
+    );
+  }
+
+  // ---------------- SETTINGS EXPORT & IMPORT ----------------
+
+  SettingsBackupBundle buildSettingsBackup({
+    bool includeEvents = true,
+    bool includeOlympiads = true,
+    bool includePinned = true,
+  }) {
+    return SettingsBackupBundle(
+      appVersion: AppUpdaterService.currentVersion,
+      exportedAt: DateTime.now().toIso8601String(),
+      settings: _settings,
+      customEvents: includeEvents ? List.of(_customEvents) : null,
+      trackedOlympiads: includeOlympiads
+          ? List.of(isDemo ? _demoTrackedOlympiads : _trackedOlympiads)
+          : null,
+      pinnedMaterials: includePinned
+          ? List.of(isDemo ? _demoPinnedMaterials : _pinnedMaterials)
+          : null,
+    );
+  }
+
+  Future<SaveDownloadResult> exportSettingsToFile({
+    bool includeEvents = true,
+    bool includeOlympiads = true,
+    bool includePinned = true,
+    bool shareAfter = false,
+  }) async {
+    final bundle = buildSettingsBackup(
+      includeEvents: includeEvents,
+      includeOlympiads: includeOlympiads,
+      includePinned: includePinned,
+    );
+    final jsonText = bundle.toPrettyJson();
+    final bytes = Uint8List.fromList(utf8.encode(jsonText));
+    final dateTag = MeshDateUtils.toIsoDate(DateTime.now());
+    final fileName = 'MEShUp-settings-$dateTag.json';
+
+    final res = await NativeBridge.saveToDownloads(
+      bytes: bytes,
+      fileName: fileName,
+      mimeType: 'application/json',
+      openAfter: false,
+      shareAfter: shareAfter,
+    );
+    if (res != null && res.saved) {
+      return res;
+    }
+
+    // Fallback: write to temp directory and open OS share sheet.
+    final dir = await getTemporaryDirectory();
+    final local = File('${dir.path}/$fileName');
+    await local.writeAsBytes(bytes, flush: true);
+    if (shareAfter) {
+      await shareLocalFile(local.path, fileName);
+    }
+    return SaveDownloadResult(
+      saved: true,
+      opened: false,
+      shared: shareAfter,
+      displayPath: fileName,
+      localPath: local.path,
+    );
+  }
+
+  Future<void> applySettingsBackup(
+    SettingsBackupBundle bundle, {
+    bool mergeLists = true,
+  }) async {
+    await updateSettings(bundle.settings);
+
+    if (bundle.customEvents != null) {
+      if (mergeLists) {
+        final byId = {for (final e in _customEvents) e.id: e};
+        for (final incoming in bundle.customEvents!) {
+          byId[incoming.id] = incoming;
+        }
+        _customEvents = byId.values.toList();
+      } else {
+        _customEvents = List.of(bundle.customEvents!);
+      }
+      await _storage.saveCustomEvents(_customEvents);
+    }
+
+    if (bundle.trackedOlympiads != null) {
+      if (isDemo) {
+        _demoTrackedOlympiads = mergeLists
+            ? {
+                for (final t in _demoTrackedOlympiads) t.id: t,
+                for (final t in bundle.trackedOlympiads!) t.id: t,
+              }.values.toList()
+            : List.of(bundle.trackedOlympiads!);
+      } else {
+        _trackedOlympiads = mergeLists
+            ? {
+                for (final t in _trackedOlympiads) t.id: t,
+                for (final t in bundle.trackedOlympiads!) t.id: t,
+              }.values.toList()
+            : List.of(bundle.trackedOlympiads!);
+        await _storage.saveTrackedOlympiads(_trackedOlympiads);
+      }
+    }
+
+    if (bundle.pinnedMaterials != null) {
+      final target = isDemo ? _demoPinnedMaterials : _pinnedMaterials;
+      // Preserve device-local offline copies when URLs match.
+      final localByUrl = <String, String>{
+        for (final m in target)
+          if (m.url.isNotEmpty && m.hasOfflineCopy) m.url: m.localUri,
+      };
+      final hydrated = bundle.pinnedMaterials!.map((m) {
+        final cached = localByUrl[m.url];
+        return cached != null ? m.copyWith(localUri: cached) : m;
+      }).toList();
+
+      final merged = mergeLists
+          ? {
+              for (final m in target) m.id: m,
+              for (final m in hydrated) m.id: m,
+            }.values.toList()
+          : hydrated;
+
+      if (isDemo) {
+        _demoPinnedMaterials = merged;
+      } else {
+        _pinnedMaterials = merged;
+        await _storage.savePinnedMaterials(_pinnedMaterials);
+      }
+    }
+
+    notifyListeners();
+    unawaited(_syncEventNotifications());
   }
 
   // Virtual marks calculator (strictly integer weights 1..5)

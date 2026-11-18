@@ -671,7 +671,10 @@ class SubjectPeriodInfo {
     final avg = rawAvg is num
         ? rawAvg.toDouble()
         : double.tryParse((rawAvg?.toString() ?? '').replaceAll(',', '.')) ?? 0.0;
-    final rawFixed = json['fixed_value'] ?? json['fixedValue'];
+    final rawFixed = json['fixed_value'] ??
+        json['fixedValue'] ??
+        json['final_mark'] ??
+        json['finalMark'];
     final fixed = (rawFixed != null && rawFixed.toString() != 'null')
         ? rawFixed.toString().trim()
         : '';
@@ -731,17 +734,44 @@ class SubjectMarksSummary {
     this.periods = const [],
   });
 
+  /// Resolves the active study period for [reference] (defaults to today):
+  /// 1. Exact date match (`startIso <= ref <= endIso`) — even if a new trimester
+  ///    just started and has 0 marks yet, returns that new period so UI cleanly
+  ///    shows «нет оценок» until the first mark arrives.
+  /// 2. Between-trimester break (`ref > prev.endIso` and `ref < next.startIso`):
+  ///    returns the most recently started period (e.g. finished Trimester 1 with
+  ///    its posted final mark) until `next.startIso` begins.
+  /// 3. Fallback: latest period with marks or final mark, else first period.
   SubjectPeriodInfo? activePeriod([DateTime? reference]) {
     if (periods.isEmpty) return null;
-    final ref = reference ?? DateTime.now();
+    final ref = MeshDateUtils.dateOnly(reference ?? DateTime.now());
     for (final p in periods) {
       if (p.containsDate(ref)) return p;
     }
-    // Fallback to latest period that already has marks, or last period
-    for (var i = periods.length - 1; i >= 0; i--) {
-      if (periods[i].marks.isNotEmpty) return periods[i];
+    SubjectPeriodInfo? latestStarted;
+    for (final p in periods) {
+      final s = DateTime.tryParse(MeshDateUtils.normalizeIsoDate(p.startIso));
+      if (s != null && !MeshDateUtils.dateOnly(s).isAfter(ref)) {
+        latestStarted = p;
+      }
     }
-    return periods.last;
+    if (latestStarted != null) return latestStarted;
+    for (var i = periods.length - 1; i >= 0; i--) {
+      if (periods[i].marks.isNotEmpty ||
+          (periods[i].fixedValue != null && periods[i].fixedValue!.isNotEmpty)) {
+        return periods[i];
+      }
+    }
+    return periods.first;
+  }
+
+  /// True when at least one period or the academic year has a posted final mark.
+  bool get hasAnyFinalMark {
+    if (yearMark != null && yearMark!.trim().isNotEmpty) return true;
+    if (finalMark != null && finalMark!.trim().isNotEmpty) return true;
+    return periods.any(
+      (p) => p.fixedValue != null && p.fixedValue!.trim().isNotEmpty,
+    );
   }
 
   /// Collects all unique marks across all periods (or direct marks), strictly chronological.
@@ -796,7 +826,7 @@ class SubjectMarksSummary {
 
     SubjectPeriodInfo? current;
     if (periods.isNotEmpty) {
-      final now = DateTime.now();
+      final now = MeshDateUtils.dateOnly(DateTime.now());
       for (final p in periods) {
         if (p.containsDate(now)) {
           current = p;
@@ -804,13 +834,23 @@ class SubjectMarksSummary {
         }
       }
       if (current == null) {
+        for (final p in periods) {
+          final s =
+              DateTime.tryParse(MeshDateUtils.normalizeIsoDate(p.startIso));
+          if (s != null && !MeshDateUtils.dateOnly(s).isAfter(now)) {
+            current = p;
+          }
+        }
+      }
+      if (current == null) {
         for (var i = periods.length - 1; i >= 0; i--) {
-          if (periods[i].marks.isNotEmpty) {
+          if (periods[i].marks.isNotEmpty ||
+              (periods[i].fixedValue?.isNotEmpty ?? false)) {
             current = periods[i];
             break;
           }
         }
-        current ??= periods.last;
+        current ??= periods.first;
       }
     }
 
@@ -825,24 +865,29 @@ class SubjectMarksSummary {
         .toList()
       ..sort(MarkItem.compareChronological);
 
-    final resolvedMarks = directMarks.isNotEmpty
-        ? directMarks
-        : (current != null ? List<MarkItem>.from(current.marks) : const <MarkItem>[]);
+    // When periods are present, prefer the active period's own marks & final mark
+    // so cached data never bleeds a closed trimester's marks into a new trimester.
+    final resolvedMarks = current != null
+        ? List<MarkItem>.from(current.marks)
+        : directMarks;
 
-    final rawAvg = json['average'] ??
-        json['serverAverage'] ??
-        (current != null && current.average > 0 ? current.average : json['average_by_all']);
+    final rawAvg = current != null
+        ? current.average
+        : (json['average'] ?? json['serverAverage'] ?? json['average_by_all']);
     final avg = rawAvg is num
         ? rawAvg.toDouble()
         : double.tryParse((rawAvg?.toString() ?? '').replaceAll(',', '.')) ??
             (current?.average ?? 0.0);
 
-    final rawFixed = json['fixed_value'] ?? json['finalMark'] ?? current?.fixedValue;
+    final rawFixed = current != null
+        ? current.fixedValue
+        : (json['fixed_value'] ?? json['final_mark'] ?? json['finalMark']);
     final fixed = (rawFixed != null && rawFixed.toString() != 'null')
         ? rawFixed.toString().trim()
         : '';
 
-    final rawYear = json['year_mark'] ?? json['yearMark'];
+    final rawYear =
+        json['year_mark'] ?? json['yearMark'] ?? json['annual_mark'];
     final year = (rawYear != null && rawYear.toString() != 'null')
         ? rawYear.toString().trim()
         : '';

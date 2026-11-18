@@ -9,6 +9,7 @@ import 'cdz_browser_sheet.dart';
 import 'clickable_homework_text.dart';
 import 'mark_badge.dart';
 import 'mark_detail_sheet.dart';
+import 'pinned_materials_widgets.dart';
 
 Future<void> showLessonDetailSheet(
   BuildContext context,
@@ -433,7 +434,43 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          if (!_lesson.isExtraEvent)
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: widget.ctrl.isAttachmentPinned(
+                                subject: _lesson.subjectName,
+                                attachment: att,
+                              )
+                                  ? 'Открепить от предмета'
+                                  : 'Закрепить для предмета «${_lesson.subjectName}»',
+                              icon: Icon(
+                                widget.ctrl.isAttachmentPinned(
+                                  subject: _lesson.subjectName,
+                                  attachment: att,
+                                )
+                                    ? Icons.push_pin_rounded
+                                    : Icons.push_pin_outlined,
+                                size: 19,
+                                color: widget.ctrl.isAttachmentPinned(
+                                  subject: _lesson.subjectName,
+                                  attachment: att,
+                                )
+                                    ? cs.primary
+                                    : cs.onSurfaceVariant,
+                              ),
+                              onPressed: () async {
+                                await handlePinAttachmentTap(
+                                  context,
+                                  widget.ctrl,
+                                  attachment: att,
+                                  subject: _lesson.subjectName,
+                                  teacher: _lesson.teacherName,
+                                  sourceDateIso: _lesson.date,
+                                );
+                                if (mounted) setState(() {});
+                              },
+                            ),
+                          const SizedBox(width: 4),
                           busy
                               ? const SizedBox(
                                   width: 20,
@@ -449,6 +486,19 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                   ),
                 );
               }),
+            ],
+            if (!_lesson.isExtraEvent &&
+                widget.ctrl
+                    .pinnedMaterialsForSubject(_lesson.subjectName)
+                    .isNotEmpty) ...[
+              const SizedBox(height: 10),
+              ListenableBuilder(
+                listenable: widget.ctrl,
+                builder: (_, __) => PinnedMaterialsDropdown(
+                  ctrl: widget.ctrl,
+                  subject: _lesson.subjectName,
+                ),
+              ),
             ],
             if (tests.isNotEmpty) ...[
               const SizedBox(height: 18),

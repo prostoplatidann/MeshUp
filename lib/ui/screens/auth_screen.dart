@@ -355,14 +355,33 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
   late final WebViewController _controller;
   int _progress = 0;
   String _lastUrl = _loginUrl;
+  String _preExistingToken = '';
+  bool _initialCookieSnapshotReady = false;
+  bool _sawExternalAuthStep = false;
   bool _extracting = false;
   bool _captured = false;
   bool _detachingWebView = false;
   Timer? _pollTimer;
 
+  static const List<String> _cookieProbeUrls = [
+    'https://school.mos.ru/',
+    'https://school.mos.ru/diary/',
+    'https://school.mos.ru/diary/schedules/day',
+    'https://school.mos.ru/v3/',
+    'https://school.mos.ru/v2/',
+    'https://school.mos.ru/api/',
+    'https://school.mos.ru/portfolio/',
+    'https://school.mos.ru/contests/',
+    'https://dnevnik.mos.ru/',
+    'https://uchebnik.mos.ru/',
+    'https://mos.ru/',
+    'https://login.mos.ru/',
+  ];
+
   @override
   void initState() {
     super.initState();
+    _snapshotInitialCookies();
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
@@ -374,6 +393,9 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
             if (uri == null || uri.scheme.toLowerCase() != 'https') {
               return NavigationDecision.prevent;
             }
+            if (req.isMainFrame) {
+              _noteMainFrameUrl(raw);
+            }
             return _isAllowedAuthHost(uri.host)
                 ? NavigationDecision.navigate
                 : NavigationDecision.prevent;
@@ -382,25 +404,76 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
             if (mounted && !_detachingWebView) {
               setState(() => _progress = p);
             }
+            if (p >= 70 && _isPostAuthMeshUrl(_lastUrl)) {
+              _scheduleExtract(const Duration(milliseconds: 120));
+            }
+          },
+          onUrlChange: (change) {
+            final url = change.url?.trim() ?? '';
+            if (url.isEmpty) return;
+            _noteMainFrameUrl(url);
+            // Catches React/SPA history.pushState & replaceState transitions
+            // into school.mos.ru/diary/* where onPageFinished never re-fires!
+            if (_isStrictMeshDiaryUrl(url)) {
+              _scheduleExtract(const Duration(milliseconds: 180));
+            }
           },
           onPageStarted: (url) {
-            _lastUrl = url;
+            _noteMainFrameUrl(url);
+            if (_isPostAuthMeshUrl(url)) {
+              _scheduleExtract(const Duration(milliseconds: 220));
+            }
           },
           onPageFinished: (url) {
-            _lastUrl = url;
-            if (_isPostAuthMeshUrl(url)) {
-              // Brief settle delay so Set-Cookie headers flush cleanly into CookieManager
-              Future<void>.delayed(const Duration(milliseconds: 250), () {
-                _tryExtractSession(manual: false);
-              });
+            _noteMainFrameUrl(url);
+            if (_isStrictMeshDiaryUrl(url)) {
+              _scheduleExtract(const Duration(milliseconds: 200));
+              // Follow-up check for async /v2/token/refresh XHR right after load
+              _scheduleExtract(const Duration(milliseconds: 900));
             }
           },
         ),
       )
       ..loadRequest(Uri.parse(_loginUrl));
 
-    _pollTimer = Timer.periodic(const Duration(milliseconds: 1500), (_) {
-      if (_isPostAuthMeshUrl(_lastUrl)) {
+    // Unconditional periodic cookie + URL poll so OAuth 302 chains, SPA routes,
+    // or delayed Set-Cookie writes can never leave the browser stuck on MESH.
+    _pollTimer = Timer.periodic(const Duration(milliseconds: 850), (_) {
+      _tryExtractSession(manual: false);
+    });
+  }
+
+  Future<void> _snapshotInitialCookies() async {
+    try {
+      final initial = await NativeBridge.getAndroidCookies(_cookieProbeUrls)
+          .timeout(const Duration(milliseconds: 900));
+      final parsed = AuthSession.parseFromCookies(initial);
+      if (parsed != null && !parsed.isExpired) {
+        _preExistingToken = parsed.token;
+      }
+    } catch (_) {
+    } finally {
+      _initialCookieSnapshotReady = true;
+    }
+  }
+
+  void _noteMainFrameUrl(String url) {
+    if (url.isEmpty || url == 'about:blank') return;
+    _lastUrl = url;
+    final uri = Uri.tryParse(url);
+    final host = uri?.host.toLowerCase() ?? '';
+    if (host.contains('login.mos.ru') ||
+        host.contains('gosuslugi.ru') ||
+        url.toLowerCase().contains('/auth/sudir/callback') ||
+        url.toLowerCase().contains('code=')) {
+      _sawExternalAuthStep = true;
+    }
+  }
+
+  void _scheduleExtract(Duration delay) {
+    if (_captured || _detachingWebView) return;
+    Future<void>.delayed(delay, () {
+      if (mounted && !_captured && !_detachingWebView) {
         _tryExtractSession(manual: false);
       }
     });
@@ -442,8 +515,15 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
 
   bool _isPostAuthMeshUrl(String url) {
     if (!_isStrictMeshDiaryUrl(url)) return false;
-    final lower = url.toLowerCase();
-    if (lower.contains('/auth/sudir/login')) return false;
+    final uri = Uri.tryParse(url);
+    final path = (uri?.path ?? '').toLowerCase();
+    // Only exclude the bare initial /v3/auth/sudir/login initiator when no
+    // OAuth code/callback is present yet; everything else on school.mos.ru
+    // (/, /diary/*, /v3/auth/sudir/callback, ?code=...) is post-auth.
+    if (path.contains('/auth/sudir/login') &&
+        !(uri?.queryParameters.containsKey('code') ?? false)) {
+      return false;
+    }
     return true;
   }
 
@@ -453,39 +533,100 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
     super.dispose();
   }
 
-  /// Single-flight, reentrancy-safe cookie extractor.
-  /// Unmounts the Android PlatformView (`WebViewWidget`) and guards `route.isCurrent`
-  /// before calling `Navigator.pop`, completely eliminating double-pop black screens.
+  /// Single-flight, timeout-guarded, reentrancy-safe session extractor.
+  /// Checks native Android `CookieManager` first (no JS-thread blocking), falls
+  /// back to bounded `document.cookie` / `localStorage` inspection on MESH pages,
+  /// and cleanly unmounts the WebView before popping back into MEShUp.
   Future<void> _tryExtractSession({required bool manual}) async {
     if (_captured || _extracting || _detachingWebView || !mounted) return;
     _extracting = true;
 
     try {
+      // Refresh live main-frame URL from WebView in case an internal redirect
+      // or SPA history change did not emit a navigation callback.
+      var effectiveUrl = _lastUrl;
+      try {
+        final liveUrl = await _controller
+            .currentUrl()
+            .timeout(const Duration(milliseconds: 600));
+        if (liveUrl != null && liveUrl.trim().isNotEmpty) {
+          effectiveUrl = liveUrl.trim();
+          _noteMainFrameUrl(effectiveUrl);
+        }
+      } catch (_) {}
+
+      final probeUrls = <String>[
+        ..._cookieProbeUrls,
+        if (_isStrictMeshDiaryUrl(effectiveUrl) &&
+            !_cookieProbeUrls.contains(effectiveUrl))
+          effectiveUrl,
+      ];
+
       final cookiesByUrl = <String, String>{};
       try {
-        final nativeCookies = await NativeBridge.getAndroidCookies();
+        final nativeCookies = await NativeBridge.getAndroidCookies(probeUrls)
+            .timeout(const Duration(milliseconds: 1400));
         cookiesByUrl.addAll(nativeCookies);
       } catch (_) {}
 
       if (_captured || !mounted) return;
 
-      if (_isStrictMeshDiaryUrl(_lastUrl)) {
+      bool canAutoAccept(AuthSession s) {
+        if (manual) return true;
+        // Freshly issued token during this login flow -> accept immediately!
+        if (_initialCookieSnapshotReady && s.token != _preExistingToken) {
+          return true;
+        }
+        // Valid pre-existing SSO session that already landed on school.mos.ru -> accept!
+        if (_isPostAuthMeshUrl(effectiveUrl)) return true;
+        if (_sawExternalAuthStep && _isStrictMeshDiaryUrl(effectiveUrl)) {
+          return true;
+        }
+        return false;
+      }
+
+      var parsed = AuthSession.parseFromCookies(cookiesByUrl);
+      if (parsed != null && !parsed.isExpired && canAutoAccept(parsed)) {
+        await _finishWithResult(parsed);
+        return;
+      }
+
+      // Bounded JS fallback for non-HttpOnly document.cookie or SPA localStorage
+      // tokens while on strict MESH diary origins.
+      if (_isStrictMeshDiaryUrl(effectiveUrl)) {
         try {
-          final jsRaw =
-              await _controller.runJavaScriptReturningResult('document.cookie');
-          final cleaned = jsRaw.toString().replaceAll(RegExp(r'^"|"$'), '');
+          final jsRaw = await _controller
+              .runJavaScriptReturningResult(
+                '(function(){try{'
+                'var c=document.cookie||"";'
+                'var t="";'
+                'try{t=localStorage.getItem("aupd_token")||localStorage.getItem("auth_token")||"";}catch(e){}'
+                'if(t&&c.indexOf("aupd_token=")<0){c=(c?c+"; ":"")+"aupd_token="+t;}'
+                'return c;'
+                '}catch(e){return "";}})()',
+              )
+              .timeout(const Duration(milliseconds: 1100));
+          var cleaned = jsRaw.toString().trim();
+          if (cleaned.startsWith('"') && cleaned.endsWith('"') && cleaned.length >= 2) {
+            cleaned = cleaned
+                .substring(1, cleaned.length - 1)
+                .replaceAll(r'\"', '"')
+                .replaceAll(r'\\', r'\');
+          }
           if (cleaned.isNotEmpty && cleaned != 'null') {
             cookiesByUrl['https://school.mos.ru/js'] = cleaned;
           }
         } catch (_) {}
+
+        if (_captured || !mounted) return;
+        parsed = AuthSession.parseFromCookies(cookiesByUrl);
+        if (parsed != null && !parsed.isExpired && canAutoAccept(parsed)) {
+          await _finishWithResult(parsed);
+          return;
+        }
       }
 
-      if (_captured || !mounted) return;
-
-      final parsed = AuthSession.parseFromCookies(cookiesByUrl);
-      if (parsed != null && !parsed.isExpired) {
-        await _finishWithResult(parsed);
-      } else if (manual && mounted) {
+      if (manual && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -504,6 +645,8 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
     _captured = true;
     _pollTimer?.cancel();
 
+    // Dismiss soft keyboard cleanly before detaching Android WebView surface.
+    FocusManager.instance.primaryFocus?.unfocus();
     final route = ModalRoute.of(context);
     setState(() => _detachingWebView = true);
 
@@ -511,8 +654,13 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
     await WidgetsBinding.instance.endOfFrame;
     await Future<void>.delayed(const Duration(milliseconds: 60));
 
-    if (mounted && route != null && route.isActive && route.isCurrent) {
-      Navigator.of(context).pop(result);
+    if (!mounted) return;
+    if (route != null && route.isActive) {
+      if (route.isCurrent) {
+        Navigator.of(context).pop(result);
+      } else {
+        Navigator.of(context).removeRoute(route);
+      }
     }
   }
 

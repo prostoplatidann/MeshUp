@@ -52,6 +52,11 @@ class MeshTheme {
   static const Color markThree = Color(0xFFF59E0B);
   static const Color markTwo = Color(0xFFEF4444);
 
+  /// Soft periwinkle frame used to outline «today / tomorrow» day blocks
+  /// (matches official dark MESH diary aesthetic).
+  static const Color defaultDarkTodayBorder = Color(0xFF7B8BF5);
+  static const Color defaultLightTodayBorder = Color(0xFF4F6EF7);
+
   static const Map<ThemePresetId, MeshPalette> presets = {
     ThemePresetId.coal: MeshPalette(
       id: ThemePresetId.coal,
@@ -145,6 +150,54 @@ class MeshTheme {
     Color(0xFFEF4444),
   ];
 
+  /// Curated dark-mode card/block fill colors.
+  static const List<Color> darkBlockFillSwatches = [
+    Color(0xFF141519),
+    Color(0xFF191B20),
+    Color(0xFF1E2128),
+    Color(0xFF23262F),
+    Color(0xFF151E30),
+    Color(0xFF1B1929),
+    Color(0xFF152220),
+    Color(0xFF231E1B),
+  ];
+
+  /// Curated light-mode card/block fill colors.
+  static const List<Color> lightBlockFillSwatches = [
+    Color(0xFFFFFFFF),
+    Color(0xFFF8FAFC),
+    Color(0xFFF1F5F9),
+    Color(0xFFEEF2FF),
+    Color(0xFFECFDF5),
+    Color(0xFFFFFBEB),
+    Color(0xFFFAF5FF),
+    Color(0xFFFDF2F8),
+  ];
+
+  /// Curated regular block border swatches.
+  static const List<Color> blockBorderSwatches = [
+    Color(0xFF2A2E39),
+    Color(0xFF3A4050),
+    Color(0xFF4B5563),
+    Color(0xFF3B4F7A),
+    Color(0xFF4C3D75),
+    Color(0xFF2B5B52),
+    Color(0xFF6B5335),
+    Color(0xFFCBD5E1),
+  ];
+
+  /// Curated highlight frame swatches for today's marks / assignments blocks.
+  static const List<Color> todayBorderSwatches = [
+    Color(0xFF7B8BF5), // MESH calm periwinkle
+    Color(0xFF3B6EF6), // Classic blue
+    Color(0xFF38BDF8), // Sky
+    Color(0xFF8B5CF6), // Violet
+    Color(0xFF10B981), // Emerald
+    Color(0xFF14B8A6), // Teal
+    Color(0xFFF59E0B), // Amber
+    Color(0xFFF43F5E), // Rose
+  ];
+
   static MeshPalette paletteFor(AppSettings settings) =>
       presets[settings.themePreset] ?? presets[ThemePresetId.coal]!;
 
@@ -154,6 +207,65 @@ class MeshTheme {
       return Color(settings.customAccentColor!);
     }
     return p.defaultAccent;
+  }
+
+  /// Effective background color of content blocks/cards.
+  static Color blockFillFor(AppSettings settings) {
+    final p = paletteFor(settings);
+    if (settings.customBlockColor != null) {
+      return Color(settings.customBlockColor!);
+    }
+    return p.surface1;
+  }
+
+  /// Effective border color for non-highlighted blocks (`Colors.transparent` when borderless).
+  static Color blockBorderFor(AppSettings settings) {
+    final p = paletteFor(settings);
+    final custom = settings.customBlockBorderColor;
+    if (custom != null) {
+      if (custom == AppSettings.borderlessSentinel) return Colors.transparent;
+      return Color(custom);
+    }
+    return p.border;
+  }
+
+  /// Effective highlight frame color for «Сегодня» / «Завтра» day blocks.
+  static Color todayBorderFor(AppSettings settings) {
+    if (settings.todayBlockBorderColor != null) {
+      return Color(settings.todayBlockBorderColor!);
+    }
+    final isDark = paletteFor(settings).brightness == Brightness.dark;
+    return isDark ? defaultDarkTodayBorder : defaultLightTodayBorder;
+  }
+
+  /// Builds a rounded [ShapeBorder] for a day block or card, applying either
+  /// the active «Today» highlight frame or the regular block border.
+  static RoundedRectangleBorder blockShape(
+    AppSettings settings, {
+    bool highlighted = false,
+    double? radiusOverride,
+  }) {
+    final radius = (radiusOverride ?? settings.cardRadius).clamp(10.0, 26.0);
+    final w = settings.blockBorderWidth.clamp(0.8, 3.0);
+    if (highlighted && settings.highlightTodayBlocks) {
+      return RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: BorderSide(color: todayBorderFor(settings), width: w),
+      );
+    }
+    final borderColor = blockBorderFor(settings);
+    if (borderColor.a == 0) {
+      return RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: BorderSide.none,
+      );
+    }
+    final regularWidth =
+        settings.customBlockBorderColor != null ? w : 1.0;
+    return RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+      side: BorderSide(color: borderColor, width: regularWidth),
+    );
   }
 
   /// Resolves visual colors for a real mark tile, honoring [colorizeMarks].
@@ -240,6 +352,9 @@ class MeshTheme {
     final isDark = p.brightness == Brightness.dark;
     final radius = settings.cardRadius.clamp(10.0, 26.0);
 
+    final blockFill = blockFillFor(settings);
+    final blockBorder = blockBorderFor(settings);
+
     final scheme = ColorScheme(
       brightness: p.brightness,
       primary: accent,
@@ -260,11 +375,11 @@ class MeshTheme {
       onSurface: p.textPrimary,
       onSurfaceVariant: p.textSecondary,
       surfaceContainerLowest: p.bg,
-      surfaceContainerLow: p.surface1,
-      surfaceContainer: p.surface1,
-      surfaceContainerHigh: p.surface2,
+      surfaceContainerLow: blockFill,
+      surfaceContainer: blockFill,
+      surfaceContainerHigh: Color.lerp(blockFill, p.surface3, 0.45) ?? p.surface2,
       surfaceContainerHighest: p.surface3,
-      outline: p.border,
+      outline: blockBorder.a == 0 ? p.border : blockBorder,
       outlineVariant: p.border.withValues(alpha: 0.6),
     );
 
@@ -282,13 +397,10 @@ class MeshTheme {
         systemOverlayStyle: overlayStyleFor(settings),
       ),
       cardTheme: CardThemeData(
-        color: p.surface1,
+        color: blockFill,
         elevation: 0,
         margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radius),
-          side: BorderSide(color: p.border, width: 1),
-        ),
+        shape: blockShape(settings),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: p.surface1,

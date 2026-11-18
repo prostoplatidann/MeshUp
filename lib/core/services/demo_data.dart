@@ -1,5 +1,6 @@
 import '../models/mesh_models.dart';
 import '../models/olympiad_models.dart';
+import '../models/pinned_material.dart';
 import '../utils/date_utils.dart';
 
 class DemoData {
@@ -768,6 +769,176 @@ class DemoData {
         dynamicTrend: 'UP',
         marks: engMarks,
         periods: [semi1(engMarks, 4.60, 'UP'), semi2()],
+      ),
+      SubjectMarksSummary(
+        subjectId: 106,
+        subjectName: 'Биология',
+        serverAverage: 4.75,
+        dynamicTrend: 'UP',
+        finalMark: '5',
+        marks: [
+          const MarkItem(
+            id: '50',
+            subjectId: 106,
+            subjectName: 'Биология',
+            numericValue: 5,
+            rawValue: '5',
+            weight: 1,
+            date: '2026-09-19',
+            controlFormName: 'Лабораторная работа',
+          ),
+          const MarkItem(
+            id: '51',
+            subjectId: 106,
+            subjectName: 'Биология',
+            numericValue: 4,
+            rawValue: '4',
+            weight: 1,
+            date: '2026-10-14',
+            controlFormName: 'Тест',
+          ),
+          MarkItem(
+            id: '52',
+            subjectId: 106,
+            subjectName: 'Биология',
+            numericValue: 5,
+            rawValue: '5',
+            weight: 2,
+            date: MeshDateUtils.toIsoDate(DateTime.now()),
+            controlFormName: 'Зачёт',
+            comment: 'Отличное знание темы',
+          ),
+        ],
+        periods: [
+          SubjectPeriodInfo(
+            title: '1 полугодие',
+            average: 4.75,
+            dynamicTrend: 'UP',
+            fixedValue: '5',
+            startIso: '2026-09-01',
+            endIso: '2026-12-30',
+            marks: [
+              const MarkItem(
+                id: '50',
+                subjectId: 106,
+                subjectName: 'Биология',
+                numericValue: 5,
+                rawValue: '5',
+                weight: 1,
+                date: '2026-09-19',
+                controlFormName: 'Лабораторная работа',
+              ),
+              const MarkItem(
+                id: '51',
+                subjectId: 106,
+                subjectName: 'Биология',
+                numericValue: 4,
+                rawValue: '4',
+                weight: 1,
+                date: '2026-10-14',
+                controlFormName: 'Тест',
+              ),
+              MarkItem(
+                id: '52',
+                subjectId: 106,
+                subjectName: 'Биология',
+                numericValue: 5,
+                rawValue: '5',
+                weight: 2,
+                date: MeshDateUtils.toIsoDate(DateTime.now()),
+                controlFormName: 'Зачёт',
+                comment: 'Отличное знание темы',
+              ),
+            ],
+          ),
+          semi2(),
+        ],
+      ),
+      SubjectMarksSummary(
+        subjectId: 107,
+        subjectName: 'Химия',
+        serverAverage: 4.50,
+        dynamicTrend: 'UP',
+        marks: const [
+          MarkItem(
+            id: '60',
+            subjectId: 107,
+            subjectName: 'Химия',
+            numericValue: 5,
+            rawValue: '5',
+            weight: 1,
+            date: '2026-10-03',
+            controlFormName: 'Практическая работа',
+          ),
+          MarkItem(
+            id: '61',
+            subjectId: 107,
+            subjectName: 'Химия',
+            numericValue: 4,
+            rawValue: '4',
+            weight: 1,
+            date: '2026-11-05',
+            controlFormName: 'Самостоятельная работа',
+          ),
+        ],
+        periods: [
+          semi1(
+            const [
+              MarkItem(
+                id: '60',
+                subjectId: 107,
+                subjectName: 'Химия',
+                numericValue: 5,
+                rawValue: '5',
+                weight: 1,
+                date: '2026-10-03',
+                controlFormName: 'Практическая работа',
+              ),
+              MarkItem(
+                id: '61',
+                subjectId: 107,
+                subjectName: 'Химия',
+                numericValue: 4,
+                rawValue: '4',
+                weight: 1,
+                date: '2026-11-05',
+                controlFormName: 'Самостоятельная работа',
+              ),
+            ],
+            4.50,
+            'UP',
+          ),
+          semi2(),
+        ],
+      ),
+    ];
+  }
+
+  static List<PinnedMaterial> pinnedMaterials() {
+    return [
+      PinnedMaterial(
+        id: 'demo_pin_alg_book',
+        subjectKey:
+            PinnedMaterial.normalizeSubjectKey('Алгебра и начала анализа'),
+        subjectName: 'Алгебра и начала анализа',
+        title: 'Учебник Алгебра и начала анализа 11 кл.pdf',
+        originalFileName: 'Алгебра_11кл_учебник.pdf',
+        mimeType: 'application/pdf',
+        sourceDateIso: '2026-09-04',
+        teacherName: 'Волкова Елена Сергеевна',
+        pinnedAtMs: DateTime(2026, 9, 4, 15, 0).millisecondsSinceEpoch,
+      ),
+      PinnedMaterial(
+        id: 'demo_pin_alg_table',
+        subjectKey:
+            PinnedMaterial.normalizeSubjectKey('Алгебра и начала анализа'),
+        subjectName: 'Алгебра и начала анализа',
+        title: 'Таблица производных и первообразных.pdf',
+        originalFileName: 'Таблица_производных.pdf',
+        mimeType: 'application/pdf',
+        sourceDateIso: '2026-10-12',
+        teacherName: 'Волкова Елена Сергеевна',
+        pinnedAtMs: DateTime(2026, 10, 12, 16, 30).millisecondsSinceEpoch,
       ),
     ];
   }

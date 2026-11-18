@@ -55,8 +55,11 @@ class MainActivity : FlutterFragmentActivity() {
         private const val SALT_BYTES = 32
 
         private const val REQ_POST_NOTIFICATIONS = 4410
+        private const val REQ_PICK_TEXT_FILE = 4411
+        private const val MAX_IMPORT_BYTES = 2 * 1024 * 1024 // 2 MB cap
 
         private val SAFE_COOKIE_NAME = Regex("^[A-Za-z0-9_.-]{1,64}$")
+        private val SAFE_SUBDIR_RE = Regex("^[A-Za-zА-Яа-яЁё0-9 _.-]{1,48}$")
         private val VALID_PIN_RE = Regex("^\\d{4,8}$")
         private val TRUSTED_COOKIE_HOSTS = listOf(
             "https://school.mos.ru",
@@ -66,7 +69,12 @@ class MainActivity : FlutterFragmentActivity() {
         private val DEFAULT_READ_COOKIE_URLS = listOf(
             "https://school.mos.ru/",
             "https://school.mos.ru/diary/",
+            "https://school.mos.ru/diary/schedules/day",
+            "https://school.mos.ru/v3/",
+            "https://school.mos.ru/v2/",
             "https://school.mos.ru/api/",
+            "https://school.mos.ru/portfolio/",
+            "https://school.mos.ru/contests/",
             "https://dnevnik.mos.ru/",
             "https://uchebnik.mos.ru/",
             "https://mos.ru/",
@@ -75,6 +83,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private var pendingNotifPermissionResult: MethodChannel.Result? = null
+    private var pendingPickFileResult: MethodChannel.Result? = null
     private var biometricInFlight = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -363,20 +372,85 @@ class MainActivity : FlutterFragmentActivity() {
                     val fileName = call.argument<String>("fileName") ?: "download.bin"
                     val mimeType = call.argument<String>("mimeType") ?: "application/octet-stream"
                     val openAfter = call.argument<Boolean>("openAfter") ?: false
+                    val shareAfter = call.argument<Boolean>("shareAfter") ?: false
+                    val subDir = call.argument<String>("subDir")?.trim() ?: ""
                     if (bytes == null) {
                         result.error("BAD_ARGS", "bytes is null", null)
                         return@setMethodCallHandler
                     }
                     try {
-                        val resMap = saveBytesToDownloads(bytes, fileName, mimeType, openAfter)
+                        val resMap = saveBytesToDownloads(
+                            bytes = bytes,
+                            fileName = fileName,
+                            mimeType = mimeType,
+                            openAfter = openAfter,
+                            shareAfter = shareAfter,
+                            subDir = subDir
+                        )
                         result.success(resMap)
                     } catch (e: Exception) {
                         result.error("DOWNLOAD_SAVE_ERR", e.message, null)
                     }
                 }
 
+                "openSavedFile" -> {
+                    val rawUri = call.argument<String>("uri")?.trim() ?: ""
+                    val mimeType = call.argument<String>("mimeType") ?: "application/octet-stream"
+                    result.success(tryOpenSavedFile(rawUri, mimeType))
+                }
+
+                "pickTextFile" -> {
+                    try {
+                        pendingPickFileResult?.success(null)
+                        pendingPickFileResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            putExtra(
+                                Intent.EXTRA_MIME_TYPES,
+                                arrayOf("application/json", "text/json", "text/plain", "application/octet-stream")
+                            )
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, REQ_PICK_TEXT_FILE)
+                    } catch (e: Exception) {
+                        pendingPickFileResult = null
+                        result.error("PICK_FILE_ERR", e.message, null)
+                    }
+                }
+
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_TEXT_FILE) {
+            val pending = pendingPickFileResult
+            pendingPickFileResult = null
+            if (pending == null) return
+            if (resultCode != RESULT_OK || data?.data == null) {
+                pending.success(null)
+                return
+            }
+            val uri = data.data!!
+            Thread {
+                try {
+                    val bytes = readUriCapped(uri, MAX_IMPORT_BYTES)
+                    val text = String(bytes, Charsets.UTF_8)
+                    val displayName = resolveDisplayName(uri) ?: "settings.json"
+                    runOnUiThread {
+                        pending.success(mapOf("name" to displayName, "content" to text))
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        pending.error("READ_FILE_ERR", e.message ?: "Unable to read file", null)
+                    }
+                }
+            }.start()
         }
     }
 
@@ -678,15 +752,24 @@ class MainActivity : FlutterFragmentActivity() {
         bytes: ByteArray,
         fileName: String,
         mimeType: String,
-        openAfter: Boolean
+        openAfter: Boolean,
+        shareAfter: Boolean = false,
+        subDir: String = ""
     ): Map<String, Any?> {
         val out = HashMap<String, Any?>()
+        val cleanSub = if (subDir.isNotEmpty() && SAFE_SUBDIR_RE.matches(subDir) && !subDir.contains("..")) {
+            subDir
+        } else {
+            ""
+        }
+        val relFolder = if (cleanSub.isNotEmpty()) "МЭШап/$cleanSub" else "МЭШап"
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = applicationContext.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                 put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/МЭШап")
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$relFolder")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -703,10 +786,27 @@ class MainActivity : FlutterFragmentActivity() {
             resolver.update(uri, values, null, null)
 
             out["uri"] = uri.toString()
-            out["displayPath"] = "Загрузки/МЭШап/$fileName"
+            out["localPath"] = uri.toString()
+            out["displayPath"] = "Загрузки/$relFolder/$fileName"
             out["opened"] = false
+            out["shared"] = false
 
-            if (openAfter) {
+            if (shareAfter) {
+                try {
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = mimeType
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    val chooser = Intent.createChooser(sendIntent, fileName).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(chooser)
+                    out["shared"] = true
+                } catch (_: Exception) {
+                    out["shared"] = false
+                }
+            } else if (openAfter) {
                 try {
                     val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(uri, mimeType)
@@ -720,14 +820,75 @@ class MainActivity : FlutterFragmentActivity() {
             }
             return out
         } else {
-            val dir = File(cacheDir, "meshup_downloads")
+            val baseDir = File(cacheDir, "meshup_downloads")
+            val dir = if (cleanSub.isNotEmpty()) File(baseDir, cleanSub) else baseDir
             if (!dir.exists()) dir.mkdirs()
             val file = File(dir, fileName)
             FileOutputStream(file).use { it.write(bytes) }
             out["localPath"] = file.absolutePath
             out["displayPath"] = file.absolutePath
             out["opened"] = false
+            out["shared"] = false
             return out
+        }
+    }
+
+    private fun tryOpenSavedFile(rawUri: String, mimeType: String): Boolean {
+        if (rawUri.isBlank()) return false
+        return try {
+            if (!rawUri.startsWith("content://media/")) return false
+            val uri = Uri.parse(rawUri)
+            // Confirm file still exists in MediaStore before launching viewer.
+            val pfd = applicationContext.contentResolver.openFileDescriptor(uri, "r") ?: return false
+            val size = pfd.statSize
+            pfd.close()
+            if (size <= 0L) return false
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(viewIntent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun readUriCapped(uri: Uri, maxBytes: Int): ByteArray {
+        val scheme = uri.scheme?.lowercase() ?: throw IllegalArgumentException("Invalid URI")
+        if (scheme != "content") throw IllegalArgumentException("Only content:// URIs allowed")
+        val input = applicationContext.contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("Cannot open selected file")
+        input.use { stream ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val n = stream.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > maxBytes) {
+                    throw IllegalArgumentException("Файл слишком большой (макс. 2 МБ)")
+                }
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+    }
+
+    private fun resolveDisplayName(uri: Uri): String? {
+        return try {
+            applicationContext.contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 }

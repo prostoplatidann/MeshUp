@@ -1,3 +1,8 @@
+import 'dart:convert';
+import 'custom_event.dart';
+import 'olympiad_models.dart';
+import 'pinned_material.dart';
+
 class FoodSettings {
   final bool enabled;
   final int breakfastBreak;
@@ -129,11 +134,13 @@ class FilenameConfig {
 
     final tf = json['teacherFormat']?.toString() ?? 'short';
     final df = json['dateFormat']?.toString() ?? 'ru';
+    final rawSep = json['separator']?.toString() ?? ' — ';
+    final cleanSep = rawSep.length > 8 ? ' — ' : rawSep;
 
     return FilenameConfig(
       tokens: tokens,
       enabled: enabled,
-      separator: json['separator']?.toString() ?? ' — ',
+      separator: cleanSep,
       teacherFormat:
           (tf == 'full' || tf == 'last' || tf == 'short') ? tf : 'short',
       dateFormat: (df == 'iso' || df == 'short' || df == 'ru') ? df : 'ru',
@@ -160,7 +167,303 @@ enum NavTabId {
   profile,
 }
 
+/// All tiles available for the «Школа» tab (reorderable, hideable, extensible).
+/// Core tiles are shown by default; secondary captured MESH subsystems are
+/// strictly disabled by default and opt-in only.
+enum SchoolTileId {
+  // --- Core tiles (enabled by default) ---
+  moskvenokBalance,
+  foodMenu,
+  olympiads,
+  schoolInfo,
+  sections,
+  subgroups,
+
+  // --- Optional MESH subsystems from captured API (disabled by default) ---
+  attendance,
+  classRating,
+  finalMarks,
+  meshLibrary,
+  testAndExams,
+  projectWorks,
+  academicDebts,
+  subjectPrograms,
+  bookFund,
+  studentPortfolio,
+  gamification,
+  schoolNews,
+  schoolEvents,
+  yearCalendar,
+  meshHelp,
+}
+
+extension SchoolTileMeta on SchoolTileId {
+  bool get isOptionalMeshExtra =>
+      !AppSettings.defaultSchoolTiles.contains(this);
+
+  String get title {
+    switch (this) {
+      case SchoolTileId.moskvenokBalance:
+        return 'Баланс «Москвёнок»';
+      case SchoolTileId.foodMenu:
+        return 'Меню столовой';
+      case SchoolTileId.olympiads:
+        return 'Олимпиады и результаты';
+      case SchoolTileId.schoolInfo:
+        return 'Образовательная организация';
+      case SchoolTileId.sections:
+        return 'Кружки и секции';
+      case SchoolTileId.subgroups:
+        return 'Учебные подгруппы';
+      case SchoolTileId.attendance:
+        return 'Посещаемость (проход и выход)';
+      case SchoolTileId.classRating:
+        return 'Рейтинг в классе';
+      case SchoolTileId.finalMarks:
+        return 'Итоговые оценки';
+      case SchoolTileId.meshLibrary:
+        return 'Библиотека МЭШ и эл. тетради';
+      case SchoolTileId.testAndExams:
+        return 'Контрольные и экзамены';
+      case SchoolTileId.projectWorks:
+        return 'Проектные работы';
+      case SchoolTileId.academicDebts:
+        return 'Академические задолженности';
+      case SchoolTileId.subjectPrograms:
+        return 'Предметы, программы и навыки';
+      case SchoolTileId.bookFund:
+        return 'Учебники и книжный фонд';
+      case SchoolTileId.studentPortfolio:
+        return 'Портфолио учащегося';
+      case SchoolTileId.gamification:
+        return 'Геймификация МЭШ';
+      case SchoolTileId.schoolNews:
+        return 'Новости и каналы школы';
+      case SchoolTileId.schoolEvents:
+        return 'Мероприятия и афиша';
+      case SchoolTileId.yearCalendar:
+        return 'Календарь учебного года';
+      case SchoolTileId.meshHelp:
+        return 'Справка и видео МЭШ';
+    }
+  }
+
+  String get subtitle {
+    switch (this) {
+      case SchoolTileId.moskvenokBalance:
+        return 'Текущий остаток, дневной лимит и расходы';
+      case SchoolTileId.foodMenu:
+        return 'Комплексы и буфет на выбранный день';
+      case SchoolTileId.olympiads:
+        return 'ВсОШ, МОШ, баллы, разбор заданий, дипломы и трекер';
+      case SchoolTileId.schoolInfo:
+        return 'Название школы, директор, телефон и сайт педсостава';
+      case SchoolTileId.sections:
+        return 'Записи в кружки и объединения доп. образования';
+      case SchoolTileId.subgroups:
+        return 'Список профильных и языковых подгрупп класса';
+      case SchoolTileId.attendance:
+        return 'Время входа/выхода по карте «Москвёнок» и пропуски';
+      case SchoolTileId.classRating:
+        return 'Место по среднему баллу в классе и по отдельным предметам';
+      case SchoolTileId.finalMarks:
+        return 'Сводная таблица триместровых, полугодовых и годовых оценок';
+      case SchoolTileId.meshLibrary:
+        return 'Каталог uchebnik.mos.ru, курсы, назначенные материалы и тетради';
+      case SchoolTileId.testAndExams:
+        return 'График контрольных работ, диагностики МЦКО и экзамены ГИА';
+      case SchoolTileId.projectWorks:
+        return 'Темы, руководители и статусы школьных проектов';
+      case SchoolTileId.academicDebts:
+        return 'Контроль академических задолженностей и пересдач';
+      case SchoolTileId.subjectPrograms:
+        return 'Тематическое планирование, учебные темы и освоенные навыки';
+      case SchoolTileId.bookFund:
+        return 'Выданные бумажные учебники и школьный книжный фонд';
+      case SchoolTileId.studentPortfolio:
+        return 'Учёба, Наука, Спорт/ГТО, Творчество, Культура, Профессия';
+      case SchoolTileId.gamification:
+        return 'Кристаллы, челленджи, турниры, магазин наград и подарки МЭШ';
+      case SchoolTileId.schoolNews:
+        return 'Лента новостей школы и подписки на каналы МЭШ';
+      case SchoolTileId.schoolEvents:
+        return 'Школьные и городские образовательные события';
+      case SchoolTileId.yearCalendar:
+        return 'Учебные периоды, каникулы и праздничные дни';
+      case SchoolTileId.meshHelp:
+        return 'Официальная база знаний и видеоинструкции МЭШ';
+    }
+  }
+
+  /// Authenticated MESH web URL for optional captured subsystems.
+  String? get meshWebUrl {
+    switch (this) {
+      case SchoolTileId.attendance:
+        return 'https://school.mos.ru/diary/school/attendance';
+      case SchoolTileId.classRating:
+        return 'https://school.mos.ru/diary/marks/rating';
+      case SchoolTileId.finalMarks:
+        return 'https://school.mos.ru/diary/marks/final-marks';
+      case SchoolTileId.meshLibrary:
+        return 'https://uchebnik.mos.ru/main';
+      case SchoolTileId.testAndExams:
+        return 'https://school.mos.ru/diary/study/test-works';
+      case SchoolTileId.projectWorks:
+        return 'https://school.mos.ru/diary/homeworks/project-works';
+      case SchoolTileId.academicDebts:
+        return 'https://school.mos.ru/diary/study/academic-debts';
+      case SchoolTileId.subjectPrograms:
+        return 'https://school.mos.ru/diary/study/subjects';
+      case SchoolTileId.bookFund:
+        return 'https://school.mos.ru/bookfund/';
+      case SchoolTileId.studentPortfolio:
+        return 'https://school.mos.ru/portfolio/student/study';
+      case SchoolTileId.gamification:
+        return 'https://school.mos.ru/diary/study/gamification';
+      case SchoolTileId.schoolNews:
+        return 'https://school.mos.ru/news/user';
+      case SchoolTileId.schoolEvents:
+        return 'https://school.mos.ru/diary/school/events';
+      case SchoolTileId.yearCalendar:
+        return 'https://school.mos.ru/diary/schedules/year';
+      case SchoolTileId.meshHelp:
+        return 'https://school.mos.ru/help';
+      default:
+        return null;
+    }
+  }
+}
+
+/// Optional contextual MESH shortcuts inside Marks / Homeworks / Schedule.
+/// Every single one is DISABLED by default.
+class MeshExtraShortcut {
+  final String id;
+  final String title;
+  final String subtitle;
+  final String url;
+
+  const MeshExtraShortcut({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.url,
+  });
+
+  static const String marksWorkbooks = 'marks_workbooks';
+  static const String marksRating = 'marks_rating';
+  static const String marksExamsDebts = 'marks_exams_debts';
+  static const String homeworksProjects = 'homeworks_projects';
+  static const String scheduleAttendance = 'schedule_attendance';
+  static const String scheduleYearCalendar = 'schedule_year_calendar';
+
+  static const List<MeshExtraShortcut> all = [
+    MeshExtraShortcut(
+      id: marksWorkbooks,
+      title: '«Электронные тетради» во вкладке «Оценки»',
+      subtitle: 'Плашка быстрого перехода к курсам и тетрадям Библиотеки МЭШ',
+      url: 'https://uchebnik.mos.ru/courses',
+    ),
+    MeshExtraShortcut(
+      id: marksRating,
+      title: '«Рейтинг в классе» во вкладке «Оценки»',
+      subtitle: 'Плашка перехода к рейтингу ученика по классу и предметам',
+      url: 'https://school.mos.ru/diary/marks/rating',
+    ),
+    MeshExtraShortcut(
+      id: marksExamsDebts,
+      title: '«Контрольные, экзамены и навыки» в «Оценках»',
+      subtitle: 'Быстрые кнопки графика контрольных, экзаменов МЦКО/ГИА и навыков',
+      url: 'https://school.mos.ru/diary/study/test-works',
+    ),
+    MeshExtraShortcut(
+      id: homeworksProjects,
+      title: '«Проектные работы» во вкладке «Задания»',
+      subtitle: 'Плашка школьных индивидуальных и групповых проектов',
+      url: 'https://school.mos.ru/diary/homeworks/project-works',
+    ),
+    MeshExtraShortcut(
+      id: scheduleAttendance,
+      title: 'Кнопка «Посещаемость» в «Расписании»',
+      subtitle: 'Быстрое открытие журнала прохода и выхода по карте «Москвёнок»',
+      url: 'https://school.mos.ru/diary/school/attendance',
+    ),
+    MeshExtraShortcut(
+      id: scheduleYearCalendar,
+      title: 'Кнопка «Календарь года» в «Расписании»',
+      subtitle: 'Быстрое открытие годового графика триместров и каникул',
+      url: 'https://school.mos.ru/diary/schedules/year',
+    ),
+  ];
+
+  static final Set<String> validIds = all.map((e) => e.id).toSet();
+}
+
+/// Computed attestation progress for a single subject in an active study period.
+class AttestationStatus {
+  final int currentCount;
+  final int minRequired;
+  final int recommendedCount;
+  final bool isCustomOverride;
+  final String workloadHint;
+
+  const AttestationStatus({
+    required this.currentCount,
+    required this.minRequired,
+    required this.recommendedCount,
+    this.isCustomOverride = false,
+    this.workloadHint = '',
+  });
+
+  int get remainingToMin =>
+      (minRequired - currentCount).clamp(0, 99);
+
+  int get remainingToRecommended =>
+      (recommendedCount - currentCount).clamp(0, 99);
+
+  bool get hasMetMinimum => currentCount >= minRequired;
+  bool get hasMetRecommended => currentCount >= recommendedCount;
+
+  /// Concise Russian pluralization: 1 оценку, 2 оценки, 5 оценок.
+  static String pluralAccusative(int n) {
+    final mod100 = n.abs() % 100;
+    final mod10 = n.abs() % 10;
+    if (mod100 >= 11 && mod100 <= 19) return '$n оценок';
+    if (mod10 == 1) return '$n оценку';
+    if (mod10 >= 2 && mod10 <= 4) return '$n оценки';
+    return '$n оценок';
+  }
+
+  static String pluralGenitive(int n) {
+    final mod100 = n.abs() % 100;
+    final mod10 = n.abs() % 10;
+    if (mod100 >= 11 && mod100 <= 19) return '$n оценок';
+    if (mod10 == 1) return '$n оценка';
+    if (mod10 >= 2 && mod10 <= 4) return '$n оценки';
+    return '$n оценок';
+  }
+
+  String shortBadgeText({required String displayMode}) {
+    if (!hasMetMinimum) {
+      return 'До аттестации: ещё ${pluralGenitive(remainingToMin)} ($currentCount из $minRequired)';
+    }
+    if (displayMode != 'min_only' && !hasMetRecommended) {
+      return 'Мин. есть ($currentCount/$minRequired) · лучше ещё $remainingToRecommended';
+    }
+    return 'Аттестация: $currentCount из $minRequired';
+  }
+
+  bool shouldDisplay({required String displayMode}) {
+    if (!hasMetMinimum) return true;
+    if (displayMode == 'deficit') return !hasMetRecommended;
+    if (displayMode == 'always') return true;
+    return false; // 'min_only'
+  }
+}
+
 class AppSettings {
+  /// Sentinel value for [customBlockBorderColor] meaning «no regular border».
+  static const int borderlessSentinel = 0x00000000;
+
   static const List<NavTabId> defaultNavTabs = [
     NavTabId.schedule,
     NavTabId.homeworks,
@@ -183,6 +486,15 @@ class AppSettings {
     NavTabId.profile,
   ];
 
+  static const List<SchoolTileId> defaultSchoolTiles = [
+    SchoolTileId.moskvenokBalance,
+    SchoolTileId.foodMenu,
+    SchoolTileId.olympiads,
+    SchoolTileId.schoolInfo,
+    SchoolTileId.sections,
+    SchoolTileId.subgroups,
+  ];
+
   /// Ensures valid bottom bar: unique entries, always keeps [NavTabId.profile]
   /// so user can never lose Settings access, and at least 2 tabs for Material 3.
   static List<NavTabId> sanitizeNavTabs(List<NavTabId> raw) {
@@ -199,9 +511,24 @@ class AppSettings {
     return List.unmodifiable(unique);
   }
 
-  // Appearance & layout customization
+  /// Deduplicates School tiles while allowing full user control (including hiding all).
+  static List<SchoolTileId> sanitizeSchoolTiles(List<SchoolTileId> raw) {
+    final unique = <SchoolTileId>[];
+    for (final t in raw) {
+      if (!unique.contains(t)) unique.add(t);
+    }
+    return List.unmodifiable(unique);
+  }
+
+  // Appearance, blocks & borders customization
   final ThemePresetId themePreset;
   final int? customAccentColor;
+  final int? customBlockColor; // null = theme surface1
+  final int? customBlockBorderColor; // null = theme border; 0 = borderless
+  final bool highlightTodayBlocks; // frame today's marks & homework blocks
+  final bool highlightTomorrowHomework; // also frame tomorrow's homework block
+  final int? todayBlockBorderColor; // null = calm periwinkle #7B8BF5 / theme
+  final double blockBorderWidth; // 1.0 | 1.5 | 2.0
   final bool colorizeMarks;
   final bool colorizeAverages;
   final bool showUnitWeight;
@@ -210,12 +537,17 @@ class AppSettings {
   final double cardRadius; // 12.0 | 18.0 | 24.0
   final bool showNavLabels;
   final List<NavTabId> navTabs;
+  final List<SchoolTileId> schoolTiles;
+
+  // Optional captured MESH subsystems (STRICTLY disabled by default)
+  final List<String> enabledMeshExtras;
 
   // Schedule, after-school events & ЦДЗ display
   final bool showBreaks;
   final bool showLessonTimer;
   final bool showLessonTopicOnCard;
   final bool showHomeworkOnCard;
+  final bool showPinnedFilesOnCard;
   final bool showMeshExtraEvents; // MESH after-school AE/EC/EVENTS/OLYMPIAD/PROF
   final bool showCustomEventsInSchedule; // User's own events in schedule
   final List<String> hiddenAfterSchoolKeys; // Explicitly dismissed MESH extras
@@ -231,11 +563,23 @@ class AppSettings {
   final bool notificationsEnabled;
   final int defaultReminderMinutes;
 
-  // Marks & virtual calculator
+  // Marks, trimester final marks, attestation & virtual calculator
   final bool showWeightedGpa;
   final bool showGoalProgress;
   final bool virtualMarksEnabled;
   final double targetGpa;
+  final bool preferFinalMarkInSubjectCard; // show ✓ 5 итог.оценка instead of GPA
+  final bool showGpaSubtextWhenFinalPosted; // optional small GPA under period
+  final bool showFinalMarksBanner; // «Итоговые оценки >» banner in Marks
+  final bool showAttestationCounter;
+  final String attestationDisplayMode; // 'deficit' | 'min_only' | 'always'
+  final bool attestationAutoByWorkload;
+  final int attestationDefaultMin; // default 3
+  final int attestationBiweeklyMin; // 1 hr / 2 weeks -> min 2 (rec 3)
+  final int attestationOneHourMin; // 1 hr / week -> min 3
+  final int attestationTwoHoursMin; // 2 hrs / week -> min 4
+  final int attestationThreePlusMin; // 3+ hrs / week -> min 5
+  final Map<String, int> subjectAttestationOverrides; // subjectKey -> minMarks
 
   // Offline cache, PIN/biometric app lock & privacy
   final bool offlineCacheEnabled;
@@ -254,6 +598,12 @@ class AppSettings {
   const AppSettings({
     this.themePreset = ThemePresetId.coal,
     this.customAccentColor,
+    this.customBlockColor,
+    this.customBlockBorderColor,
+    this.highlightTodayBlocks = true,
+    this.highlightTomorrowHomework = true,
+    this.todayBlockBorderColor,
+    this.blockBorderWidth = 1.5,
     this.colorizeMarks = true,
     this.colorizeAverages = true,
     this.showUnitWeight = false,
@@ -262,10 +612,13 @@ class AppSettings {
     this.cardRadius = 18.0,
     this.showNavLabels = true,
     this.navTabs = defaultNavTabs,
+    this.schoolTiles = defaultSchoolTiles,
+    this.enabledMeshExtras = const [],
     this.showBreaks = true,
     this.showLessonTimer = true,
     this.showLessonTopicOnCard = false,
     this.showHomeworkOnCard = true,
+    this.showPinnedFilesOnCard = true,
     this.showMeshExtraEvents = true,
     this.showCustomEventsInSchedule = true,
     this.hiddenAfterSchoolKeys = const [],
@@ -282,6 +635,18 @@ class AppSettings {
     this.showGoalProgress = true,
     this.virtualMarksEnabled = true,
     this.targetGpa = 4.50,
+    this.preferFinalMarkInSubjectCard = true,
+    this.showGpaSubtextWhenFinalPosted = false,
+    this.showFinalMarksBanner = true,
+    this.showAttestationCounter = true,
+    this.attestationDisplayMode = 'deficit',
+    this.attestationAutoByWorkload = true,
+    this.attestationDefaultMin = 3,
+    this.attestationBiweeklyMin = 2,
+    this.attestationOneHourMin = 3,
+    this.attestationTwoHoursMin = 4,
+    this.attestationThreePlusMin = 5,
+    this.subjectAttestationOverrides = const {},
     this.offlineCacheEnabled = true,
     this.hideInRecents = false,
     this.biometricUnlockEnabled = false,
@@ -294,10 +659,94 @@ class AppSettings {
 
   bool get teacherFullFormat => teacherFormat == 'full';
 
+  bool isMeshExtraEnabled(String id) => enabledMeshExtras.contains(id);
+
+  int get enabledOptionalMeshCount =>
+      enabledMeshExtras.length +
+      schoolTiles.where((t) => t.isOptionalMeshExtra).length;
+
+  int? attestationOverrideFor(String subjectName) {
+    final key = PinnedMaterial.normalizeSubjectKey(subjectName);
+    return subjectAttestationOverrides[key];
+  }
+
+  /// Evaluates required & recommended marks count for attestation in [subjectName].
+  AttestationStatus evaluateAttestation({
+    required String subjectName,
+    required int gradedMarksCount,
+    double? weeklyHours,
+  }) {
+    final key = PinnedMaterial.normalizeSubjectKey(subjectName);
+    final override = subjectAttestationOverrides[key];
+    if (override != null) {
+      final minVal = override.clamp(1, 10);
+      return AttestationStatus(
+        currentCount: gradedMarksCount,
+        minRequired: minVal,
+        recommendedCount: minVal == 2 ? 3 : minVal,
+        isCustomOverride: true,
+        workloadHint: 'своя норма',
+      );
+    }
+
+    if (attestationAutoByWorkload && weeklyHours != null && weeklyHours > 0) {
+      if (weeklyHours <= 0.75) {
+        final minVal = attestationBiweeklyMin.clamp(1, 10);
+        return AttestationStatus(
+          currentCount: gradedMarksCount,
+          minRequired: minVal,
+          recommendedCount: (minVal + 1).clamp(minVal, 10),
+          workloadHint: '1 ч в 2 нед.',
+        );
+      }
+      if (weeklyHours <= 1.4) {
+        final minVal = attestationOneHourMin.clamp(1, 10);
+        return AttestationStatus(
+          currentCount: gradedMarksCount,
+          minRequired: minVal,
+          recommendedCount: minVal,
+          workloadHint: '1 ч/нед.',
+        );
+      }
+      if (weeklyHours <= 2.4) {
+        final minVal = attestationTwoHoursMin.clamp(1, 10);
+        return AttestationStatus(
+          currentCount: gradedMarksCount,
+          minRequired: minVal,
+          recommendedCount: minVal,
+          workloadHint: '2 ч/нед.',
+        );
+      }
+      final minVal = attestationThreePlusMin.clamp(1, 10);
+      return AttestationStatus(
+        currentCount: gradedMarksCount,
+        minRequired: minVal,
+        recommendedCount: minVal,
+        workloadHint: '${weeklyHours.round()} ч/нед.',
+      );
+    }
+
+    final minVal = attestationDefaultMin.clamp(1, 10);
+    return AttestationStatus(
+      currentCount: gradedMarksCount,
+      minRequired: minVal,
+      recommendedCount: minVal == 2 ? 3 : minVal,
+    );
+  }
+
   AppSettings copyWith({
     ThemePresetId? themePreset,
     int? customAccentColor,
     bool clearCustomAccent = false,
+    int? customBlockColor,
+    bool clearCustomBlockColor = false,
+    int? customBlockBorderColor,
+    bool clearCustomBlockBorderColor = false,
+    bool? highlightTodayBlocks,
+    bool? highlightTomorrowHomework,
+    int? todayBlockBorderColor,
+    bool clearTodayBlockBorderColor = false,
+    double? blockBorderWidth,
     bool? colorizeMarks,
     bool? colorizeAverages,
     bool? showUnitWeight,
@@ -306,10 +755,13 @@ class AppSettings {
     double? cardRadius,
     bool? showNavLabels,
     List<NavTabId>? navTabs,
+    List<SchoolTileId>? schoolTiles,
+    List<String>? enabledMeshExtras,
     bool? showBreaks,
     bool? showLessonTimer,
     bool? showLessonTopicOnCard,
     bool? showHomeworkOnCard,
+    bool? showPinnedFilesOnCard,
     bool? showMeshExtraEvents,
     bool? showCustomEventsInSchedule,
     List<String>? hiddenAfterSchoolKeys,
@@ -326,6 +778,18 @@ class AppSettings {
     bool? showGoalProgress,
     bool? virtualMarksEnabled,
     double? targetGpa,
+    bool? preferFinalMarkInSubjectCard,
+    bool? showGpaSubtextWhenFinalPosted,
+    bool? showFinalMarksBanner,
+    bool? showAttestationCounter,
+    String? attestationDisplayMode,
+    bool? attestationAutoByWorkload,
+    int? attestationDefaultMin,
+    int? attestationBiweeklyMin,
+    int? attestationOneHourMin,
+    int? attestationTwoHoursMin,
+    int? attestationThreePlusMin,
+    Map<String, int>? subjectAttestationOverrides,
     bool? offlineCacheEnabled,
     bool? hideInRecents,
     bool? biometricUnlockEnabled,
@@ -340,6 +804,19 @@ class AppSettings {
       customAccentColor: clearCustomAccent
           ? null
           : (customAccentColor ?? this.customAccentColor),
+      customBlockColor: clearCustomBlockColor
+          ? null
+          : (customBlockColor ?? this.customBlockColor),
+      customBlockBorderColor: clearCustomBlockBorderColor
+          ? null
+          : (customBlockBorderColor ?? this.customBlockBorderColor),
+      highlightTodayBlocks: highlightTodayBlocks ?? this.highlightTodayBlocks,
+      highlightTomorrowHomework:
+          highlightTomorrowHomework ?? this.highlightTomorrowHomework,
+      todayBlockBorderColor: clearTodayBlockBorderColor
+          ? null
+          : (todayBlockBorderColor ?? this.todayBlockBorderColor),
+      blockBorderWidth: blockBorderWidth ?? this.blockBorderWidth,
       colorizeMarks: colorizeMarks ?? this.colorizeMarks,
       colorizeAverages: colorizeAverages ?? this.colorizeAverages,
       showUnitWeight: showUnitWeight ?? this.showUnitWeight,
@@ -348,11 +825,17 @@ class AppSettings {
       cardRadius: cardRadius ?? this.cardRadius,
       showNavLabels: showNavLabels ?? this.showNavLabels,
       navTabs: navTabs != null ? sanitizeNavTabs(navTabs) : this.navTabs,
+      schoolTiles: schoolTiles != null
+          ? sanitizeSchoolTiles(schoolTiles)
+          : this.schoolTiles,
+      enabledMeshExtras: enabledMeshExtras ?? this.enabledMeshExtras,
       showBreaks: showBreaks ?? this.showBreaks,
       showLessonTimer: showLessonTimer ?? this.showLessonTimer,
       showLessonTopicOnCard:
           showLessonTopicOnCard ?? this.showLessonTopicOnCard,
       showHomeworkOnCard: showHomeworkOnCard ?? this.showHomeworkOnCard,
+      showPinnedFilesOnCard:
+          showPinnedFilesOnCard ?? this.showPinnedFilesOnCard,
       showMeshExtraEvents: showMeshExtraEvents ?? this.showMeshExtraEvents,
       showCustomEventsInSchedule:
           showCustomEventsInSchedule ?? this.showCustomEventsInSchedule,
@@ -372,6 +855,29 @@ class AppSettings {
       showGoalProgress: showGoalProgress ?? this.showGoalProgress,
       virtualMarksEnabled: virtualMarksEnabled ?? this.virtualMarksEnabled,
       targetGpa: targetGpa ?? this.targetGpa,
+      preferFinalMarkInSubjectCard:
+          preferFinalMarkInSubjectCard ?? this.preferFinalMarkInSubjectCard,
+      showGpaSubtextWhenFinalPosted:
+          showGpaSubtextWhenFinalPosted ?? this.showGpaSubtextWhenFinalPosted,
+      showFinalMarksBanner: showFinalMarksBanner ?? this.showFinalMarksBanner,
+      showAttestationCounter:
+          showAttestationCounter ?? this.showAttestationCounter,
+      attestationDisplayMode:
+          attestationDisplayMode ?? this.attestationDisplayMode,
+      attestationAutoByWorkload:
+          attestationAutoByWorkload ?? this.attestationAutoByWorkload,
+      attestationDefaultMin:
+          attestationDefaultMin ?? this.attestationDefaultMin,
+      attestationBiweeklyMin:
+          attestationBiweeklyMin ?? this.attestationBiweeklyMin,
+      attestationOneHourMin:
+          attestationOneHourMin ?? this.attestationOneHourMin,
+      attestationTwoHoursMin:
+          attestationTwoHoursMin ?? this.attestationTwoHoursMin,
+      attestationThreePlusMin:
+          attestationThreePlusMin ?? this.attestationThreePlusMin,
+      subjectAttestationOverrides:
+          subjectAttestationOverrides ?? this.subjectAttestationOverrides,
       offlineCacheEnabled: offlineCacheEnabled ?? this.offlineCacheEnabled,
       hideInRecents: hideInRecents ?? this.hideInRecents,
       biometricUnlockEnabled:
@@ -394,6 +900,7 @@ class AppSettings {
       autoLockSeconds: autoLockSeconds,
       notificationsEnabled: notificationsEnabled,
       defaultReminderMinutes: defaultReminderMinutes,
+      subjectAttestationOverrides: subjectAttestationOverrides,
       autoCheckUpdates: autoCheckUpdates,
       updateChannel: updateChannel,
       food: food,
@@ -401,9 +908,27 @@ class AppSettings {
     );
   }
 
+  /// Resets only custom block colors & border styling to theme defaults.
+  AppSettings resetBlockStyleDefaults() {
+    return copyWith(
+      clearCustomBlockColor: true,
+      clearCustomBlockBorderColor: true,
+      clearTodayBlockBorderColor: true,
+      highlightTodayBlocks: true,
+      highlightTomorrowHomework: true,
+      blockBorderWidth: 1.5,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'themePreset': themePreset.name,
         'customAccentColor': customAccentColor,
+        'customBlockColor': customBlockColor,
+        'customBlockBorderColor': customBlockBorderColor,
+        'highlightTodayBlocks': highlightTodayBlocks,
+        'highlightTomorrowHomework': highlightTomorrowHomework,
+        'todayBlockBorderColor': todayBlockBorderColor,
+        'blockBorderWidth': blockBorderWidth,
         'colorizeMarks': colorizeMarks,
         'colorizeAverages': colorizeAverages,
         'showUnitWeight': showUnitWeight,
@@ -412,10 +937,13 @@ class AppSettings {
         'cardRadius': cardRadius,
         'showNavLabels': showNavLabels,
         'navTabs': navTabs.map((t) => t.name).toList(),
+        'schoolTiles': schoolTiles.map((t) => t.name).toList(),
+        'enabledMeshExtras': enabledMeshExtras,
         'showBreaks': showBreaks,
         'showLessonTimer': showLessonTimer,
         'showLessonTopicOnCard': showLessonTopicOnCard,
         'showHomeworkOnCard': showHomeworkOnCard,
+        'showPinnedFilesOnCard': showPinnedFilesOnCard,
         'showMeshExtraEvents': showMeshExtraEvents,
         'showCustomEventsInSchedule': showCustomEventsInSchedule,
         'hiddenAfterSchoolKeys': hiddenAfterSchoolKeys,
@@ -433,6 +961,18 @@ class AppSettings {
         'showGoalProgress': showGoalProgress,
         'virtualMarksEnabled': virtualMarksEnabled,
         'targetGpa': targetGpa,
+        'preferFinalMarkInSubjectCard': preferFinalMarkInSubjectCard,
+        'showGpaSubtextWhenFinalPosted': showGpaSubtextWhenFinalPosted,
+        'showFinalMarksBanner': showFinalMarksBanner,
+        'showAttestationCounter': showAttestationCounter,
+        'attestationDisplayMode': attestationDisplayMode,
+        'attestationAutoByWorkload': attestationAutoByWorkload,
+        'attestationDefaultMin': attestationDefaultMin,
+        'attestationBiweeklyMin': attestationBiweeklyMin,
+        'attestationOneHourMin': attestationOneHourMin,
+        'attestationTwoHoursMin': attestationTwoHoursMin,
+        'attestationThreePlusMin': attestationThreePlusMin,
+        'subjectAttestationOverrides': subjectAttestationOverrides,
         'offlineCacheEnabled': offlineCacheEnabled,
         'hideInRecents': hideInRecents,
         'biometricUnlockEnabled': biometricUnlockEnabled,
@@ -454,6 +994,7 @@ class AppSettings {
     double readDouble(dynamic v, double fallback, double min, double max) {
       final parsed =
           v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? fallback;
+      if (parsed.isNaN || parsed.isInfinite) return fallback;
       return parsed.clamp(min, max);
     }
 
@@ -461,6 +1002,16 @@ class AppSettings {
       final parsed =
           v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? fallback;
       return parsed.clamp(min, max);
+    }
+
+    int? readOpaqueColor(dynamic v, {bool allowZeroSentinel = false}) {
+      if (v is! num) return null;
+      final raw = v.toInt() & 0xFFFFFFFF;
+      if (allowZeroSentinel && raw == borderlessSentinel) {
+        return borderlessSentinel;
+      }
+      // Enforce full alpha so imported files cannot make cards invisible.
+      return 0xFF000000 | (raw & 0x00FFFFFF);
     }
 
     bool readBool(String key, bool fallback) =>
@@ -492,20 +1043,81 @@ class AppSettings {
       }
     }
 
+    List<SchoolTileId> parsedSchoolTiles = defaultSchoolTiles;
+    if (json['schoolTiles'] is List) {
+      final mapped = <SchoolTileId>[];
+      for (final raw in (json['schoolTiles'] as List)) {
+        final name = raw.toString();
+        for (final candidate in SchoolTileId.values) {
+          if (candidate.name == name) {
+            mapped.add(candidate);
+            break;
+          }
+        }
+      }
+      parsedSchoolTiles = sanitizeSchoolTiles(mapped);
+    }
+
+    final parsedExtras = <String>[];
+    if (json['enabledMeshExtras'] is List) {
+      for (final raw in (json['enabledMeshExtras'] as List)) {
+        final s = raw.toString().trim();
+        if (MeshExtraShortcut.validIds.contains(s) &&
+            !parsedExtras.contains(s)) {
+          parsedExtras.add(s);
+        }
+      }
+    }
+
     final hiddenKeys = (json['hiddenAfterSchoolKeys'] as List? ?? const [])
         .map((e) => e.toString().trim())
-        .where((s) => s.isNotEmpty)
+        .where((s) => s.isNotEmpty && s.length <= 160)
+        .take(500)
         .toSet()
         .toList();
+
+    final rawOverrides = json['subjectAttestationOverrides'];
+    final parsedOverrides = <String, int>{};
+    if (rawOverrides is Map) {
+      for (final entry in rawOverrides.entries) {
+        final key = PinnedMaterial.normalizeSubjectKey(entry.key.toString());
+        if (key.isEmpty || key.length > 120) continue;
+        final val = entry.value is num
+            ? (entry.value as num).toInt()
+            : int.tryParse('${entry.value ?? ''}');
+        if (val != null) {
+          parsedOverrides[key] = val.clamp(1, 10);
+        }
+      }
+    }
+
+    final rawAttMode = json['attestationDisplayMode']?.toString() ?? 'deficit';
+    final cleanAttMode = (rawAttMode == 'min_only' ||
+            rawAttMode == 'always' ||
+            rawAttMode == 'deficit')
+        ? rawAttMode
+        : 'deficit';
 
     final rawChannel = json['updateChannel']?.toString() ?? 'stable';
     final cleanChannel = rawChannel == 'beta' ? 'beta' : 'stable';
 
+    final rawStaffUrl = json['schoolStaffUrl']?.toString().trim() ?? '';
+    final cleanStaffUrl = rawStaffUrl.isEmpty
+        ? ''
+        : OlympiadParsing.sanitizeHttpUrl(rawStaffUrl);
+
     return AppSettings(
       themePreset: preset,
-      customAccentColor: json['customAccentColor'] is int
-          ? json['customAccentColor'] as int
-          : null,
+      customAccentColor: readOpaqueColor(json['customAccentColor']),
+      customBlockColor: readOpaqueColor(json['customBlockColor']),
+      customBlockBorderColor: readOpaqueColor(
+        json['customBlockBorderColor'],
+        allowZeroSentinel: true,
+      ),
+      highlightTodayBlocks: readBool('highlightTodayBlocks', true),
+      highlightTomorrowHomework: readBool('highlightTomorrowHomework', true),
+      todayBlockBorderColor: readOpaqueColor(json['todayBlockBorderColor']),
+      blockBorderWidth: readDouble(json['blockBorderWidth'], 1.5, 0.8, 3.0),
       colorizeMarks: readBool('colorizeMarks', true),
       colorizeAverages: readBool('colorizeAverages', true),
       showUnitWeight: readBool('showUnitWeight', false),
@@ -514,16 +1126,19 @@ class AppSettings {
       cardRadius: readDouble(json['cardRadius'], 18.0, 8.0, 28.0),
       showNavLabels: readBool('showNavLabels', true),
       navTabs: parsedNav,
+      schoolTiles: parsedSchoolTiles,
+      enabledMeshExtras: List.unmodifiable(parsedExtras),
       showBreaks: readBool('showBreaks', true),
       showLessonTimer: readBool('showLessonTimer', true),
       showLessonTopicOnCard: readBool('showLessonTopicOnCard', false),
       showHomeworkOnCard: readBool('showHomeworkOnCard', true),
+      showPinnedFilesOnCard: readBool('showPinnedFilesOnCard', true),
       showMeshExtraEvents: readBool('showMeshExtraEvents', true),
       showCustomEventsInSchedule: readBool('showCustomEventsInSchedule', true),
       hiddenAfterSchoolKeys: hiddenKeys,
       showTeacher: readBool('showTeacher', true),
       teacherFormat: resolvedTeacherFormat,
-      schoolStaffUrl: json['schoolStaffUrl']?.toString() ?? '',
+      schoolStaffUrl: cleanStaffUrl,
       directHomeworkLinks: readBool('directHomeworkLinks', true),
       showCdzButtons: readBool('showCdzButtons', true),
       showCdzResults: readBool('showCdzResults', true),
@@ -535,6 +1150,21 @@ class AppSettings {
       showGoalProgress: readBool('showGoalProgress', true),
       virtualMarksEnabled: readBool('virtualMarksEnabled', true),
       targetGpa: readDouble(json['targetGpa'], 4.50, 2.5, 5.0),
+      preferFinalMarkInSubjectCard:
+          readBool('preferFinalMarkInSubjectCard', true),
+      showGpaSubtextWhenFinalPosted:
+          readBool('showGpaSubtextWhenFinalPosted', false),
+      showFinalMarksBanner: readBool('showFinalMarksBanner', true),
+      showAttestationCounter: readBool('showAttestationCounter', true),
+      attestationDisplayMode: cleanAttMode,
+      attestationAutoByWorkload: readBool('attestationAutoByWorkload', true),
+      attestationDefaultMin: readInt(json['attestationDefaultMin'], 3, 1, 10),
+      attestationBiweeklyMin: readInt(json['attestationBiweeklyMin'], 2, 1, 10),
+      attestationOneHourMin: readInt(json['attestationOneHourMin'], 3, 1, 10),
+      attestationTwoHoursMin: readInt(json['attestationTwoHoursMin'], 4, 1, 10),
+      attestationThreePlusMin:
+          readInt(json['attestationThreePlusMin'], 5, 1, 10),
+      subjectAttestationOverrides: Map.unmodifiable(parsedOverrides),
       offlineCacheEnabled: readBool('offlineCacheEnabled', true),
       hideInRecents: readBool('hideInRecents', false),
       biometricUnlockEnabled: readBool('biometricUnlockEnabled', false),
@@ -551,6 +1181,136 @@ class AppSettings {
             ? Map<String, dynamic>.from(json['filename'] as Map)
             : null,
       ),
+    );
+  }
+}
+
+/// Safe, self-contained JSON export/import bundle for MEShUp settings.
+/// Never carries authentication tokens, cookies, PIN verifiers, or student IDs.
+class SettingsBackupBundle {
+  static const String magicFormat = 'meshup.backup';
+  static const int currentSchemaVersion = 1;
+  static const int maxJsonLength = 2 * 1024 * 1024;
+
+  final int schemaVersion;
+  final String appVersion;
+  final String exportedAt;
+  final AppSettings settings;
+  final List<CustomEvent>? customEvents;
+  final List<TrackedOlympiad>? trackedOlympiads;
+  final List<PinnedMaterial>? pinnedMaterials;
+
+  const SettingsBackupBundle({
+    this.schemaVersion = currentSchemaVersion,
+    required this.appVersion,
+    required this.exportedAt,
+    required this.settings,
+    this.customEvents,
+    this.trackedOlympiads,
+    this.pinnedMaterials,
+  });
+
+  String toPrettyJson() {
+    final payload = <String, dynamic>{
+      'app': 'MEShUp',
+      'format': magicFormat,
+      'schemaVersion': schemaVersion,
+      'appVersion': appVersion,
+      'exportedAt': exportedAt,
+      'settings': settings.toJson(),
+      if (customEvents != null)
+        'customEvents': customEvents!.map((e) => e.toJson()).toList(),
+      if (trackedOlympiads != null)
+        'trackedOlympiads': trackedOlympiads!.map((e) => e.toJson()).toList(),
+      if (pinnedMaterials != null)
+        'pinnedMaterials': pinnedMaterials!
+            .map((m) => m.toJson(includeLocalUri: false))
+            .toList(),
+    };
+    return const JsonEncoder.withIndent('  ').convert(payload);
+  }
+
+  /// Parses & validates a user-supplied backup JSON file.
+  /// Throws [FormatException] with a clear Russian message on invalid input.
+  static SettingsBackupBundle parse(String rawText) {
+    final trimmed = rawText.replaceFirst('\uFEFF', '').trim();
+    if (trimmed.isEmpty) {
+      throw const FormatException('Файл пуст.');
+    }
+    if (trimmed.length > maxJsonLength) {
+      throw const FormatException('Файл слишком большой (максимум 2 МБ).');
+    }
+
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(trimmed);
+    } catch (_) {
+      throw const FormatException('Файл не является корректным JSON.');
+    }
+    if (decoded is! Map) {
+      throw const FormatException('Неверная структура файла настроек.');
+    }
+    final root = Map<String, dynamic>.from(decoded);
+
+    final isWrapped =
+        root['format'] == magicFormat || root['settings'] is Map;
+    final isBareSettings =
+        root.containsKey('themePreset') || root.containsKey('navTabs');
+    if (!isWrapped && !isBareSettings) {
+      throw const FormatException(
+        'Этот JSON-файл не похож на резервную копию настроек МЭШап.',
+      );
+    }
+
+    final settingsMap = root['settings'] is Map
+        ? Map<String, dynamic>.from(root['settings'] as Map)
+        : root;
+    final parsedSettings = AppSettings.fromJson(settingsMap);
+
+    List<CustomEvent>? events;
+    if (root['customEvents'] is List) {
+      events = (root['customEvents'] as List)
+          .whereType<Map>()
+          .take(300)
+          .map((m) => CustomEvent.fromJson(Map<String, dynamic>.from(m)))
+          .where((e) => e.title.trim().isNotEmpty)
+          .toList();
+    }
+
+    List<TrackedOlympiad>? tracked;
+    if (root['trackedOlympiads'] is List) {
+      tracked = (root['trackedOlympiads'] as List)
+          .whereType<Map>()
+          .take(300)
+          .map((m) => TrackedOlympiad.fromJson(Map<String, dynamic>.from(m)))
+          .where((e) => e.title.trim().isNotEmpty)
+          .toList();
+    }
+
+    List<PinnedMaterial>? pinned;
+    if (root['pinnedMaterials'] is List) {
+      pinned = (root['pinnedMaterials'] as List)
+          .whereType<Map>()
+          .take(500)
+          .map(
+            (m) => PinnedMaterial.fromJson(
+              Map<String, dynamic>.from(m),
+              allowLocalUri: false,
+            ),
+          )
+          .where((m) => m.subjectKey.isNotEmpty && m.title.isNotEmpty)
+          .toList();
+    }
+
+    return SettingsBackupBundle(
+      schemaVersion:
+          (root['schemaVersion'] as num?)?.toInt() ?? currentSchemaVersion,
+      appVersion: (root['appVersion'] ?? '').toString().trim(),
+      exportedAt: (root['exportedAt'] ?? '').toString().trim(),
+      settings: parsedSettings,
+      customEvents: events,
+      trackedOlympiads: tracked,
+      pinnedMaterials: pinned,
     );
   }
 }

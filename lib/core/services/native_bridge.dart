@@ -3,15 +3,24 @@ import 'package:flutter/services.dart';
 class SaveDownloadResult {
   final bool saved;
   final bool opened;
+  final bool shared;
   final String displayPath;
   final String? localPath;
 
   const SaveDownloadResult({
     required this.saved,
     required this.opened,
+    this.shared = false,
     required this.displayPath,
     this.localPath,
   });
+}
+
+class PickedTextFile {
+  final String name;
+  final String content;
+
+  const PickedTextFile({required this.name, required this.content});
 }
 
 class PinVerifyResult {
@@ -275,6 +284,8 @@ class NativeBridge {
     required String fileName,
     required String mimeType,
     bool openAfter = true,
+    bool shareAfter = false,
+    String subDir = '',
   }) async {
     try {
       final res =
@@ -283,21 +294,61 @@ class NativeBridge {
         'fileName': fileName,
         'mimeType': mimeType,
         'openAfter': openAfter,
+        'shareAfter': shareAfter,
+        if (subDir.isNotEmpty) 'subDir': subDir,
       });
       if (res == null) return null;
       return SaveDownloadResult(
         saved: true,
         opened: res['opened'] == true,
+        shared: res['shared'] == true,
         displayPath: res['displayPath']?.toString() ?? fileName,
-        localPath: res['localPath']?.toString(),
+        localPath: (res['uri'] ?? res['localPath'])?.toString(),
       );
     } catch (_) {
       return null;
     }
   }
 
+  /// Opens a previously saved MediaStore file URI offline if it still exists.
+  static Future<bool> openSavedFile({
+    required String uri,
+    required String mimeType,
+  }) async {
+    if (uri.trim().isEmpty) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('openSavedFile', {
+        'uri': uri,
+        'mimeType': mimeType,
+      });
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens the Android system document picker to read a UTF-8 JSON/text file.
+  static Future<PickedTextFile?> pickTextFile() async {
+    try {
+      final raw =
+          await _channel.invokeMethod<Map<Object?, Object?>>('pickTextFile');
+      if (raw == null) return null;
+      final content = raw['content']?.toString();
+      if (content == null) return null;
+      return PickedTextFile(
+        name: raw['name']?.toString() ?? 'settings.json',
+        content: content,
+      );
+    } on PlatformException catch (e) {
+      throw Exception(e.message ?? 'Не удалось прочитать выбранный файл');
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   static String inferMimeType(String filename) {
     final lower = filename.toLowerCase();
+    if (lower.endsWith('.json')) return 'application/json';
     if (lower.endsWith('.pdf')) return 'application/pdf';
     if (lower.endsWith('.docx')) {
       return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
