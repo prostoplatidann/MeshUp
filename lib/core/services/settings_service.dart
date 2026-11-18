@@ -4,6 +4,7 @@ import '../models/app_settings.dart';
 import '../models/auth_session.dart';
 import '../models/custom_event.dart';
 import '../models/mesh_models.dart';
+import '../models/native_section.dart';
 import '../models/olympiad_models.dart';
 import '../models/pinned_material.dart';
 import 'native_bridge.dart';
@@ -16,6 +17,9 @@ class CachedDiarySnapshot {
   final Map<String, List<MealComplex>> mealsByDate;
   final MealBalance? mealBalance;
   final OlympiadsSnapshot olympiads;
+  final Map<String,SectionSnapshot> nativeFeeds;
+  final List<SchoolVisit> visits;
+  final String visitsAsOf;
   final int updatedAtMs;
   final int sizeBytes;
 
@@ -27,6 +31,7 @@ class CachedDiarySnapshot {
     this.mealsByDate = const {},
     this.mealBalance,
     this.olympiads = const OlympiadsSnapshot(),
+    this.nativeFeeds=const {}, this.visits=const [], this.visitsAsOf='',
     this.updatedAtMs = 0,
     this.sizeBytes = 0,
   });
@@ -217,6 +222,8 @@ class SettingsService {
         mealsByDate: mealsByDate,
         mealBalance: mealBalance,
         olympiads: olympiads,
+        nativeFeeds: {if(map['nativeFeeds'] is Map) for(final e in (map['nativeFeeds'] as Map).entries) if(e.value is Map) e.key.toString():SectionSnapshot.fromJson(e.value)},
+        visits: SchoolVisit.parse(map['visits'] ?? []), visitsAsOf: nativeDate(map['visitsAsOf']),
         updatedAtMs: updatedAtMs,
         sizeBytes: byteLen,
       );
@@ -234,6 +241,8 @@ class SettingsService {
 
       final payload = {
         'version': 2,
+        'nativeFeeds':snapshot.nativeFeeds.map((k,v)=>MapEntry(k,v.toJson())),
+        'visits':snapshot.visits.map((v)=>v.toJson()).toList(), 'visitsAsOf':snapshot.visitsAsOf,
         'updatedAtMs': snapshot.updatedAtMs,
         'profile': snapshot.profile?.toJson(),
         'lessonsByDate': prunedLessons.map(

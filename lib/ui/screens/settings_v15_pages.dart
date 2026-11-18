@@ -8,6 +8,7 @@ import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
 import '../widgets/pinned_materials_widgets.dart';
 import 'school_screen.dart';
+import 'native_sections.dart';
 
 class _SectionCap extends StatelessWidget {
   final String text;
@@ -1029,7 +1030,6 @@ class OptionalMeshExtrasPage extends StatelessWidget {
   ];
 
   static const List<SchoolTileId> _lifeOptionalTiles = [
-    SchoolTileId.attendance,
     SchoolTileId.studentPortfolio,
     SchoolTileId.gamification,
     SchoolTileId.schoolNews,
@@ -1079,7 +1079,7 @@ class OptionalMeshExtrasPage extends StatelessWidget {
                       Expanded(
                         child: Text(
                           'Все второстепенные функции МЭШ (электронные тетради, '
-                          'рейтинг, посещаемость, портфолио, геймификация, книжный фонд, '
+                          'рейтинг, портфолио, геймификация, книжный фонд, '
                           'новости и др.) по умолчанию выключены, чтобы не захламлять дневник. '
                           'Включайте только то, что нужно лично вам.',
                           style: TextStyle(
@@ -1094,6 +1094,7 @@ class OptionalMeshExtrasPage extends StatelessWidget {
                 ),
               ),
 
+              WebFallbackSwitch(ctrl:ctrl),
               const _SectionCap('БЫСТРЫЕ ПЛАШКИ В ОЦЕНКАХ, ЗАДАНИЯХ И РАСПИСАНИИ'),
               Card(
                 clipBehavior: Clip.antiAlias,
@@ -1182,18 +1183,7 @@ class OptionalMeshExtrasPage extends StatelessWidget {
                         size: 17,
                         color: cs.onSurfaceVariant,
                       ),
-                      onPressed: () {
-                        if (tile == SchoolTileId.finalMarks) {
-                          showFinalMarksSummarySheet(context, ctrl);
-                        } else if (tile.meshWebUrl != null) {
-                          openMeshSectionUrl(
-                            context,
-                            ctrl,
-                            title: tile.title,
-                            url: tile.meshWebUrl!,
-                          );
-                        }
-                      },
+                      onPressed: () => openNativeSection(context,ctrl,tile),
                     ),
                     Switch(
                       value: on,

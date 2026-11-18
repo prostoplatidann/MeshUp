@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'native_sections.dart';
 import 'package:flutter/services.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/custom_event.dart';
@@ -164,8 +165,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final headerTitle =
         rawHeaderName.trim().isNotEmpty ? rawHeaderName.trim() : 'Расписание';
     final headerClass = child?.className.trim() ?? '';
-    final showAttendanceShortcut = ctrl.settings
-        .isMeshExtraEnabled(MeshExtraShortcut.scheduleAttendance);
     final showYearCalShortcut = ctrl.settings
         .isMeshExtraEnabled(MeshExtraShortcut.scheduleYearCalendar);
 
@@ -187,7 +186,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     padding: const EdgeInsets.fromLTRB(14, 8, 8, 6),
                     child: Row(
                       children: [
-                        InkWell(
+                        if (ctrl.settings.showScheduleProfileHeader) InkWell(
                           customBorder: const CircleBorder(),
                           onTap: _handleAvatarTap,
                           child: Container(
@@ -224,7 +223,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                     children: [
                                       Flexible(
                                         child: Text(
-                                          headerTitle,
+                                          ctrl.settings.showScheduleProfileHeader ? headerTitle : 'Расписание',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
@@ -243,7 +242,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                       ],
                                     ],
                                   ),
-                                  if (headerClass.isNotEmpty)
+                                  if (ctrl.settings.showScheduleProfileHeader && headerClass.isNotEmpty)
                                     Text(
                                       headerClass,
                                       maxLines: 1,
@@ -283,30 +282,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             ),
                           ),
                         ],
-                        if (showAttendanceShortcut)
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            tooltip: 'Посещаемость (проход и выход)',
-                            icon: const Icon(Icons.badge_outlined, size: 20),
-                            onPressed: () => openMeshSectionUrl(
-                              context,
-                              ctrl,
-                              title: 'Посещаемость',
-                              url: 'https://school.mos.ru/diary/school/attendance',
-                            ),
-                          ),
                         if (showYearCalShortcut)
                           IconButton(
                             visualDensity: VisualDensity.compact,
                             tooltip: 'Календарь учебного года',
                             icon:
                                 const Icon(Icons.date_range_rounded, size: 20),
-                            onPressed: () => openMeshSectionUrl(
-                              context,
-                              ctrl,
-                              title: 'Календарь учебного года',
-                              url: 'https://school.mos.ru/diary/schedules/year',
-                            ),
+                            onPressed: () => openNativeSection(context,ctrl,SchoolTileId.yearCalendar),
                           ),
                         InkWell(
                           borderRadius: BorderRadius.circular(10),
@@ -710,6 +692,7 @@ class _DayScheduleList extends StatelessWidget {
                 ),
               ),
             ],
+            NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/schedules/day/'),
           ],
         ),
       );
@@ -878,7 +861,7 @@ class _DayScheduleList extends StatelessWidget {
           14,
           28,
         ),
-        children: children,
+        children: [...children, NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/schedules/day/'),],
       ),
     );
   }

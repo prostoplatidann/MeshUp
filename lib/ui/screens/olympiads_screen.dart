@@ -7,6 +7,8 @@ import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
 
+part 'contest_portal.dart';
+
 /// Opens a MESH `https://*.mos.ru` URL inside [CdzBrowserPage] with synced session cookies
 /// (when in-app browser is enabled), and opens external URLs via [launchExternalUrl].
 Future<void> openOlympiadUrl(
@@ -26,6 +28,18 @@ Future<void> openOlympiadUrl(
   }
 
   final uri = Uri.tryParse(safe);
+  if (uri?.scheme == 'https' && uri?.host == 'school.mos.ru' && uri!.pathSegments.firstOrNull == 'contests') {
+    final path = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (path.length == 1) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContestPortalScreen(ctrl: ctrl)));
+      return;
+    }
+    if (path.length == 3 && {'about','result'}.contains(path.last) && OlympiadParsing.isSafePathSegmentId(path[1])) {
+      final item = ctrl.olympiads.allMeshContests.where((c) => c.contestId == path[1]).firstOrNull;
+      await showOlympiadDetailSheet(context, ctrl, contest: item ?? OlympiadContestItem(contestId:path[1], contestName:title), resultPage:path.last=='result');
+      return;
+    }
+  }
   final isMeshHttps = uri != null && MeshApiClient.isTrustedMeshUri(uri);
   if (isMeshHttps && ctrl.settings.openCdzInApp && !ctrl.isDemo) {
     await ctrl.prepareMeshWebSession();
@@ -63,13 +77,6 @@ class OlympiadsScreen extends StatefulWidget {
 class _OlympiadsScreenState extends State<OlympiadsScreen> {
   late int _tabIndex;
 
-  // Catalog filters (Tab 0)
-  final TextEditingController _searchCtrl = TextEditingController();
-  String _searchQuery = '';
-  String _catalogStateFilter = 'all'; // all | ongoing | upcoming | finished
-  String _catalogSubject = '';
-  String _catalogStage = '';
-  String _catalogYear = '';
   bool _showCompletedTracked = false;
 
   // Results filters (Tab 1)
@@ -90,11 +97,6 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
     }
   }
 
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -233,68 +235,6 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
         !ctrl.osNotificationsGranted &&
         activeTracked.any((t) => t.reminderEnabled);
 
-    // Build filterable catalog list
-    final allCatalog = snap.allMeshContests;
-    final catalogSubjects = <String>{
-      for (final c in allCatalog)
-        for (final sub in c.subjectNames(dict))
-          if (sub.isNotEmpty) sub,
-    }.toList()
-      ..sort();
-    final catalogStages = <String>{
-      for (final c in allCatalog)
-        if (c.stageCode.isNotEmpty) c.stageCode,
-    }.toList()
-      ..sort((a, b) => dict.stageLabel(a).compareTo(dict.stageLabel(b)));
-    final catalogYears = <String>{
-      for (final c in allCatalog)
-        if (c.academicYear.isNotEmpty) c.academicYear,
-    }.toList()
-      ..sort((a, b) => b.compareTo(a));
-
-    final q = _searchQuery.trim().toLowerCase().replaceAll('ё', 'е');
-    final hasCatalogFilter = q.isNotEmpty ||
-        _catalogStateFilter != 'all' ||
-        _catalogSubject.isNotEmpty ||
-        _catalogStage.isNotEmpty ||
-        _catalogYear.isNotEmpty;
-
-    final filteredCatalog = allCatalog.where((c) {
-      if (_catalogStateFilter != 'all') {
-        final st = c.liveState(now: now);
-        if (_catalogStateFilter == 'ongoing' &&
-            st != OlympiadLiveState.ongoing) {
-          return false;
-        }
-        if (_catalogStateFilter == 'upcoming' &&
-            st != OlympiadLiveState.upcoming) {
-          return false;
-        }
-        if (_catalogStateFilter == 'finished' &&
-            st != OlympiadLiveState.finished) {
-          return false;
-        }
-      }
-      if (_catalogSubject.isNotEmpty &&
-          !c.subjectNames(dict).contains(_catalogSubject)) {
-        return false;
-      }
-      if (_catalogStage.isNotEmpty && c.stageCode != _catalogStage) {
-        return false;
-      }
-      if (_catalogYear.isNotEmpty && c.academicYear != _catalogYear) {
-        return false;
-      }
-      if (q.isNotEmpty) {
-        final hay =
-            '${c.contestName} ${c.subjectNames(dict).join(' ')} ${c.stageLabel(dict)}'
-                .toLowerCase()
-                .replaceAll('ё', 'е');
-        if (!hay.contains(q)) return false;
-      }
-      return true;
-    }).toList();
-
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 34),
@@ -349,8 +289,11 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             ),
           ),
 
+        Card(child:ListTile(leading:Icon(Icons.emoji_events_rounded,color:cs.primary),
+          title:const Text('Портал олимпиад МЭШ'),subtitle:const Text('Каталог, регистрации, результаты и архив'),
+          trailing:const Icon(Icons.chevron_right), onTap:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ContestPortalScreen(ctrl:ctrl))))),
         // 1. УЖЕ ИДЁТ
-        if (ongoing.isNotEmpty) ...[
+        if (ctrl.settings.showOlympiadLive && ongoing.isNotEmpty) ...[
           _SectionRow(
             title: 'УЖЕ ИДЁТ (${ongoing.length})',
             accentColor: MeshTheme.markFive,
@@ -385,6 +328,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
           const SizedBox(height: 8),
         ],
 
+        if (ctrl.settings.showOlympiadTracker) ...[
         // 2. МОИ ОТСЛЕЖИВАЕМЫЕ (внешние и закреплённые МЭШ + напоминания)
         _SectionRow(
           title: activeTracked.isEmpty
@@ -538,8 +482,9 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             ),
         ],
 
+        ],
         // 3. ПРЕДСТОЯЩИЕ В МЭШ
-        if (upcoming.isNotEmpty) ...[
+        if (ctrl.settings.showOlympiadUpcoming && upcoming.isNotEmpty) ...[
           const SizedBox(height: 14),
           _SectionRow(title: 'ПРЕДСТОЯЩИЕ В МЭШ (${upcoming.length})'),
           ...upcoming.take(8).map(
@@ -562,240 +507,13 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
               ),
         ],
 
-        // 4. КАТАЛОГ ОЛИМПИАД МЭШ (поиск и фильтры)
-        if (allCatalog.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          _SectionRow(
-            title: snap.catalogTotal > allCatalog.length
-                ? 'КАТАЛОГ МЭШ (${allCatalog.length} ИЗ ${snap.catalogTotal})'
-                : 'КАТАЛОГ МЭШ (${allCatalog.length})',
-            trailing: hasCatalogFilter
-                ? TextButton(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    onPressed: () {
-                      _searchCtrl.clear();
-                      setState(() {
-                        _searchQuery = '';
-                        _catalogStateFilter = 'all';
-                        _catalogSubject = '';
-                        _catalogStage = '';
-                        _catalogYear = '';
-                      });
-                    },
-                    child: const Text(
-                      'Сбросить',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                  )
-                : null,
-          ),
-          TextField(
-            controller: _searchCtrl,
-            onChanged: (v) => setState(() => _searchQuery = v),
-            style: const TextStyle(fontSize: 13.5),
-            decoration: InputDecoration(
-              hintText: 'Поиск по предмету или названию…',
-              hintStyle: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
-              prefixIcon: const Icon(Icons.search_rounded, size: 19),
-              suffixIcon: _searchQuery.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      onPressed: () {
-                        _searchCtrl.clear();
-                        setState(() => _searchQuery = '');
-                      },
-                    )
-                  : null,
-              isDense: true,
-              filled: true,
-              fillColor: cs.surfaceContainer,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(13),
-                borderSide: BorderSide(color: cs.outline),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(13),
-                borderSide: BorderSide(color: cs.outline),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _FilterDropdownPill(
-                  label: switch (_catalogStateFilter) {
-                    'ongoing' => 'Уже идёт',
-                    'upcoming' => 'Предстоящие',
-                    'finished' => 'Завершённые',
-                    _ => 'Статус',
-                  },
-                  active: _catalogStateFilter != 'all',
-                  onTap: () => _pickSimpleOption(
-                    context,
-                    title: 'Статус олимпиады',
-                    current: _catalogStateFilter,
-                    options: const [
-                      ('all', 'Все статусы'),
-                      ('ongoing', 'Уже идёт'),
-                      ('upcoming', 'Предстоящие'),
-                      ('finished', 'Завершённые'),
-                    ],
-                    onSelected: (v) => setState(() => _catalogStateFilter = v),
-                  ),
-                ),
-                if (catalogSubjects.isNotEmpty) ...[
-                  const SizedBox(width: 7),
-                  _FilterDropdownPill(
-                    label:
-                        _catalogSubject.isEmpty ? 'Предмет' : _catalogSubject,
-                    active: _catalogSubject.isNotEmpty,
-                    onTap: () => _pickSimpleOption(
-                      context,
-                      title: 'Предмет',
-                      current: _catalogSubject,
-                      options: [
-                        const ('', 'Все предметы'),
-                        for (final s in catalogSubjects) (s, s),
-                      ],
-                      onSelected: (v) => setState(() => _catalogSubject = v),
-                    ),
-                  ),
-                ],
-                if (catalogStages.isNotEmpty) ...[
-                  const SizedBox(width: 7),
-                  _FilterDropdownPill(
-                    label: _catalogStage.isEmpty
-                        ? 'Этап'
-                        : dict.stageLabel(_catalogStage),
-                    active: _catalogStage.isNotEmpty,
-                    onTap: () => _pickSimpleOption(
-                      context,
-                      title: 'Этап олимпиады',
-                      current: _catalogStage,
-                      options: [
-                        const ('', 'Все этапы'),
-                        for (final st in catalogStages)
-                          (st, dict.stageLabel(st)),
-                      ],
-                      onSelected: (v) => setState(() => _catalogStage = v),
-                    ),
-                  ),
-                ],
-                if (catalogYears.length > 1) ...[
-                  const SizedBox(width: 7),
-                  _FilterDropdownPill(
-                    label: _catalogYear.isEmpty ? 'Год' : _catalogYear,
-                    active: _catalogYear.isNotEmpty,
-                    onTap: () => _pickSimpleOption(
-                      context,
-                      title: 'Учебный год',
-                      current: _catalogYear,
-                      options: [
-                        const ('', 'Все годы'),
-                        for (final y in catalogYears) (y, y),
-                      ],
-                      onSelected: (v) => setState(() => _catalogYear = v),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (filteredCatalog.isEmpty)
-            Card(
-              child: Padding(
-                padding: EdgeInsets.all(pad),
-                child: Text(
-                  'По выбранным фильтрам олимпиады не найдены.',
-                  style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
-                ),
-              ),
-            )
-          else
-            ...(hasCatalogFilter ? filteredCatalog : filteredCatalog.take(15))
-                .map(
-              (c) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _ContestCard(
-                  contest: c,
-                  dict: dict,
-                  now: now,
-                  padding: pad,
-                  isTracked: ctrl.isMeshContestTracked(c.contestId),
-                  onTap: () => showOlympiadDetailSheet(
-                    context,
-                    ctrl,
-                    contest: c,
-                  ),
-                  onToggleTrack: c.liveState(now: now) !=
-                          OlympiadLiveState.finished
-                      ? () => _handlePinContest(context, c, dict)
-                      : null,
-                ),
-              ),
-            ),
-          if (ctrl.canLoadMoreOlympiadCatalog)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: OutlinedButton.icon(
-                onPressed: ctrl.isLoadingMoreCatalog
-                    ? null
-                    : ctrl.loadMoreOlympiadCatalog,
-                icon: ctrl.isLoadingMoreCatalog
-                    ? const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.expand_more_rounded, size: 18),
-                label: Text(
-                  'Загрузить ещё (${allCatalog.length} из ${snap.catalogTotal})',
-                ),
-              ),
-            ),
-        ],
-
+        if (ctrl.settings.showOlympiadDocuments) ...[
         // 5. ОФИЦИАЛЬНЫЕ ПОРТАЛЫ И ДОКУМЕНТЫ (ЦПМ / ВсОШ / МОШ)
         const SizedBox(height: 18),
         const _SectionRow(title: 'ПОРТАЛЫ И ДОКУМЕНТЫ ОЛИМПИАД'),
         Card(
           child: Column(
             children: [
-              if (!ctrl.isDemo) ...[
-                ListTile(
-                  dense: true,
-                  leading: Icon(
-                    Icons.school_outlined,
-                    size: 19,
-                    color: cs.primary,
-                  ),
-                  title: const Text(
-                    'Портал олимпиад МЭШ (school.mos.ru/contests)',
-                    style:
-                        TextStyle(fontSize: 13.2, fontWeight: FontWeight.w600),
-                  ),
-                  trailing: Icon(
-                    Icons.open_in_new_rounded,
-                    size: 16,
-                    color: cs.onSurfaceVariant,
-                  ),
-                  onTap: () => openOlympiadUrl(
-                    context,
-                    ctrl,
-                    url: 'https://school.mos.ru/contests',
-                    title: 'Олимпиады МЭШ',
-                  ),
-                ),
-                Divider(height: 1, color: cs.outlineVariant),
-              ],
               ...List.generate(snap.effectiveDocs.length, (i) {
                 final doc = snap.effectiveDocs[i];
                 return Column(
@@ -828,6 +546,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             ],
           ),
         ),
+        ],
+        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/contests'),
       ],
     );
   }
@@ -1017,6 +737,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
               ),
             ),
           ),
+        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/contests'),
       ],
     );
   }
@@ -1111,6 +832,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
               ),
             ),
           ),
+        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/contests'),
       ],
     );
   }
@@ -2002,7 +1724,7 @@ class _ResultCard extends StatelessWidget {
               ],
 
               // Multi-tour score chips (studentportfolioweb olympiadResult[])
-              if (tours.isNotEmpty) ...[
+              if (resultPage && tours.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
@@ -2277,18 +1999,12 @@ Future<void> showOlympiadDetailSheet(
   AppController ctrl, {
   OlympiadContestItem? contest,
   UnifiedOlympiadResult? unifiedResult,
+  bool? resultPage,
 }) async {
-  await showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (_) => _OlympiadDetailSheet(
-      ctrl: ctrl,
-      contest: contest,
-      unifiedResult: unifiedResult,
-    ),
-  );
+  final joined = unifiedResult ?? ctrl.olympiads.buildUnifiedResults().where((r)=>r.contestId == contest?.contestId).firstOrNull;
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _OlympiadDetailSheet(
+    ctrl:ctrl, contest:contest, unifiedResult:joined, resultPage: resultPage ?? unifiedResult != null,
+  )));
 }
 
 class _OlympiadDetailSheet extends StatefulWidget {
@@ -2296,7 +2012,9 @@ class _OlympiadDetailSheet extends StatefulWidget {
   final OlympiadContestItem? contest;
   final UnifiedOlympiadResult? unifiedResult;
 
+  final bool resultPage;
   const _OlympiadDetailSheet({
+    required this.resultPage,
     required this.ctrl,
     this.contest,
     this.unifiedResult,
@@ -2310,6 +2028,7 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
   OlympiadContestDetail? _detail;
   bool _loadingDetail = false;
   bool _openingDetailsUrl = false;
+  late bool resultPage = widget.resultPage;
 
   String get _contestId {
     final c = widget.contest;
@@ -2331,9 +2050,9 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
     }
   }
 
-  Future<void> _fetchDetail(String cid) async {
+  Future<void> _fetchDetail(String cid, {bool force = false}) async {
     setState(() => _loadingDetail = true);
-    final loaded = await widget.ctrl.loadContestDetail(cid);
+    final loaded = await widget.ctrl.loadContestDetail(cid, force:force);
     if (!mounted) return;
     setState(() {
       if (loaded != null) _detail = loaded;
@@ -2454,26 +2173,16 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
         : (ur?.scoreLabel ?? '');
     final tours = pf?.tourBreakdown ?? const [];
 
-    final webUrl = res != null && d?.resultWebUrl.isNotEmpty == true
-        ? d!.resultWebUrl
-        : (d?.aboutWebUrl.isNotEmpty == true
-            ? d!.aboutWebUrl
-            : (c?.aboutWebUrl.isNotEmpty == true
-                ? c!.aboutWebUrl
-                : (pf?.resultUrl ?? '')));
-
+    final webUrl = _contestId.isNotEmpty ? 'https://school.mos.ru/contests/$_contestId/${resultPage ? 'result' : 'about'}' : '';
+    final organizer = [d?.organizer,pf?.organizators,c?.organizerLabel].whereType<String>().where((s)=>s.isNotEmpty).firstOrNull;
+    final percent = res?.score?.scorePercent ?? ur?.scorePercent;
     final canTrack = liveState != OlympiadLiveState.finished;
     final trackedExisting =
         _contestId.isNotEmpty ? ctrl.trackedForMeshContest(_contestId) : null;
 
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.72,
-      minChildSize: 0.45,
-      maxChildSize: 0.94,
-      builder: (context, scrollCtrl) {
-        return ListView(
-          controller: scrollCtrl,
+    return Scaffold(appBar: AppBar(title: Text(resultPage ? 'Результат олимпиады' : 'Об олимпиаде')),
+      body: RefreshIndicator(onRefresh: () => _fetchDetail(_contestId, force:true), child:ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(18, 2, 18, 28),
           children: [
             if (_loadingDetail)
@@ -2482,6 +2191,9 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
                 child: LinearProgressIndicator(minHeight: 2),
               ),
 
+            Wrap(spacing:8,children:[for(final (value,label) in const [(false,'Об олимпиаде'),(true,'Результаты')]) ChoiceChip(label:Text(label),selected:resultPage==value,onSelected:(_)=>setState(()=>resultPage=value))]),
+            if (!_loadingDetail && d == null && c?.isMeshContest == true && !ctrl.isDemo)
+              const Text('Подробности не получены. Потяните вниз, чтобы повторить.'),
             // Status & award badges
             Wrap(
               spacing: 6,
@@ -2528,27 +2240,33 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
               ],
             ),
 
-            if (address.isNotEmpty ||
-                (pf?.organizators.isNotEmpty ?? false)) ...[
+            if (!resultPage && (address.isNotEmpty || organizer != null)) ...[
               const SizedBox(height: 10),
               if (address.isNotEmpty)
                 Text(
                   'Место проведения: $address',
                   style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                 ),
-              if (pf != null && pf.organizators.isNotEmpty)
+              if (organizer != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
                   child: Text(
-                    'Организатор: ${pf.organizators}',
+                    'Организатор: $organizer',
                     style:
                         TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                   ),
                 ),
             ],
 
+            if (!resultPage && d != null) ...[
+              if(d.coverage.isNotEmpty) Text('Территория участия: ${d.coverage}'),
+              if(d.registrationFrom.isNotEmpty || d.registrationTo.isNotEmpty) Text('Регистрация: ${MeshDateUtils.formatDateRangeRu(d.registrationFrom,d.registrationTo)}'),
+              if(d.duration.isNotEmpty) Text('Длительность тура: ${d.duration} мин'),
+              if(d.entryCode.isNotEmpty) SelectableText('Код участия: ${d.entryCode}'),
+            ],
+            if (resultPage && !_loadingDetail && res == null && scoreLabel.isEmpty) const ListTile(leading:Icon(Icons.hourglass_empty),title:Text('Результат пока не опубликован')),
             // Score & task breakdown block
-            if (scoreLabel.isNotEmpty || res != null) ...[
+            if (resultPage && (scoreLabel.isNotEmpty || res != null)) ...[
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(14),
@@ -2640,6 +2358,8 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
                         ),
                       ),
                     ],
+                    if(percent != null) Text('${(percent * 100).toStringAsFixed(1)} % от максимума'),
+                    for(final t in res?.tasks ?? const <OlympiadTaskScore>[]) ListTile(dense:true,title:Text(t.title),subtitle:Text([t.status, if(t.points!=null) '${t.points}${t.maximum==null?'':' / ${t.maximum}'} б.'].where((s)=>s.isNotEmpty).join(' · '))),
                     if (res?.score != null &&
                         res!.score!.hasTaskBreakdown) ...[
                       const SizedBox(height: 12),
@@ -2673,7 +2393,7 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
             ],
 
             // Multi-tour scores from portfolio
-            if (tours.isNotEmpty) ...[
+            if (resultPage && tours.isNotEmpty) ...[
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(14),
@@ -2799,8 +2519,9 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
               ),
             ],
 
+            if(resultPage && ur?.linkedReward != null) _RewardCard(linked:LinkedOlympiadReward(reward:ur!.linkedReward!,event:pf),padding:12,cs:cs,onOpenFile:(f)=>openOlympiadUrl(context,ctrl,url:f.url,title:f.name)),
             // Appeal info
-            if (appeal != null && appeal.hasAnyInfo) ...[
+            if (resultPage && appeal != null && appeal.hasAnyInfo) ...[
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(13),
@@ -2867,6 +2588,8 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
                         ),
                       ),
                     ],
+                    if(appeal.statement.isNotEmpty) Text('Обращение: ${appeal.statement}'),
+                    if(appeal.conclusion.isNotEmpty) Text('Решение: ${appeal.conclusion}'),
                     if (appeal.appealStatus.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(
@@ -2884,7 +2607,7 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
             ],
 
             // Draft.js rich description + entityMap links
-            if (!parsedDesc.isEmpty) ...[
+            if (!resultPage && !parsedDesc.isEmpty) ...[
               const SizedBox(height: 16),
               Text(
                 'О МЕРОПРИЯТИИ',
@@ -2932,8 +2655,11 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
               ],
             ],
 
+            if (!resultPage && d != null && d.regulation.isNotEmpty) ...[
+              const Text('Регламент'), SelectableText(DraftJsContent.parse(d.regulation).plainText),
+              for(final link in DraftJsContent.parse(d.regulation).links) TextButton(onPressed:()=>openOlympiadUrl(context,ctrl,url:link.url,title:link.label),child:Text(link.label))],
             // Practice / trial tasks
-            if (d != null && d.testContestUrls.isNotEmpty) ...[
+            if (!resultPage && d != null && d.testContestUrls.isNotEmpty) ...[
               const SizedBox(height: 14),
               Text(
                 'ПРОБНЫЕ ЗАДАНИЯ И ПОДГОТОВКА',
@@ -2968,7 +2694,7 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
             ],
 
             // Bottom action buttons
-            if (canTrack || (webUrl.isNotEmpty && !ctrl.isDemo)) ...[
+            if (!resultPage && canTrack) ...[
               const SizedBox(height: 18),
               Wrap(
                 spacing: 10,
@@ -2987,19 +2713,9 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
                               stageCode: d?.stageCode ?? '',
                               place: address,
                             );
-                        final nav = Navigator.of(context);
-                        nav.pop();
-                        showTrackedOlympiadEditorSheet(
-                          nav.context,
-                          ctrl,
-                          existing: trackedExisting,
-                          prefill: trackedExisting == null
-                              ? TrackedOlympiad.fromMeshContest(
-                                  sourceContest,
-                                  dict,
-                                )
-                              : null,
-                        );
+                        if (trackedExisting == null) {
+                          ctrl.saveTrackedOlympiad(TrackedOlympiad.fromMeshContest(sourceContest,dict)).then((_) { if(mounted) setState((){}); });
+                        } else {showTrackedOlympiadEditorSheet(context,ctrl,existing:trackedExisting);}
                       },
                       icon: Icon(
                         trackedExisting != null
@@ -3010,27 +2726,18 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
                       label: Text(
                         trackedExisting != null
                             ? 'Настроить напоминание'
-                            : 'Отслеживать',
+                            : 'Отслеживать и напомнить',
                       ),
                     ),
-                  if (webUrl.isNotEmpty && !ctrl.isDemo)
-                    FilledButton.icon(
-                      onPressed: () => openOlympiadUrl(
-                        context,
-                        ctrl,
-                        url: webUrl,
-                        title: title,
-                      ),
-                      icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                      label: const Text('Открыть в МЭШ'),
-                    ),
+                  if(liveState == OlympiadLiveState.ongoing && !ctrl.isDemo && webUrl.isNotEmpty)
+                    FilledButton.icon(onPressed:()=>openMeshSectionUrl(context,ctrl,title:'Онлайн-тур',
+                      url:d?.launchUrl.isNotEmpty==true ? d!.launchUrl : webUrl),icon:const Icon(Icons.play_arrow),label:const Text('Перейти к выполнению тура')),
                 ],
               ),
             ],
+            NativeWebFallbackFooter(ctrl:ctrl,url:webUrl,label:'Открыть на портале МЭШ (веб-версия)'),
           ],
-        );
-      },
-    );
+        )));
   }
 }
 

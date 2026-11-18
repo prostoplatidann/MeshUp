@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
+import '../../core/models/native_section.dart';
 import '../../core/services/app_updater_service.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
@@ -16,6 +17,8 @@ import 'marks_screen.dart';
 import 'schedule_screen.dart';
 import 'school_screen.dart';
 import 'settings_v15_pages.dart';
+
+part 'profile_controls.dart';
 
 /// Clean, structured «Профиль» hub: Account card + categorized settings sub-pages.
 class SettingsScreen extends StatelessWidget {
@@ -246,14 +249,10 @@ class SettingsScreen extends StatelessWidget {
     final child = prof?.activeChild;
     final synced = ctrl.lastSyncedAt;
 
-    final classAndSchool = [
-      if (child != null && child.className.isNotEmpty) '${child.className} класс',
-      if (child != null && child.schoolShortName.isNotEmpty)
-        child.schoolShortName
-      else if (child != null && child.schoolName.isNotEmpty)
-        child.schoolName,
-    ].join(' · ');
-
+    final school = child?.schoolShortName.isNotEmpty==true ? child!.schoolShortName : child?.schoolName??'';
+    final today = MeshDateUtils.toIsoDate(DateTime.now());
+    final hasToday=ctrl.visits.any((v)=>v.day==today);
+    final known=ctrl.visitsAsOf==today;
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -278,6 +277,7 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
         children: [
+          _SettingsSearch(ctrl),
           // 1. Account hero card -> opens full Account & Profile screen
           Card(
             clipBehavior: Clip.antiAlias,
@@ -328,10 +328,10 @@ class SettingsScreen extends StatelessWidget {
                                   height: 1.2,
                                 ),
                               ),
-                              if (classAndSchool.isNotEmpty) ...[
+                              if (s.showProfileSchoolName && school.isNotEmpty) ...[
                                 const SizedBox(height: 4),
                                 Text(
-                                  classAndSchool,
+                                  school,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -343,14 +343,15 @@ class SettingsScreen extends StatelessWidget {
                               const SizedBox(height: 7),
                               Wrap(
                                 spacing: 6,
-                                runSpacing: 4,
+                                runSpacing: 6,
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  _StatusPill(
+                                  if(s.showProfileRolePill) _StatusPill(
                                     label: _roleLabel(),
                                     color: cs.primary,
                                   ),
-                                  if (!ctrl.isDemo && synced != null)
+                                  if (s.showProfileClassPill && child?.className.isNotEmpty==true) _StatusPill(label:'Класс ${child!.className}',color:cs.secondary),
+                                  if (s.showProfileSyncPill && synced != null)
                                     _StatusPill(
                                       icon: ctrl.isOfflineBanner
                                           ? Icons.cloud_off_rounded
@@ -362,6 +363,10 @@ class SettingsScreen extends StatelessWidget {
                                           ? MeshTheme.markThree
                                           : MeshTheme.markFive,
                                     ),
+                                  if(s.showProfileSchoolPassPill && !(s.hideSchoolPassWhenEmpty && known && !hasToday))
+                                    InkWell(borderRadius:BorderRadius.circular(10),onTap:()=>_schoolPassSheet(context,ctrl),child:_StatusPill(
+                                      icon:hasToday && ctrl.visits.where((v)=>v.day==today).last.exit.isEmpty ? Icons.login : Icons.meeting_room_outlined,
+                                      label:hasToday || known ? SchoolVisit.summary(ctrl.visits,today) : ctrl.loadingVisits?'Загружаем проходы…':'Проходы: нет свежих данных',color:cs.secondary)),
                                 ],
                               ),
                             ],
@@ -420,7 +425,7 @@ class SettingsScreen extends StatelessWidget {
           ),
 
           // Optional quick access to any core tabs hidden from bottom bar
-          if (NavTabId.values.any(
+          if (s.showProfileHiddenTabs && NavTabId.values.any(
             (t) =>
                 t != NavTabId.profile &&
                 t != NavTabId.events &&
@@ -823,7 +828,7 @@ class AccountDetailsPage extends StatelessWidget {
                         runSpacing: 6,
                         alignment: WrapAlignment.center,
                         children: [
-                          _StatusPill(
+                          if(ctrl.settings.showProfileRolePill) _StatusPill(
                             label: ctrl.isDemo
                                 ? 'Демо-режим'
                                 : (isParent
@@ -831,7 +836,7 @@ class AccountDetailsPage extends StatelessWidget {
                                     : 'Аккаунт ученика'),
                             color: cs.primary,
                           ),
-                          if (child != null && child.className.isNotEmpty)
+                          if (ctrl.settings.showProfileClassPill && child != null && child.className.isNotEmpty)
                             _StatusPill(
                               label: 'Класс ${child.className}',
                               color: MeshTheme.markFive,
@@ -1111,6 +1116,8 @@ class AppearanceSettingsPage extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
             children: [
+              _ProfileVisibility(ctrl),
+              WebFallbackSwitch(ctrl:ctrl),
               const _GroupCaption('ТЕМА ОФОРМЛЕНИЯ', topPadding: 4),
               GridView.count(
                 crossAxisCount: 2,
@@ -3013,10 +3020,10 @@ class _StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -3025,14 +3032,14 @@ class _StatusPill extends StatelessWidget {
             Icon(icon, size: 12, color: color),
             const SizedBox(width: 4),
           ],
-          Text(
+          Flexible(child:Text(
             label,
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
               color: color,
             ),
-          ),
+          )),
         ],
       ),
     );

@@ -126,6 +126,34 @@ Future<void> openMeshSectionUrl(
   }
 }
 
+/// Last child of a native section, never a replacement for its content/error state.
+class NativeWebFallbackFooter extends StatelessWidget {
+  final AppController ctrl;
+  final String url;
+  final String label;
+  const NativeWebFallbackFooter({super.key, required this.ctrl, required this.url,
+    this.label = 'Не хватает данных? Открыть страницу в МЭШ'});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(listenable: ctrl, builder: (context, _) {
+    if (!ctrl.settings.showWebFallbackLink || url.isEmpty) return const SizedBox.shrink();
+    return Padding(padding: const EdgeInsets.only(top: 14), child: Center(child: TextButton.icon(
+      onPressed: () => openMeshSectionUrl(context, ctrl, title: 'Веб-версия МЭШ', url: url),
+      icon: const Icon(Icons.open_in_browser, size: 17), label: Text(label, textAlign: TextAlign.center),
+    )));
+  });
+}
+
+class WebFallbackSwitch extends StatelessWidget {
+  final AppController ctrl;
+  const WebFallbackSwitch({super.key, required this.ctrl});
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+    title: const Text('Показывать ссылку на веб-версию МЭШ внизу экранов'),
+    value: ctrl.settings.showWebFallbackLink,
+    onChanged: (v) => ctrl.updateSettings(ctrl.settings.copyWith(showWebFallbackLink: v)),
+  );
+}
+
 class CdzBrowserPage extends StatefulWidget {
   final String title;
   final String initialUrl;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'native_sections.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/theme/mesh_theme.dart';
@@ -380,12 +381,7 @@ class _MarksScreenState extends State<MarksScreen> {
             icon: Icons.auto_stories_rounded,
             title: 'Электронные тетради',
             subtitle: 'Курсы и рабочие тетради Библиотеки МЭШ',
-            onTap: () => openMeshSectionUrl(
-              context,
-              ctrl,
-              title: 'Электронные тетради',
-              url: 'https://uchebnik.mos.ru/courses',
-            ),
+            onTap: () => openNativeSection(context,ctrl,SchoolTileId.meshLibrary, initialTab:4),
           ),
           const SizedBox(height: 8),
         ],
@@ -394,12 +390,7 @@ class _MarksScreenState extends State<MarksScreen> {
             icon: Icons.leaderboard_rounded,
             title: 'Рейтинг в классе',
             subtitle: 'Общий рейтинг и место по предметам',
-            onTap: () => openMeshSectionUrl(
-              context,
-              ctrl,
-              title: 'Рейтинг в классе',
-              url: 'https://school.mos.ru/diary/marks/rating',
-            ),
+            onTap: () => openNativeSection(context,ctrl,SchoolTileId.classRating),
           ),
           const SizedBox(height: 8),
         ],
@@ -408,12 +399,7 @@ class _MarksScreenState extends State<MarksScreen> {
             icon: Icons.assignment_turned_in_outlined,
             title: 'Контрольные, экзамены и навыки',
             subtitle: 'График контрольных, диагностик и освоенных умений',
-            onTap: () => openMeshSectionUrl(
-              context,
-              ctrl,
-              title: 'Контрольные и экзамены',
-              url: 'https://school.mos.ru/diary/study/test-works',
-            ),
+            onTap: () => openNativeSection(context,ctrl,SchoolTileId.testAndExams),
           ),
           const SizedBox(height: 8),
         ],
@@ -865,6 +851,7 @@ class _MarksScreenState extends State<MarksScreen> {
               ),
             );
           }),
+        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/marks/current-marks'),
       ],
     );
   }
@@ -895,6 +882,7 @@ class _MarksScreenState extends State<MarksScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
           ),
+          NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/marks/current-marks'),
         ],
       );
     }
@@ -1165,6 +1153,7 @@ class _MarksScreenState extends State<MarksScreen> {
               ),
             );
           }),
+        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/marks/current-marks'),
       ],
     );
   }

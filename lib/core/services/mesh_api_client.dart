@@ -5,8 +5,11 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../models/auth_session.dart';
 import '../models/mesh_models.dart';
+import '../models/native_section.dart';
 import '../models/olympiad_models.dart';
 import '../utils/date_utils.dart';
+
+part 'native_sections_api.dart';
 
 class MeshApiException implements Exception {
   final int? statusCode;
@@ -154,7 +157,8 @@ class MeshApiClient {
         'Заблокирован запрос с токеном на недоверенный домен',
       );
     }
-    final resp = await _http.get(uri, headers: headers).timeout(timeout);
+    final request = http.Request('GET', uri)..followRedirects = false..headers.addAll(headers);
+    final resp = await _http.send(request).then(http.Response.fromStream).timeout(timeout);
     if (resp.statusCode == 401) {
       throw const MeshApiException(
         'Сессия истекла, выполните вход заново',
@@ -1816,7 +1820,11 @@ class MeshApiClient {
       'Accept': 'application/json',
       if (session.token.isNotEmpty) 'Authorization': 'Bearer ${session.token}',
       'X-Mes-Subsystem': 'constuweb',
-      if (session.cookieHeader.isNotEmpty) 'Cookie': session.cookieHeader,
+      // Scope the portal's current-role cookie to this request only. The
+      // diary/portfolio cookie jar and the user's actual grants do not change.
+      'Cookie': [...session.cookieHeader.split(';').map((c) => c.trim())
+          .where((c) => c.isNotEmpty && !c.startsWith('aupd_current_role=')),
+        'aupd_current_role=19:1'].join('; '),
       if (jsonBody) 'Content-Type': 'application/json',
     };
   }
@@ -1836,7 +1844,7 @@ class MeshApiClient {
   Future<dynamic> _postContestsJson(
     Uri uri,
     AuthSession session,
-    Map<String, dynamic> body, {
+    Object body, {
     Duration timeout = const Duration(seconds: 20),
   }) async {
     if (!isTrustedMeshUri(uri)) {
@@ -2191,8 +2199,30 @@ class MeshApiClient {
         ? Map<String, dynamic>.from(extras[2] as Map)
         : null;
 
-    return OlympiadContestDetail.fromApiJson(
-      Map<String, dynamic>.from(mainDecoded),
+    final info = mainDecoded['commonInfo'];
+    final groupId = info is Map ? int.tryParse('${info['groupId']}') : null;
+    final coverage = info is Map ? info['coverage'] : null;
+    Future<List<String>> lookup(String endpoint, String key) async {
+      final ids = coverage is Map ? coverage[key] : null;
+      if (ids is! List || ids.isEmpty) return [];
+      try {
+        final raw = await _postContestsJson(Uri.parse('$_contestsBase/$endpoint'), session, ids);
+        return OlympiadDictEntry.parseList(raw).map((e) => e.displayName).toList();
+      } catch (_) { return []; }
+    }
+    final lookups = await Future.wait<dynamic>([
+      if (groupId != null) _tryContestsGet(session, '/contest-groups/$groupId/contests-current-registered') else Future.value(null),
+      lookup('districts', 'districtIds'), lookup('organizations', 'organizationIds'),
+    ]);
+    final group = lookups.first;
+    final registrations = group is Map ? group['contestsCurrentParticipantIn'] : null;
+    return OlympiadContestDetail.fromApiJson({
+        ...Map<String, dynamic>.from(mainDecoded),
+        if (registrations is List) 'registrations': [for (final r in registrations.whereType<Map>())
+          {'contestId':r['contestId'], 'contestName':r['contestName'], 'startAt':r['contestStartedAt']}],
+        'coverageLabel': [...lookups[1] as List, ...lookups[2] as List].join(', '),
+        if (extras[0] is Map) 'entryCode': extras[0]['participationCode'],
+      },
       participant: participant,
       result: result,
       appealResponse: appealMap,

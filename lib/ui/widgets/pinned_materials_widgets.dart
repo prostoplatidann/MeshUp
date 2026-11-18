@@ -4,7 +4,8 @@ import '../../core/models/pinned_material.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
-import 'cdz_browser_sheet.dart';
+import '../../core/models/app_settings.dart';
+import '../screens/native_sections.dart';
 
 /// Prompts the user to pin (with editable friendly name) or unpin [attachment]
 /// strictly under [subject].
@@ -485,16 +486,10 @@ class _FinalMarksSheet extends StatelessWidget {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
                 ),
-                if (!ctrl.isDemo)
                   TextButton.icon(
                     onPressed: () {
                       Navigator.pop(ctx);
-                      openMeshSectionUrl(
-                        context,
-                        ctrl,
-                        title: 'Итоговые оценки МЭШ',
-                        url: 'https://school.mos.ru/diary/marks/final-marks',
-                      );
+                      openNativeSection(context,ctrl,SchoolTileId.finalMarks);
                     },
                     icon: const Icon(Icons.open_in_new_rounded, size: 16),
                     label: const Text('По годам'),

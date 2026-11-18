@@ -3,17 +3,20 @@ import '../utils/date_utils.dart';
 class StudentSectionInfo {
   final int id;
   final String name;
+  final int subjectId;
   final bool isFake;
 
   const StudentSectionInfo({
     required this.id,
     required this.name,
+    this.subjectId = 0,
     this.isFake = false,
   });
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        'subjectId':subjectId,
         'isFake': isFake,
       };
 
@@ -21,6 +24,7 @@ class StudentSectionInfo {
     return StudentSectionInfo(
       id: (json['id'] as num?)?.toInt() ?? 0,
       name: (json['name'] ?? '').toString().trim(),
+      subjectId: (json['subject_id'] ?? json['subjectId']) as int? ?? 0,
       isFake: json['is_fake'] == true || json['isFake'] == true,
     );
   }
@@ -34,6 +38,7 @@ class ChildAccount {
   final String middleName;
   final String birthDate;
   final String className;
+  final String classUid;
   final int classUnitId;
   final int schoolId;
   final String schoolName;
@@ -53,6 +58,7 @@ class ChildAccount {
     this.middleName = '',
     this.birthDate = '',
     this.className = '',
+    this.classUid = '',
     this.classUnitId = 0,
     this.schoolId = 0,
     this.schoolName = '',
@@ -95,6 +101,7 @@ class ChildAccount {
       middleName: middleName,
       birthDate: birthDate,
       className: className,
+      classUid:classUid,
       classUnitId: classUnitId,
       schoolId: schoolId,
       schoolName: schoolName,
@@ -116,6 +123,7 @@ class ChildAccount {
         'middleName': middleName,
         'birthDate': birthDate,
         'className': className,
+        'classUid':classUid,
         'classUnitId': classUnitId,
         'schoolId': schoolId,
         'schoolName': schoolName,
@@ -179,6 +187,7 @@ class ChildAccount {
       middleName: (json['middle_name'] ?? json['middleName'] ?? '').toString().trim(),
       birthDate: (json['birth_date'] ?? json['birthDate'] ?? '').toString().trim(),
       className: (json['class_name'] ?? json['className'] ?? '').toString().trim(),
+      classUid: (json['class_uid'] ?? json['classUid'] ?? '').toString(),
       classUnitId: (json['class_unit_id'] as num?)?.toInt() ??
           (json['classUnitId'] as num?)?.toInt() ??
           0,

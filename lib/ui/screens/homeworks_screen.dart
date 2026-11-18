@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'native_sections.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
@@ -291,6 +292,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                             ),
                           ),
                         ],
+                        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/homeworks/homeworks'),
                       ],
                     )
                   : ListView(
@@ -319,6 +321,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                           ),
                           const SizedBox(height: 12),
                         ],
+                        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/homeworks/homeworks'),
                       ],
                     ),
             ),
@@ -380,12 +383,7 @@ class _ProjectsBannerCard extends StatelessWidget {
           style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
         ),
         trailing: Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-        onTap: () => openMeshSectionUrl(
-          context,
-          ctrl,
-          title: 'Проектные работы',
-          url: 'https://school.mos.ru/diary/homeworks/project-works',
-        ),
+        onTap: () => openNativeSection(context,ctrl,SchoolTileId.projectWorks),
       ),
     );
   }

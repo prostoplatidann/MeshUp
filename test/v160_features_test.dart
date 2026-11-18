@@ -1,0 +1,201 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:meshup_app/core/models/app_settings.dart';
+import 'package:meshup_app/core/models/auth_session.dart';
+import 'package:meshup_app/core/models/mesh_models.dart';
+import 'package:meshup_app/core/models/native_section.dart';
+import 'package:meshup_app/core/models/olympiad_models.dart';
+import 'package:meshup_app/core/services/mesh_api_client.dart';
+import 'package:meshup_app/state/app_controller.dart';
+import 'package:meshup_app/ui/widgets/cdz_browser_sheet.dart';
+import 'package:meshup_app/ui/screens/olympiads_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const session = AuthSession(
+    token: 'fixture',
+    cookieHeader: 'aupd_current_role=2:1; example=ok',
+    profileId: 3);
+const guid = '11111111-2222-3333-4444-555555555555';
+const child =
+    ChildAccount(id: 5, contingentGuid: guid, firstName: '', lastName: '');
+http.Response jsonResponse(Object v) =>
+    http.Response.bytes(utf8.encode(jsonEncode(v)), 200);
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('legacy attendance IDs are discarded without restoring hidden tiles',
+      () {
+    final s = AppSettings.fromJson({
+      'schoolTiles': ['attendance', 'classRating'],
+      'enabledMeshExtras': ['schedule_attendance', 'marks_rating'],
+      'showWebFallbackLink': false,
+      'showProfileSyncPill': false,
+      'hideSchoolPassWhenEmpty': true
+    });
+    expect(s.schoolTiles, [SchoolTileId.classRating]);
+    expect(s.enabledMeshExtras, ['marks_rating']);
+    final copy = AppSettings.fromJson(s
+        .copyWith(
+            showProfileSchoolName: false, showScheduleProfileHeader: false)
+        .toJson());
+    expect(copy.showProfileSyncPill, false);
+    expect(copy.showWebFallbackLink, false);
+    expect(copy.hideSchoolPassWhenEmpty, true);
+    expect(copy.showProfileSchoolName, false);
+    expect(copy.showScheduleProfileHeader, false);
+    expect(copy.showProfileSchoolPassPill, true);
+    expect(const AppSettings().enabledOptionalMeshCount, 0);
+  });
+  test(
+      'visits preserve separate intervals; missing exit means in school, not yesterday’s exit',
+      () async {
+    var calls = 0;
+    final api = MeshApiClient(httpClient: MockClient((r) async {
+      calls++;
+      expect(r.url.path, '/api/pass/entrances/v1/visit_durations');
+      expect(r.url.queryParameters['personId'], guid);
+      expect(r.url.queryParameters['to'], '2026-11-18');
+      return jsonResponse({
+        'payload': [
+          {
+            'date': '2026-11-18',
+            'visits': [
+              {'in': '12:20', 'out': null},
+              {'in': '08:14', 'out': '11:00', 'duration': '2 ч 46 мин'}
+            ]
+          },
+          {
+            'date': '2026-11-17',
+            'visits': [
+              {'in': '08:10', 'out': '15:12'}
+            ]
+          }
+        ]
+      });
+    }));
+    final visits =
+        await api.fetchSchoolVisits(session, child, DateTime(2026, 11, 18));
+    expect(calls, 1);
+    expect(visits.length, 3);
+    expect(SchoolVisit.summary(visits, '2026-11-18'), 'Зашёл в школу в 12:20');
+    expect(SchoolVisit.summary(visits, '2026-11-17'),
+        'Зашёл в 08:10 · вышел в 15:12');
+    expect(SchoolVisit.summary(visits, '2026-11-19'), 'Сегодня проходов нет');
+  });
+  test('class average is calculated without retaining classmates', () async {
+    final api = MeshApiClient(httpClient: MockClient((r) async {
+      expect(r.url.queryParameters, {'personId': guid, 'date': '2026-11-18'});
+      expect(r.followRedirects, isFalse);
+      return jsonResponse([
+        {
+          'personId': 'private-classmate',
+          'rank': {'averageMarkFive': 4}
+        },
+        {
+          'personId': guid,
+          'rank': {'averageMarkFive': 5, 'rankPlace': 2},
+          'previousRank': {'rankPlace': 4}
+        }
+      ]);
+    }));
+    final r = (await api.fetchNativeFeed(session, child, MeshFeed.ranking,
+            date: DateTime(2026, 11, 18)))
+        .single;
+    expect(r.facts['Средний по классу'], '4.50');
+    expect(r.facts['Изменение'], '+2');
+    expect(jsonEncode(r.toJson()), isNot(contains('private-classmate')));
+  });
+  test('catalog years, role cookie & real optional score/appeal shape',
+      () async {
+    expect(OlympiadDictEntry.parseList([2026]).single.name, '2026/2027');
+    final api = MeshApiClient(httpClient: MockClient((r) async {
+      expect(r.headers['cookie'], 'example=ok; aupd_current_role=19:1');
+      expect(r.headers['x-mes-subsystem'], 'constuweb');
+      return jsonResponse({
+        'hiddenTotal': 1,
+        'page': {
+          'content': [
+            {'contestId': 'c1', 'contestName': 'Тур'}
+          ]
+        }
+      });
+    }));
+    expect((await api.fetchContestsOverview(session)).items.single.contestId,
+        'c1');
+    final result = OlympiadResultModel.fromApiPayload({
+      'hasResult': true,
+      'resultModel': {
+        'score': {'mark': 5, 'markScale': 10},
+        'tasks': [
+          {'score': 1, 'maxScore': 2}
+        ]
+      }
+    })!;
+    expect(result.score!.scorePercent, .5);
+    expect(OlympiadResultModel.fromJson(result.toJson()).tasks.single.status,
+        'Частично');
+    expect(OlympiadResultModel.fromApiPayload({'hasResult': false}), isNull);
+    expect(
+        OlympiadAppealConfig.fromJson({}, appealResponse: {
+          'appealSummaryStatus': 'Рассмотрена',
+          'conclusion': 'Балл изменён'
+        }).conclusion,
+        'Балл изменён');
+  });
+  test('historical marks use the active UUID and actual portfolio envelope',
+      () async {
+    final api = MeshApiClient(httpClient: MockClient((r) async {
+      expect(r.url.path,
+          '/portfolio/app/persons/$guid/academic-performance/final-mark');
+      expect(r.headers['x-mes-subsystem'], 'studentportfolioweb');
+      return jsonResponse({
+        'data': [
+          {
+            'yearTitle': '2025-2026',
+            'educationLevel': 'ООО',
+            'subjects': [
+              {'name': 'Физика', 'yearValue': '5'}
+            ]
+          }
+        ]
+      });
+    }));
+    final r = (await api.fetchNativeFeed(session, child, MeshFeed.markHistory,
+            date: DateTime.now()))
+        .single;
+    expect(r.year, '2025/2026');
+    expect(r.kind, 'ООО');
+    expect(r.facts['Год'], '5');
+  });
+  testWidgets('web fallback can be turned off without hiding native content',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final c = AppController();
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: NativeWebFallbackFooter(
+                ctrl: c, url: 'https://school.mos.ru/contests'))));
+    expect(find.byType(TextButton), findsOneWidget);
+    await c.updateSettings(c.settings.copyWith(showWebFallbackLink: false));
+    await tester.pump();
+    expect(find.byType(TextButton), findsNothing);
+  });
+  testWidgets('portal works in demo, including native result deep links',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final c = AppController();
+    await c.enterDemoMode();
+    await tester.pumpWidget(MaterialApp(home: ContestPortalScreen(ctrl: c)));
+    await tester.pumpAndSettle();
+    expect(find.text('Портал олимпиад МЭШ'), findsOneWidget);
+    expect(find.text('Мои олимпиады и регистрации'), findsOneWidget);
+    final item = c.olympiads.allMeshContests.first;
+    openOlympiadUrl(tester.element(find.byType(ContestPortalScreen)), c,
+        url: item.resultWebUrl, title: item.contestName);
+    await tester.pumpAndSettle();
+    expect(find.text('Результат олимпиады'), findsOneWidget);
+    expect(find.byType(CdzBrowserPage), findsNothing);
+  });
+}

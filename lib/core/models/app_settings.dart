@@ -180,7 +180,6 @@ enum SchoolTileId {
   subgroups,
 
   // --- Optional MESH subsystems from captured API (disabled by default) ---
-  attendance,
   classRating,
   finalMarks,
   meshLibrary,
@@ -215,8 +214,6 @@ extension SchoolTileMeta on SchoolTileId {
         return 'Кружки и секции';
       case SchoolTileId.subgroups:
         return 'Учебные подгруппы';
-      case SchoolTileId.attendance:
-        return 'Посещаемость (проход и выход)';
       case SchoolTileId.classRating:
         return 'Рейтинг в классе';
       case SchoolTileId.finalMarks:
@@ -262,8 +259,6 @@ extension SchoolTileMeta on SchoolTileId {
         return 'Записи в кружки и объединения доп. образования';
       case SchoolTileId.subgroups:
         return 'Список профильных и языковых подгрупп класса';
-      case SchoolTileId.attendance:
-        return 'Время входа/выхода по карте «Москвёнок» и пропуски';
       case SchoolTileId.classRating:
         return 'Место по среднему баллу в классе и по отдельным предметам';
       case SchoolTileId.finalMarks:
@@ -298,8 +293,6 @@ extension SchoolTileMeta on SchoolTileId {
   /// Authenticated MESH web URL for optional captured subsystems.
   String? get meshWebUrl {
     switch (this) {
-      case SchoolTileId.attendance:
-        return 'https://school.mos.ru/diary/school/attendance';
       case SchoolTileId.classRating:
         return 'https://school.mos.ru/diary/marks/rating';
       case SchoolTileId.finalMarks:
@@ -353,7 +346,6 @@ class MeshExtraShortcut {
   static const String marksRating = 'marks_rating';
   static const String marksExamsDebts = 'marks_exams_debts';
   static const String homeworksProjects = 'homeworks_projects';
-  static const String scheduleAttendance = 'schedule_attendance';
   static const String scheduleYearCalendar = 'schedule_year_calendar';
 
   static const List<MeshExtraShortcut> all = [
@@ -380,12 +372,6 @@ class MeshExtraShortcut {
       title: '«Проектные работы» во вкладке «Задания»',
       subtitle: 'Плашка школьных индивидуальных и групповых проектов',
       url: 'https://school.mos.ru/diary/homeworks/project-works',
-    ),
-    MeshExtraShortcut(
-      id: scheduleAttendance,
-      title: 'Кнопка «Посещаемость» в «Расписании»',
-      subtitle: 'Быстрое открытие журнала прохода и выхода по карте «Москвёнок»',
-      url: 'https://school.mos.ru/diary/school/attendance',
     ),
     MeshExtraShortcut(
       id: scheduleYearCalendar,
@@ -543,6 +529,19 @@ class AppSettings {
   final List<String> enabledMeshExtras;
 
   // Schedule, after-school events & ЦДЗ display
+  final bool showProfileSyncPill;
+  final bool showProfileSchoolPassPill;
+  final bool hideSchoolPassWhenEmpty;
+  final bool showProfileRolePill;
+  final bool showProfileClassPill;
+  final bool showProfileSchoolName;
+  final bool showScheduleProfileHeader;
+  final bool showWebFallbackLink;
+  final bool showOlympiadTracker;
+  final bool showOlympiadLive;
+  final bool showOlympiadUpcoming;
+  final bool showOlympiadDocuments;
+  final bool showProfileHiddenTabs;
   final bool showBreaks;
   final bool showLessonTimer;
   final bool showLessonTopicOnCard;
@@ -614,6 +613,19 @@ class AppSettings {
     this.navTabs = defaultNavTabs,
     this.schoolTiles = defaultSchoolTiles,
     this.enabledMeshExtras = const [],
+    this.showProfileSyncPill = true,
+    this.showProfileSchoolPassPill = true,
+    this.hideSchoolPassWhenEmpty = false,
+    this.showProfileRolePill = true,
+    this.showProfileClassPill = true,
+    this.showProfileSchoolName = true,
+    this.showScheduleProfileHeader = true,
+    this.showWebFallbackLink = true,
+    this.showOlympiadTracker = true,
+    this.showOlympiadLive = true,
+    this.showOlympiadUpcoming = true,
+    this.showOlympiadDocuments = true,
+    this.showProfileHiddenTabs = true,
     this.showBreaks = true,
     this.showLessonTimer = true,
     this.showLessonTopicOnCard = false,
@@ -757,6 +769,19 @@ class AppSettings {
     List<NavTabId>? navTabs,
     List<SchoolTileId>? schoolTiles,
     List<String>? enabledMeshExtras,
+    bool? showProfileSyncPill,
+    bool? showProfileSchoolPassPill,
+    bool? hideSchoolPassWhenEmpty,
+    bool? showProfileRolePill,
+    bool? showProfileClassPill,
+    bool? showProfileSchoolName,
+    bool? showScheduleProfileHeader,
+    bool? showWebFallbackLink,
+    bool? showOlympiadTracker,
+    bool? showOlympiadLive,
+    bool? showOlympiadUpcoming,
+    bool? showOlympiadDocuments,
+    bool? showProfileHiddenTabs,
     bool? showBreaks,
     bool? showLessonTimer,
     bool? showLessonTopicOnCard,
@@ -829,6 +854,19 @@ class AppSettings {
           ? sanitizeSchoolTiles(schoolTiles)
           : this.schoolTiles,
       enabledMeshExtras: enabledMeshExtras ?? this.enabledMeshExtras,
+      showProfileSyncPill: showProfileSyncPill ?? this.showProfileSyncPill,
+      showProfileSchoolPassPill: showProfileSchoolPassPill ?? this.showProfileSchoolPassPill,
+      hideSchoolPassWhenEmpty: hideSchoolPassWhenEmpty ?? this.hideSchoolPassWhenEmpty,
+      showProfileRolePill: showProfileRolePill ?? this.showProfileRolePill,
+      showProfileClassPill: showProfileClassPill ?? this.showProfileClassPill,
+      showProfileSchoolName: showProfileSchoolName ?? this.showProfileSchoolName,
+      showScheduleProfileHeader: showScheduleProfileHeader ?? this.showScheduleProfileHeader,
+      showWebFallbackLink: showWebFallbackLink ?? this.showWebFallbackLink,
+      showOlympiadTracker: showOlympiadTracker ?? this.showOlympiadTracker,
+      showOlympiadLive: showOlympiadLive ?? this.showOlympiadLive,
+      showOlympiadUpcoming: showOlympiadUpcoming ?? this.showOlympiadUpcoming,
+      showOlympiadDocuments: showOlympiadDocuments ?? this.showOlympiadDocuments,
+      showProfileHiddenTabs: showProfileHiddenTabs ?? this.showProfileHiddenTabs,
       showBreaks: showBreaks ?? this.showBreaks,
       showLessonTimer: showLessonTimer ?? this.showLessonTimer,
       showLessonTopicOnCard:
@@ -939,6 +977,19 @@ class AppSettings {
         'navTabs': navTabs.map((t) => t.name).toList(),
         'schoolTiles': schoolTiles.map((t) => t.name).toList(),
         'enabledMeshExtras': enabledMeshExtras,
+        'showProfileSyncPill': showProfileSyncPill,
+        'showProfileSchoolPassPill': showProfileSchoolPassPill,
+        'hideSchoolPassWhenEmpty': hideSchoolPassWhenEmpty,
+        'showProfileRolePill': showProfileRolePill,
+        'showProfileClassPill': showProfileClassPill,
+        'showProfileSchoolName': showProfileSchoolName,
+        'showScheduleProfileHeader': showScheduleProfileHeader,
+        'showWebFallbackLink': showWebFallbackLink,
+        'showOlympiadTracker': showOlympiadTracker,
+        'showOlympiadLive': showOlympiadLive,
+        'showOlympiadUpcoming': showOlympiadUpcoming,
+        'showOlympiadDocuments': showOlympiadDocuments,
+        'showProfileHiddenTabs': showProfileHiddenTabs,
         'showBreaks': showBreaks,
         'showLessonTimer': showLessonTimer,
         'showLessonTopicOnCard': showLessonTopicOnCard,
@@ -1128,6 +1179,19 @@ class AppSettings {
       navTabs: parsedNav,
       schoolTiles: parsedSchoolTiles,
       enabledMeshExtras: List.unmodifiable(parsedExtras),
+      showProfileSyncPill: readBool('showProfileSyncPill', true),
+      showProfileSchoolPassPill: readBool('showProfileSchoolPassPill', true),
+      hideSchoolPassWhenEmpty: readBool('hideSchoolPassWhenEmpty', false),
+      showProfileRolePill: readBool('showProfileRolePill', true),
+      showProfileClassPill: readBool('showProfileClassPill', true),
+      showProfileSchoolName: readBool('showProfileSchoolName', true),
+      showScheduleProfileHeader: readBool('showScheduleProfileHeader', true),
+      showWebFallbackLink: readBool('showWebFallbackLink', true),
+      showOlympiadTracker: readBool('showOlympiadTracker', true),
+      showOlympiadLive: readBool('showOlympiadLive', true),
+      showOlympiadUpcoming: readBool('showOlympiadUpcoming', true),
+      showOlympiadDocuments: readBool('showOlympiadDocuments', true),
+      showProfileHiddenTabs: readBool('showProfileHiddenTabs', true),
       showBreaks: readBool('showBreaks', true),
       showLessonTimer: readBool('showLessonTimer', true),
       showLessonTopicOnCard: readBool('showLessonTopicOnCard', false),

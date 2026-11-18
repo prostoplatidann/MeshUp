@@ -278,7 +278,7 @@ void main() {
             SchoolTileId.olympiads,
             SchoolTileId.moskvenokBalance,
             SchoolTileId.foodMenu,
-            SchoolTileId.attendance,
+            SchoolTileId.bookFund,
           ],
           enabledMeshExtras: const [MeshExtraShortcut.marksWorkbooks],
           subjectAttestationOverrides: {
@@ -323,14 +323,14 @@ void main() {
       expect(jsonStr, isNot(contains('content://media/')));
 
       final parsed = SettingsBackupBundle.parse(jsonStr);
-      expect(parsed.appVersion, '1.5.0');
+      expect(parsed.appVersion, '1.6.0');
       expect(parsed.settings.themePreset, ThemePresetId.midnight);
       expect(parsed.settings.customBlockColor, 0xFF151C28);
       expect(parsed.settings.schoolTiles, [
         SchoolTileId.olympiads,
         SchoolTileId.moskvenokBalance,
         SchoolTileId.foodMenu,
-        SchoolTileId.attendance,
+        SchoolTileId.bookFund,
       ]);
       expect(
         parsed.settings.isMeshExtraEnabled(MeshExtraShortcut.marksWorkbooks),

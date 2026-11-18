@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'native_sections.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
-import '../widgets/pinned_materials_widgets.dart';
 import 'olympiads_screen.dart';
 
 IconData iconForSchoolTile(SchoolTileId tile) {
@@ -22,8 +22,6 @@ IconData iconForSchoolTile(SchoolTileId tile) {
       return Icons.auto_awesome_outlined;
     case SchoolTileId.subgroups:
       return Icons.groups_2_outlined;
-    case SchoolTileId.attendance:
-      return Icons.badge_outlined;
     case SchoolTileId.classRating:
       return Icons.leaderboard_rounded;
     case SchoolTileId.finalMarks:
@@ -413,8 +411,7 @@ class SchoolScreen extends StatelessWidget {
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
-          children: tileWidgets.isEmpty
-              ? [
+          children: [if (tileWidgets.isEmpty) ...[
                   const SizedBox(height: 56),
                   Icon(
                     Icons.dashboard_customize_outlined,
@@ -439,8 +436,7 @@ class SchoolScreen extends StatelessWidget {
                       label: const Text('Добавить плитки'),
                     ),
                   ),
-                ]
-              : tileWidgets,
+                ] else ...tileWidgets, NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/school/about-school')],
         ),
       ),
     );
@@ -796,7 +792,7 @@ class SchoolScreen extends StatelessWidget {
             ),
             trailing:
                 Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-            onTap: () => showFinalMarksSummarySheet(context, ctrl),
+            onTap: () => openNativeSection(context,ctrl,tile),
           ),
         );
 
@@ -831,12 +827,7 @@ class SchoolScreen extends StatelessWidget {
             ),
             trailing:
                 Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-            onTap: () => openMeshSectionUrl(
-              context,
-              ctrl,
-              title: tile.title,
-              url: url,
-            ),
+            onTap: () => openNativeSection(context,ctrl,tile),
           ),
         );
     }

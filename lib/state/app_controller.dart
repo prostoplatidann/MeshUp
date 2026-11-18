@@ -9,6 +9,7 @@ import '../core/models/app_settings.dart';
 import '../core/models/auth_session.dart';
 import '../core/models/custom_event.dart';
 import '../core/models/mesh_models.dart';
+import '../core/models/native_section.dart';
 import '../core/models/olympiad_models.dart';
 import '../core/models/pinned_material.dart';
 import '../core/services/app_updater_service.dart';
@@ -38,6 +39,48 @@ class AppController extends ChangeNotifier {
   final SettingsService _storage;
   final MeshApiClient _api;
   final AppUpdaterService _updater;
+
+  final _nativeFeeds = <String,SectionSnapshot>{};
+  int _nativeEpoch = 0;
+  List<SchoolVisit> _visits = const [];
+  List<SchoolVisit> get visits => List.unmodifiable(_visits);
+  String visitsAsOf = '';
+  String? visitsError;
+  bool loadingVisits = false;
+  void _resetNativeData() {
+    _nativeEpoch++; _nativeFeeds.clear(); _visits=const []; visitsAsOf=''; visitsError=null; loadingVisits=false;
+  }
+  String _feedKey(MeshFeed f,DateTime date,int group,int page) =>
+    '${_profile?.profileId}:${activeChild?.id}:${activeChild?.contingentGuid}:${f.name}:$group:$page:'
+    '${const {MeshFeed.ranking,MeshFeed.subjectRanks,MeshFeed.rankHistory}.contains(f)?MeshDateUtils.toIsoDate(date):''}';
+  SectionSnapshot? cachedFeed(MeshFeed f,DateTime date,int group,int page) => _nativeFeeds[_feedKey(f,date,group,page)];
+  Future<void> refreshNativeFeed(MeshFeed feed,DateTime date,int group,int page) async {
+    final s=_session, child=activeChild, epoch=_nativeEpoch;
+    if(s==null || child==null) throw const MeshApiException('Профиль ещё не загружен');
+    final key=_feedKey(feed,date,group,page);
+    final rows=feed==MeshFeed.help ? meshHelpEntries : s.isDemo ? DemoData.nativeFeed(feed,date,group) :
+        await _api.fetchNativeFeed(s,child,feed,date:date,groupId:group,page:page);
+    if(epoch!=_nativeEpoch || key!=_feedKey(feed,date,group,page)) return;
+    _nativeFeeds.remove(key);
+    _nativeFeeds[key]=SectionSnapshot(rows.where((r)=>r.title.isNotEmpty).toList(),DateTime.now().millisecondsSinceEpoch);
+    if(_nativeFeeds.length>72) _nativeFeeds.remove(_nativeFeeds.keys.first);
+    notifyListeners();
+    if(!s.isDemo) await _persistCache();
+  }
+  Future<void> refreshSchoolVisits() async {
+    final s=_session, child=activeChild, epoch=_nativeEpoch;
+    if(s==null || child==null || loadingVisits || !_settings.showProfileSchoolPassPill) return;
+    final today=DateTime.now();
+    loadingVisits=true; visitsError=null; notifyListeners();
+    try {
+      final fresh=s.isDemo ? DemoData.schoolVisits(today) : await _api.fetchSchoolVisits(s,child,today);
+      if(epoch!=_nativeEpoch || child.id!=activeChild?.id) return;
+      _visits=fresh; visitsAsOf=MeshDateUtils.toIsoDate(today);
+      if(!s.isDemo) await _persistCache();
+    } catch (_) {
+      if(epoch==_nativeEpoch) visitsError='Не удалось обновить проходы в школу';
+    } finally {if(epoch==_nativeEpoch){loadingVisits=false; notifyListeners();}}
+  }
 
   AppSettings _settings = const AppSettings();
   AuthSession? _session;
@@ -254,6 +297,8 @@ class AppController extends ChangeNotifier {
   List<SubjectMarksSummary> get subjects => _subjects;
   MealBalance? get mealBalance => _mealBalance;
 
+  Iterable<LessonItem> get cachedLessons => _lessonsByDate.values.expand((day)=>day);
+
   List<LessonItem> lessonsForDate(String isoDate) {
     final raw = _lessonsByDate[isoDate] ?? const [];
     if (raw.isEmpty) return const [];
@@ -333,6 +378,9 @@ class AppController extends ChangeNotifier {
         if (_settings.offlineCacheEnabled) {
           final cache = await _storage.loadCache();
           _profile = cache.profile;
+          if(cache.profile?.effectiveStudentId == _session?.studentId){
+            _nativeFeeds.addAll(cache.nativeFeeds); _visits=cache.visits; visitsAsOf=cache.visitsAsOf;
+          }
           _lessonsByDate.addAll(cache.lessonsByDate);
           _homeworks = cache.homeworks;
           _subjects = cache.subjects;
@@ -368,6 +416,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> updateSettings(AppSettings next) async {
+    final passEnabled = !_settings.showProfileSchoolPassPill && next.showProfileSchoolPassPill;
     final foodToggledOn = !_settings.food.enabled && next.food.enabled;
     final secureChanged = _settings.hideInRecents != next.hideInRecents;
     final notifChanged =
@@ -390,6 +439,7 @@ class AppController extends ChangeNotifier {
     } else if (cacheEnabled && isAuthenticated && !isDemo) {
       unawaited(_persistCache(markSyncedNow: false));
     }
+    if(passEnabled) unawaited(refreshSchoolVisits());
     if (foodToggledOn && isAuthenticated && !isDemo) {
       unawaited(_loadMealsForWeek(_selectedDate));
     }
@@ -647,6 +697,7 @@ class AppController extends ChangeNotifier {
       notifyListeners();
     }
 
+    final epoch = _nativeEpoch;
     try {
       final guid = _effectiveGuid;
       final fresh = await _api.fetchOlympiadsSnapshot(
@@ -654,7 +705,7 @@ class AppController extends ChangeNotifier {
         personGuid: guid,
         previous: _olympiads,
       );
-      if (_session?.token != s.token) return;
+      if (epoch != _nativeEpoch || _session?.token != s.token) return;
       _olympiads = fresh;
       _olympiadCatalogPage = 0;
       if (!fresh.contestsAvailable &&
@@ -687,6 +738,7 @@ class AppController extends ChangeNotifier {
       return;
     }
 
+    final epoch = _nativeEpoch;
     _isLoadingMoreCatalog = true;
     notifyListeners();
     try {
@@ -696,7 +748,7 @@ class AppController extends ChangeNotifier {
         pageNumber: nextPage,
         pageSize: 50,
       );
-      if (_session?.token != s.token) return;
+      if (epoch != _nativeEpoch || _session?.token != s.token) return;
       if (res.ok && res.items.isNotEmpty) {
         final seen = <String>{
           for (final c in _olympiads.catalogContests) c.contestId,
@@ -733,6 +785,7 @@ class AppController extends ChangeNotifier {
     if (contestId.isEmpty || !OlympiadParsing.isSafePathSegmentId(contestId)) {
       return null;
     }
+    final epoch = _nativeEpoch;
     final cached = _olympiads.cachedDetails[contestId];
     final s = _session;
     if (s == null || !s.isAuthenticated) return cached;
@@ -744,6 +797,7 @@ class AppController extends ChangeNotifier {
 
     try {
       final detail = await _api.fetchContestDetail(s, contestId);
+      if(epoch!=_nativeEpoch) return null;
       if (_session?.token == s.token) {
         _olympiads = _olympiads.withCachedDetail(detail);
         notifyListeners();
@@ -785,9 +839,6 @@ class AppController extends ChangeNotifier {
       );
       if (resolved != null && resolved.isNotEmpty) return resolved;
     } catch (_) {}
-    if (OlympiadParsing.isSafePathSegmentId(contestId)) {
-      return 'https://school.mos.ru/contests/$contestId/result';
-    }
     return null;
   }
 
@@ -936,6 +987,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> clearOfflineCache() async {
+    _nativeFeeds.clear();
     await _storage.clearCache();
     _cacheSizeBytes = 0;
     notifyListeners();
@@ -980,6 +1032,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> enterDemoMode() async {
+    _resetNativeData();
     _session = AuthSession(
       token: 'demo',
       isDemo: true,
@@ -1000,6 +1053,7 @@ class AppController extends ChangeNotifier {
 
   void _populateDemoData(DateTime anchor) {
     _profile = DemoData.profile();
+    final now=DateTime.now(); _visits=DemoData.schoolVisits(now); visitsAsOf=MeshDateUtils.toIsoDate(now);
     _lessonsByDate
       ..clear()
       ..addAll(DemoData.weekLessons(anchor));
@@ -1038,6 +1092,7 @@ class AppController extends ChangeNotifier {
             ? prof.effectiveGuid
             : newSession.personGuid,
       );
+      _resetNativeData();
       _session = enriched;
       _profile = prof;
       _lessonsByDate.clear();
@@ -1073,6 +1128,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _resetNativeData();
     _session = null;
     _profile = null;
     _lessonsByDate.clear();
@@ -1112,6 +1168,7 @@ class AppController extends ChangeNotifier {
     final p = _profile;
     if (p == null || index < 0 || index >= p.children.length) return;
     if (index == p.selectedChildIndex) return;
+    _resetNativeData();
     _profile = p.copyWith(selectedChildIndex: index);
     final child = _profile!.activeChild;
     if (_session != null && child != null) {
@@ -1209,6 +1266,7 @@ class AppController extends ChangeNotifier {
         _authExpiredNotice = false;
       }
 
+      unawaited(refreshSchoolVisits());
       final activeSession = _session!;
       final studentId = _effectiveStudentId;
       final guid = _effectiveGuid;
@@ -2241,7 +2299,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> _persistCache({bool markSyncedNow = false}) async {
     if (isDemo) return;
-    if (markSyncedNow || _lastSyncedAtMs == 0) {
+    if (markSyncedNow) {
       _lastSyncedAtMs = DateTime.now().millisecondsSinceEpoch;
     }
     if (!_settings.offlineCacheEnabled) return;
@@ -2254,6 +2312,7 @@ class AppController extends ChangeNotifier {
         mealsByDate: _mealsByDate,
         mealBalance: _mealBalance,
         olympiads: _olympiads,
+        nativeFeeds: Map.of(_nativeFeeds), visits:_visits, visitsAsOf:visitsAsOf,
         updatedAtMs: _lastSyncedAtMs,
       ),
     );
