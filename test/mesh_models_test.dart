@@ -201,16 +201,16 @@ void main() {
         {
           'content': [
             {
-              'status': 'passed',
-              'total_score': 6,
+              'status': 2,
+              'score': 6,
               'max_score': 10,
-              'time_spent': 240,
+              'duration': 240,
             },
             {
-              'status': 'passed',
-              'total_score': 9,
+              'status': 2,
+              'score': 9,
               'max_score': 10,
-              'time_spent': 310,
+              'duration': 310,
             },
           ],
         },
@@ -218,7 +218,7 @@ void main() {
       );
       expect(res, isNotNull);
       expect(res!.isCompleted, isTrue);
-      expect(res.scoreText, '9/10');
+      expect(res.badgeText, '9/10 (90%)');
       expect(res.percent, 90);
     });
   });
