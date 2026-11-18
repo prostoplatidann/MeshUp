@@ -160,8 +160,8 @@ class _RuleEditorState extends State<_RuleEditor> {
 
   static String _hex(int argb) =>
       '#${(argb & 0xffffff).toRadixString(16).padLeft(6, '0').toUpperCase()}';
-  int? get _color {
-    final value = hex.text.trim();
+  static int? _parseColor(String raw) {
+    final value = raw.trim();
     if (!RegExp(r'^#?[0-9a-fA-F]{6}$').hasMatch(value)) return null;
     return 0xff000000 | int.parse(value.replaceFirst('#', ''), radix: 16);
   }
@@ -193,7 +193,7 @@ class _RuleEditorState extends State<_RuleEditor> {
         number: target.hasNumber ? int.tryParse(number.text.trim()) : null,
         title: target.hasTitle ? title.text.trim() : '',
         startTime: target.hasTitle ? time.text.trim() : '',
-        color: _color,
+        color: _parseColor(hex.text),
         enabled: original?.enabled ?? true);
     final s = widget.ctrl.settings;
     final others =
@@ -231,7 +231,7 @@ class _RuleEditorState extends State<_RuleEditor> {
   @override
   Widget build(BuildContext context) {
     final s = widget.ctrl.settings;
-    final color = _color;
+    final color = _parseColor(hex.text);
     final preview = color == null
         ? MeshTheme.frameColor(
             s, const BlockFrameRule(FrameTarget.lesson, FrameWhen.daily))!
@@ -251,157 +251,186 @@ class _RuleEditorState extends State<_RuleEditor> {
       body: SafeArea(
           child: Form(
               key: _form,
-              child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        DropdownButtonFormField<FrameTarget>(
-                            initialValue: target,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                                labelText: 'Что обводить'),
-                            items: [
-                              for (final t in FrameTarget.values)
-                                DropdownMenuItem(value: t, child: Text(t.label))
-                            ],
-                            onChanged: (v) {
-                              if (v != null)
-                                setState(() {
-                                  target = v;
-                                  if (v != FrameTarget.lesson &&
-                                      when == FrameWhen.activeLesson)
-                                    when = FrameWhen.today;
-                                  number.clear();
-                                  title.clear();
-                                  time.clear();
-                                  message = null;
-                                });
-                            }),
-                        const SizedBox(height: 16),
-                        DropdownButtonFormField<FrameWhen>(
-                            key: ValueKey(target),
-                            initialValue: when,
-                            isExpanded: true,
-                            decoration:
-                                const InputDecoration(labelText: 'Когда'),
-                            items: [
-                              for (final w in FrameWhen.values)
-                                if (target == FrameTarget.lesson ||
-                                    w != FrameWhen.activeLesson)
-                                  DropdownMenuItem(
-                                      value: w, child: Text(w.label))
-                            ],
-                            onChanged: (v) {
-                              if (v != null)
-                                setState(() {
-                                  when = v;
-                                  message = null;
-                                });
-                            }),
-                        if (when == FrameWhen.once)
-                          ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.event_outlined),
-                              title: Text(MeshDateUtils.formatRuDate(
-                                  MeshDateUtils.toIsoDate(day))),
-                              subtitle: const Text('Выбрать дату'),
-                              onTap: _pickDate),
-                        if (when == FrameWhen.weekly)
-                          Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Wrap(spacing: 5, children: [
-                                for (final (i, label)
-                                    in BlockFrameRule.weekdayLabels.indexed)
-                                  ChoiceChip(
-                                      label: Text(label),
-                                      selected: weekday == i + 1,
-                                      onSelected: (_) =>
-                                          setState(() => weekday = i + 1)),
-                              ])),
-                        if (target.hasNumber)
-                          Padding(
-                              padding: const EdgeInsets.only(top: 16),
-                              child: TextFormField(
-                                  controller: number,
-                                  keyboardType: TextInputType.number,
-                                  decoration: InputDecoration(
-                                      labelText: target == FrameTarget.lesson
-                                          ? 'Номер урока'
-                                          : 'Номер перемены',
-                                      helperText: 'Пусто — любой номер'),
-                                  validator: (v) {
-                                    final value = (v ?? '').trim();
-                                    final n = int.tryParse(value);
-                                    return value.isEmpty ||
-                                            (n != null && n >= 1 && n <= 99)
-                                        ? null
-                                        : 'Введите номер от 1 до 99';
-                                  })),
-                        if (target.hasTitle)
-                          Padding(
-                              padding: const EdgeInsets.only(top: 16),
-                              child: TextFormField(
-                                  controller: title,
-                                  maxLength: 160,
-                                  decoration: InputDecoration(
-                                      labelText: target == FrameTarget.lesson
-                                          ? 'Предмет'
-                                          : 'Название события',
-                                      helperText:
-                                          'Точное название или пусто — любое'))),
-                        const SizedBox(height: 16),
-                        if (target.hasTitle)
-                          Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: TextFormField(
-                                  controller: time,
-                                  decoration: const InputDecoration(
-                                      labelText: 'Время начала',
-                                      hintText: '08:30',
-                                      helperText: 'Пусто — любое время'),
-                                  validator: (v) => (v ?? '').trim().isEmpty ||
-                                          BlockFrameRule.validTime(v!.trim())
-                                      ? null
-                                      : 'Укажите время в формате ЧЧ:ММ')),
-                        TextFormField(
-                            controller: hex,
-                            autocorrect: false,
-                            onChanged: (_) => setState(() {}),
-                            decoration: const InputDecoration(
-                                labelText: 'Цвет рамки',
-                                hintText: '#7B8BF5',
-                                helperText:
-                                    'Любой цвет #RRGGBB. Пусто — цвет темы.'),
-                            validator: (_) =>
-                                hex.text.trim().isEmpty || color != null
-                                    ? null
-                                    : 'Пример цвета: #12A4EF'),
-                        const SizedBox(height: 8),
-                        Wrap(spacing: 4, children: [
-                          for (final swatch in MeshTheme.frameSwatches)
-                            IconButton(
-                                tooltip: _hex(swatch.toARGB32()),
-                                icon: Icon(Icons.circle, color: swatch),
-                                onPressed: () => setState(
-                                    () => hex.text = _hex(swatch.toARGB32())))
-                        ]),
-                        Card(
-                            shape: MeshTheme.blockShape(s, frame: preview),
-                            child: const ListTile(
-                                title: Text('Так будет выглядеть рамка'))),
-                        const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: Text(
-                                'Разовая дата важнее недели, затем идут «сегодня», «завтра» и текущее занятие, затем «каждый день». При равенстве важнее точное условие, затем последнее сохранённое правило.')),
-                        if (message != null)
-                          Text(message!,
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                        child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  DropdownButtonFormField<FrameTarget>(
+                                      initialValue: target,
+                                      isExpanded: true,
+                                      decoration: const InputDecoration(
+                                          labelText: 'Что обводить'),
+                                      items: [
+                                        for (final t in FrameTarget.values)
+                                          DropdownMenuItem(
+                                              value: t, child: Text(t.label))
+                                      ],
+                                      onChanged: (v) {
+                                        if (v != null)
+                                          setState(() {
+                                            target = v;
+                                            if (v != FrameTarget.lesson &&
+                                                when == FrameWhen.activeLesson)
+                                              when = FrameWhen.today;
+                                            number.clear();
+                                            title.clear();
+                                            time.clear();
+                                            message = null;
+                                          });
+                                      }),
+                                  const SizedBox(height: 16),
+                                  DropdownButtonFormField<FrameWhen>(
+                                      key: ValueKey(target),
+                                      initialValue: when,
+                                      isExpanded: true,
+                                      decoration: const InputDecoration(
+                                          labelText: 'Когда'),
+                                      items: [
+                                        for (final w in FrameWhen.values)
+                                          if (target == FrameTarget.lesson ||
+                                              w != FrameWhen.activeLesson)
+                                            DropdownMenuItem(
+                                                value: w, child: Text(w.label))
+                                      ],
+                                      onChanged: (v) {
+                                        if (v != null)
+                                          setState(() {
+                                            when = v;
+                                            message = null;
+                                          });
+                                      }),
+                                  if (when == FrameWhen.once)
+                                    ListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        leading:
+                                            const Icon(Icons.event_outlined),
+                                        title: Text(MeshDateUtils.formatRuDate(
+                                            MeshDateUtils.toIsoDate(day))),
+                                        subtitle: const Text('Выбрать дату'),
+                                        onTap: _pickDate),
+                                  if (when == FrameWhen.weekly)
+                                    Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 8),
+                                        child: Wrap(spacing: 5, children: [
+                                          for (final (i, label)
+                                              in BlockFrameRule
+                                                  .weekdayLabels.indexed)
+                                            ChoiceChip(
+                                                label: Text(label),
+                                                selected: weekday == i + 1,
+                                                onSelected: (_) => setState(
+                                                    () => weekday = i + 1)),
+                                        ])),
+                                  if (target.hasNumber)
+                                    Padding(
+                                        padding: const EdgeInsets.only(top: 16),
+                                        child: TextFormField(
+                                            controller: number,
+                                            keyboardType: TextInputType.number,
+                                            decoration: InputDecoration(
+                                                labelText:
+                                                    target == FrameTarget.lesson
+                                                        ? 'Номер урока'
+                                                        : 'Номер перемены',
+                                                helperText:
+                                                    'Пусто — любой номер'),
+                                            validator: (v) {
+                                              final value = (v ?? '').trim();
+                                              final n = int.tryParse(value);
+                                              return value.isEmpty ||
+                                                      (n != null &&
+                                                          n >= 1 &&
+                                                          n <= 99)
+                                                  ? null
+                                                  : 'Введите номер от 1 до 99';
+                                            })),
+                                  if (target.hasTitle)
+                                    Padding(
+                                        padding: const EdgeInsets.only(top: 16),
+                                        child: TextFormField(
+                                            controller: title,
+                                            maxLength: 160,
+                                            decoration: InputDecoration(
+                                                labelText:
+                                                    target == FrameTarget.lesson
+                                                        ? 'Предмет'
+                                                        : 'Название события',
+                                                helperText:
+                                                    'Точное название или пусто — любое'))),
+                                  const SizedBox(height: 16),
+                                  if (target.hasTitle)
+                                    Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 16),
+                                        child: TextFormField(
+                                            controller: time,
+                                            decoration: const InputDecoration(
+                                                labelText: 'Время начала',
+                                                hintText: '08:30',
+                                                helperText:
+                                                    'Пусто — любое время'),
+                                            validator: (v) => (v ?? '')
+                                                        .trim()
+                                                        .isEmpty ||
+                                                    BlockFrameRule.validTime(
+                                                        v!.trim())
+                                                ? null
+                                                : 'Укажите время в формате ЧЧ:ММ')),
+                                  TextFormField(
+                                      controller: hex,
+                                      autocorrect: false,
+                                      onChanged: (_) => setState(() {}),
+                                      decoration: const InputDecoration(
+                                          labelText: 'Цвет рамки',
+                                          hintText: '#7B8BF5',
+                                          helperText:
+                                              'Любой цвет #RRGGBB. Пусто — цвет темы.'),
+                                      validator: (v) =>
+                                          (v ?? '').trim().isEmpty ||
+                                                  _parseColor(v!) != null
+                                              ? null
+                                              : 'Пример цвета: #12A4EF'),
+                                  const SizedBox(height: 8),
+                                  Wrap(spacing: 4, children: [
+                                    for (final swatch
+                                        in MeshTheme.frameSwatches)
+                                      IconButton(
+                                          tooltip: _hex(swatch.toARGB32()),
+                                          icon:
+                                              Icon(Icons.circle, color: swatch),
+                                          onPressed: () => setState(() => hex
+                                              .text = _hex(swatch.toARGB32())))
+                                  ]),
+                                  Card(
+                                      shape: MeshTheme.blockShape(s,
+                                          frame: preview),
+                                      child: const ListTile(
+                                          title: Text(
+                                              'Так будет выглядеть рамка'))),
+                                  const Padding(
+                                      padding:
+                                          EdgeInsets.symmetric(vertical: 12),
+                                      child: Text(
+                                          'Разовая дата важнее недели, затем идут «сегодня», «завтра» и текущее занятие, затем «каждый день». При равенстве важнее точное условие, затем последнее сохранённое правило.')),
+                                ]))),
+                    if (message != null)
+                      Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Text(message!,
                               style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error)),
-                        FilledButton(
+                                  color: Theme.of(context).colorScheme.error))),
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                        child: FilledButton(
                             onPressed: _save,
-                            child: const Text('Сохранить правило')),
-                      ])))),
+                            child: const Text('Сохранить правило'))),
+                  ]))),
     );
   }
 }

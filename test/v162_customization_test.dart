@@ -179,6 +179,35 @@ void main() {
         isNull);
   });
 
+  test('a named timed event does not frame another occurrence on that date',
+      () {
+    final day = DateTime(2026, 11, 23);
+    final rules = AppSettings.fromJson({
+      'blockFrameRules': [
+        {
+          'target': 'personalEvent',
+          'when': 'once',
+          'date': '2026-11-23',
+          'title': 'Репетиция',
+          'startTime': '09:30',
+          'color': 0x356789
+        },
+        {
+          'target': 'personalEvent',
+          'when': 'once',
+          'date': '2026-11-23',
+          'startTime': '25:99'
+        },
+      ]
+    }).blockFrameRules;
+    expect(rules.length, 1);
+    BlockFrameRule? match(String time) =>
+        BlockFrameRule.match(rules, FrameTarget.personalEvent, day,
+            now: day, title: 'Репетиция', startTime: time);
+    expect(match('9:30')?.color, 0xff356789);
+    expect(match('11:00'), isNull);
+  });
+
   test(
       'migrate once, preserve disabled/empty lists, reject invalid conditions instead of widening them',
       () {
@@ -295,10 +324,15 @@ void main() {
 
     await open();
     expect(find.text(MeshDateUtils.formatRuDate(c.today)), findsOneWidget);
-    await t.enterText(
-        find.widgetWithText(TextFormField, 'Цвет рамки'), '#08559A');
-    final save = find.text('Сохранить правило');
-    await t.ensureVisible(save);
+    final field = find.widgetWithText(TextFormField, 'Цвет рамки');
+    final save =
+        find.widgetWithText(FilledButton, 'Сохранить правило').hitTestable();
+    await t.enterText(field, '#zzzzzz');
+    await t.tap(save);
+    await t.pumpAndSettle();
+    expect(find.text('Пример цвета: #12A4EF'), findsOneWidget);
+    expect(c.settings.blockFrameRules, isEmpty);
+    await t.enterText(field, '#08559A');
     await t.tap(save);
     await t.pumpAndSettle();
     final r = c.settings.blockFrameRules.single;
@@ -335,8 +369,8 @@ void main() {
       await t.enterText(find.widgetWithText(TextFormField, 'Номер урока'), '1');
       await t.enterText(
           find.widgetWithText(TextFormField, 'Цвет рамки'), '#12A4EF');
-      final save = find.text('Сохранить правило');
-      await t.ensureVisible(save);
+      final save =
+          find.widgetWithText(FilledButton, 'Сохранить правило').hitTestable();
       await t.tap(save);
       await t.pumpAndSettle();
     }
