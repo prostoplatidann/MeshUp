@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meshup_app/core/models/app_settings.dart';
@@ -6,6 +7,7 @@ import 'package:meshup_app/core/models/schedule_day.dart';
 import 'package:meshup_app/core/services/settings_service.dart';
 import 'package:meshup_app/core/utils/date_utils.dart';
 import 'package:meshup_app/state/app_controller.dart';
+import 'package:meshup_app/ui/widgets/lesson_attachment_row.dart';
 import 'package:meshup_app/ui/screens/custom_events_screen.dart';
 import 'package:meshup_app/ui/screens/homeworks_screen.dart';
 import 'package:meshup_app/ui/screens/marks_screen.dart';
@@ -72,6 +74,22 @@ class _Diary extends AppController {
           .reversed
           .map((e) => e.key)
           .toList();
+}
+
+class _Downloads extends _Diary {
+  final pending = Completer<DownloadOutcome>();
+  int downloads = 0, shares = 0;
+  @override
+  Future<DownloadOutcome> downloadAttachment(LessonAttachment attachment,
+      {required String subject, required String teacher}) {
+    downloads++;
+    return pending.future;
+  }
+
+  @override
+  Future<void> shareLocalFile(String path, String name) async {
+    shares++;
+  }
 }
 
 Color _cardBorder(WidgetTester t, String label) {
@@ -331,6 +349,34 @@ void main() {
     await fill();
     expect(find.textContaining('уже есть такое правило'), findsOneWidget);
     expect(c.settings.blockFrameRules.length, 1);
+  });
+
+  testWidgets(
+      'a single attachment action downloads once; pin stays independent',
+      (t) async {
+    final c = _Downloads();
+    const att = LessonAttachment(id: 'file', name: 'Задачи.pdf', url: '');
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: LessonAttachmentRow(
+                ctrl: c,
+                attachment: att,
+                subject: 'Алгебра',
+                teacher: '',
+                dateIso: c.today))));
+    expect(find.byTooltip('Закрепить для предмета'), findsOneWidget);
+    final tile = find.widgetWithText(ListTile, att.name);
+    await t.tap(tile);
+    await t.tap(tile);
+    expect(c.downloads, 1);
+    c.pending.complete(const DownloadOutcome(
+        formattedName: 'Задачи.pdf',
+        displayPath: 'Загрузки/Задачи.pdf',
+        opened: false,
+        shareFallbackPath: '/tmp/example'));
+    await t.pumpAndSettle();
+    expect(c.shares, 1);
+    expect(find.text('Сохранено: Загрузки/Задачи.pdf'), findsOneWidget);
   });
 
   testWidgets(

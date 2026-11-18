@@ -770,39 +770,6 @@ class SchoolScreen extends StatelessWidget {
           ],
         );
 
-      case SchoolTileId.finalMarks:
-        return Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            contentPadding:
-                EdgeInsets.symmetric(horizontal: pad, vertical: 4),
-            leading: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: MeshTheme.markFive.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.verified_outlined,
-                color: MeshTheme.markFive,
-                size: 21,
-              ),
-            ),
-            title: Text(
-              tile.title,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-            ),
-            subtitle: Text(
-              tile.subtitle,
-              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-            ),
-            trailing:
-                Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-            onTap: () => openNativeSection(context, ctrl, tile),
-          ),
-        );
-
       default:
         final url = tile.meshWebUrl;
         if (url == null) return null;
@@ -1191,11 +1158,6 @@ class _OlympiadsHubCard extends StatelessWidget {
                 spacing: 7,
                 runSpacing: 7,
                 children: [
-                  _HubShortcutChip(
-                    icon: Icons.event_available_rounded,
-                    label: 'Актуальные',
-                    onTap: () => _openTab(context, 0),
-                  ),
                   _HubShortcutChip(
                     icon: Icons.leaderboard_outlined,
                     label: results.isNotEmpty

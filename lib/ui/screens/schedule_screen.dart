@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'native_sections.dart';
 import 'frame_rules_editor.dart';
-import 'package:flutter/services.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/custom_event.dart';
 import '../../core/models/mesh_models.dart';
@@ -945,24 +944,6 @@ class _LessonCard extends StatelessWidget {
     this.emphasizeTime = false,
   });
 
-  Future<void> _copyTeacher(BuildContext context) async {
-    await Clipboard.setData(ClipboardData(text: lesson.teacherName));
-    if (!context.mounted) return;
-    final staffUrl = ctrl.settings.schoolStaffUrl.trim();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          staffUrl.isNotEmpty
-              ? 'Скопировано: ${lesson.teacherName} · открываю сайт школы'
-              : 'Скопировано: ${lesson.teacherName}',
-        ),
-      ),
-    );
-    if (staffUrl.isNotEmpty) {
-      await launchExternalUrl(context, staffUrl);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -1131,7 +1112,8 @@ class _LessonCard extends StatelessWidget {
                                   lesson.isReplacement)
                                 InkWell(
                                   borderRadius: BorderRadius.circular(8),
-                                  onTap: () => _copyTeacher(context),
+                                  onTap: () => copyTeacherName(
+                                      context, ctrl, lesson.teacherName),
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,

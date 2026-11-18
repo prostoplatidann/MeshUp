@@ -10,6 +10,7 @@ import '../../core/utils/filename_formatter.dart';
 import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
 import '../widgets/clickable_homework_text.dart';
+import '../widgets/lesson_attachment_row.dart';
 import '../widgets/pinned_materials_widgets.dart';
 
 class HomeworksScreen extends StatefulWidget {
@@ -26,42 +27,11 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
   bool _searchOpen = false;
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
-  String? _downloadingKey;
 
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _downloadAttachment(HomeworkItem hw, LessonAttachment att) async {
-    final key = '${hw.id}_${att.id}_${att.name}';
-    setState(() => _downloadingKey = key);
-    try {
-      final outcome = await widget.ctrl.downloadAttachment(
-        att,
-        subject: hw.subjectName,
-        teacher: hw.teacherName,
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Сохранено: ${outcome.displayPath}')),
-      );
-      if (!outcome.opened && outcome.shareFallbackPath != null) {
-        await widget.ctrl.shareLocalFile(
-          outcome.shareFallbackPath!,
-          outcome.formattedName,
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Ошибка скачивания: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _downloadingKey = null);
-    }
   }
 
   ({String left, String right}) _dayBlockHeader(
@@ -218,8 +188,6 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                           entry.key, view.today, view.tomorrow, yesterdayIso),
                       frame: frame,
                       items: entry.value,
-                      downloadingKey: _downloadingKey,
-                      onDownload: _downloadAttachment,
                     )),
                     const SizedBox(height: 12),
                   ],
@@ -309,16 +277,12 @@ class _HomeworkDayBlock extends StatelessWidget {
   final ({String left, String right}) header;
   final Color? frame;
   final List<HomeworkItem> items;
-  final String? downloadingKey;
-  final void Function(HomeworkItem hw, LessonAttachment att) onDownload;
 
   const _HomeworkDayBlock({
     required this.ctrl,
     required this.header,
     required this.frame,
     required this.items,
-    required this.downloadingKey,
-    required this.onDownload,
   });
 
   @override
@@ -373,8 +337,6 @@ class _HomeworkDayBlock extends StatelessWidget {
             _HomeworkSubjectSection(
               ctrl: ctrl,
               hw: items[i],
-              downloadingKey: downloadingKey,
-              onDownload: (att) => onDownload(items[i], att),
             ),
           ],
         ],
@@ -386,14 +348,10 @@ class _HomeworkDayBlock extends StatelessWidget {
 class _HomeworkSubjectSection extends StatelessWidget {
   final AppController ctrl;
   final HomeworkItem hw;
-  final String? downloadingKey;
-  final ValueChanged<LessonAttachment> onDownload;
 
   const _HomeworkSubjectSection({
     required this.ctrl,
     required this.hw,
-    required this.downloadingKey,
-    required this.onDownload,
   });
 
   void _shareHomework() {
@@ -584,81 +542,16 @@ class _HomeworkSubjectSection extends StatelessWidget {
           ],
           if (hw.attachments.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Column(
-              children: hw.attachments.map((att) {
-                final key = '${hw.id}_${att.id}_${att.name}';
-                final busy = downloadingKey == key;
-                final pinned = ctrl.isAttachmentPinned(
-                  subject: hw.subjectName,
-                  attachment: att,
-                );
-                return Padding(
+            for (final att in hw.attachments)
+              Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: cs.surfaceContainerHigh.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: cs.outline.withValues(alpha: 0.65),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.attach_file_rounded,
-                          size: 16,
-                          color: cs.primary,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                            child: TextButton.icon(
-                          onPressed: busy ? null : () => onDownload(att),
-                          icon: busy
-                              ? const SizedBox.square(
-                                  dimension: 16,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2))
-                              : const Icon(Icons.download_rounded, size: 18),
-                          label: Text(att.name,
-                              maxLines: 2, overflow: TextOverflow.ellipsis),
-                          style: TextButton.styleFrom(
-                              alignment: Alignment.centerLeft),
-                        )),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => handlePinAttachmentTap(
-                            context,
-                            ctrl,
-                            attachment: att,
-                            subject: hw.subjectName,
-                            teacher: hw.teacherName,
-                            sourceDateIso: hw.dueDate,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Tooltip(
-                              message: pinned
-                                  ? 'Открепить от предмета'
-                                  : 'Закрепить для предмета',
-                              child: Icon(
-                                pinned
-                                    ? Icons.push_pin_rounded
-                                    : Icons.push_pin_outlined,
-                                size: 16,
-                                color:
-                                    pinned ? cs.primary : cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
+                  child: LessonAttachmentRow(
+                      key: ValueKey((hw.id, att.id, att.name, att.url)),
+                      ctrl: ctrl,
+                      attachment: att,
+                      subject: hw.subjectName,
+                      teacher: hw.teacherName,
+                      dateIso: hw.dueDate)),
           ],
           if (hasPinned) ...[
             const SizedBox(height: 6),

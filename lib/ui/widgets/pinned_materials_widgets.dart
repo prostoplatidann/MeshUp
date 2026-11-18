@@ -338,9 +338,7 @@ class _PinnedRow extends StatelessWidget {
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
               onSelected: (action) async {
-                if (action == 'open') {
-                  await openPinnedMaterialWithFeedback(context, ctrl, item);
-                } else if (action == 'rename') {
+                if (action == 'rename') {
                   await promptRenamePinnedMaterial(context, ctrl, item);
                 } else if (action == 'unpin') {
                   await ctrl.unpinMaterial(item.id);
@@ -354,10 +352,6 @@ class _PinnedRow extends StatelessWidget {
                 }
               },
               itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'open',
-                  child: Text('Открыть файл'),
-                ),
                 PopupMenuItem(
                   value: 'rename',
                   child: Text('Переименовать'),
