@@ -1252,6 +1252,12 @@ class SettingsBackupBundle {
     }
     final root = Map<String, dynamic>.from(decoded);
 
+    if (root.containsKey('format') && root['format'] != magicFormat) {
+      throw const FormatException(
+        'Неподдерживаемый формат файла резервной копии.',
+      );
+    }
+
     final isWrapped =
         root['format'] == magicFormat || root['settings'] is Map;
     final isBareSettings =
