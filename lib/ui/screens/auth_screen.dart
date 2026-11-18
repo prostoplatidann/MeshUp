@@ -16,8 +16,12 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   bool _busy = false;
+  String? _errorText;
 
   Future<void> _openMosRuLogin() async {
+    if (_busy) return;
+    setState(() => _errorText = null);
+
     final session = await Navigator.of(context).push<AuthSession>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -25,21 +29,26 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
     if (session == null || !mounted) return;
+
+    // Wait one frame after route pop completes before triggering state transition.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+
     setState(() => _busy = true);
     try {
       await widget.ctrl.loginWithSession(session);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось войти: $e')),
-        );
+        setState(() {
+          _busy = false;
+          _errorText = 'Не удалось войти: $e';
+        });
       }
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _openManualTokenDialog() async {
+    if (_busy) return;
     final tokenCtrl = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
@@ -50,7 +59,7 @@ class _AuthScreenState extends State<AuthScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Вставьте JWT-токен (cookie aupd_token или auth_token с school.mos.ru):',
+              'Вставьте JWT-токен (cookie aupd_token с сайта school.mos.ru):',
               style: TextStyle(
                 fontSize: 13,
                 color: Theme.of(ctx).colorScheme.onSurfaceVariant,
@@ -83,22 +92,28 @@ class _AuthScreenState extends State<AuthScreen> {
     tokenCtrl.dispose();
 
     if (ok != true || raw.isEmpty || !mounted) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _errorText = null;
+    });
     try {
+      final cleanToken = raw
+          .replaceFirst(RegExp(r'^Bearer\s+', caseSensitive: false), '')
+          .replaceAll('"', '')
+          .trim();
       await widget.ctrl.loginWithSession(
         AuthSession(
-          token: raw.replaceFirst(RegExp(r'^Bearer\s+', caseSensitive: false), ''),
+          token: cleanToken,
           savedAtMs: DateTime.now().millisecondsSinceEpoch,
         ),
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Токен не принят: $e')),
-        );
+        setState(() {
+          _busy = false;
+          _errorText = 'Токен не принят: $e';
+        });
       }
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -121,12 +136,12 @@ class _AuthScreenState extends State<AuthScreen> {
                       borderRadius: BorderRadius.circular(24),
                       child: Image.asset(
                         'assets/icons/icon128.png',
-                        width: 86,
-                        height: 86,
+                        width: 84,
+                        height: 84,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   const Text(
                     'МЭШап',
                     textAlign: TextAlign.center,
@@ -134,11 +149,11 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Быстрый и тёмный электронный дневник для Android',
+                    'Удобный дневник МЭШ с функциями МЭШап',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 22),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
@@ -146,50 +161,77 @@ class _AuthScreenState extends State<AuthScreen> {
                         children: const [
                           _FeatureItem(
                             icon: Icons.calendar_today_rounded,
-                            title: 'Умное расписание',
-                            subtitle: 'Учителя, кликабельные замены, ЦДЗ и прямые ссылки в ДЗ',
+                            title: 'Привычное расписание + ЦДЗ',
+                            subtitle:
+                                'Учителя, замены, прямые ссылки, запуск ЦДЗ и баллы LRS',
+                          ),
+                          SizedBox(height: 12),
+                          _FeatureItem(
+                            icon: Icons.grade_rounded,
+                            title: 'Хронологические и виртуальные оценки',
+                            subtitle:
+                                'Оценки по порядку, расчёт балла с весами и цели',
                           ),
                           SizedBox(height: 12),
                           _FeatureItem(
                             icon: Icons.restaurant_rounded,
-                            title: 'МЭШ Еда в переменах',
-                            subtitle: 'Завтрак и обед показываются прямо в нужной перемене',
+                            title: 'Питание и баланс «Москвёнок»',
+                            subtitle:
+                                'Меню в выбранных переменах и в разделе «Школа»',
                           ),
                           SizedBox(height: 12),
                           _FeatureItem(
-                            icon: Icons.calculate_rounded,
-                            title: 'Виртуальные оценки',
-                            subtitle: 'Калькулятор среднего балла и расчёт пятёрок до цели',
-                          ),
-                          SizedBox(height: 12),
-                          _FeatureItem(
-                            icon: Icons.download_done_rounded,
-                            title: 'Умное сохранение файлов',
-                            subtitle: 'Конструктор имён при скачивании материалов из ДЗ',
+                            icon: Icons.tune_rounded,
+                            title: 'Гибкая настройка интерфейса',
+                            subtitle:
+                                '6 тем, настройка подсветки оценок и имён файлов',
                           ),
                         ],
                       ),
                     ),
                   ),
+                  if (_errorText != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: cs.error.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: cs.error.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Text(
+                        _errorText!,
+                        style: TextStyle(fontSize: 13, color: cs.error),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   FilledButton.icon(
                     onPressed: _busy ? null : _openMosRuLogin,
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 15),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                     icon: _busy
                         ? const SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
                           )
                         : const Icon(Icons.login_rounded),
-                    label: const Text(
-                      'Войти через mos.ru',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    label: Text(
+                      _busy ? 'Загружаем дневник...' : 'Войти через mos.ru',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -198,13 +240,14 @@ class _AuthScreenState extends State<AuthScreen> {
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
                     icon: const Icon(Icons.play_circle_outline_rounded),
                     label: const Text(
                       'Открыть демо-режим',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                      style:
+                          TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -215,10 +258,10 @@ class _AuthScreenState extends State<AuthScreen> {
                       style: TextStyle(color: cs.onSurfaceVariant),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   Text(
-                    'Пароль вводится только на официальном сайте mos.ru. '
-                    'Токен хранится локально на устройстве.',
+                    'Логин и пароль вводятся только на официальном сайте mos.ru. '
+                    'Данные сессии хранятся локально на вашем устройстве.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
@@ -263,9 +306,16 @@ class _FeatureItem extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+              Text(
+                title,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              ),
               const SizedBox(height: 2),
-              Text(subtitle, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+              Text(
+                subtitle,
+                style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+              ),
             ],
           ),
         ),
@@ -286,7 +336,10 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
 
   late final WebViewController _controller;
   int _progress = 0;
+  String _lastUrl = _loginUrl;
+  bool _extracting = false;
   bool _captured = false;
+  bool _detachingWebView = false;
   Timer? _pollTimer;
 
   @override
@@ -297,24 +350,38 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (p) {
-            if (mounted) setState(() => _progress = p);
+            if (mounted && !_detachingWebView) {
+              setState(() => _progress = p);
+            }
+          },
+          onPageStarted: (url) {
+            _lastUrl = url;
           },
           onPageFinished: (url) {
-            _tryExtractSession(url);
-          },
-          onNavigationRequest: (req) {
-            if (req.url.contains('school.mos.ru') || req.url.contains('dnevnik.mos.ru')) {
-              unawaited(_tryExtractSession(req.url));
+            _lastUrl = url;
+            if (_isPostAuthMeshUrl(url)) {
+              // Brief settle delay so Set-Cookie headers flush cleanly into CookieManager
+              Future<void>.delayed(const Duration(milliseconds: 250), () {
+                _tryExtractSession(manual: false);
+              });
             }
-            return NavigationDecision.navigate;
           },
         ),
       )
       ..loadRequest(Uri.parse(_loginUrl));
 
-    _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      _tryExtractSession('poll');
+    _pollTimer = Timer.periodic(const Duration(milliseconds: 1500), (_) {
+      if (_isPostAuthMeshUrl(_lastUrl)) {
+        _tryExtractSession(manual: false);
+      }
     });
+  }
+
+  bool _isPostAuthMeshUrl(String url) {
+    final lower = url.toLowerCase();
+    if (lower.contains('login.mos.ru')) return false;
+    if (lower.contains('/auth/sudir/login')) return false;
+    return lower.contains('school.mos.ru') || lower.contains('dnevnik.mos.ru');
   }
 
   @override
@@ -323,55 +390,120 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
     super.dispose();
   }
 
-  Future<void> _tryExtractSession(String triggerUrl) async {
+  /// Single-flight, reentrancy-safe cookie extractor.
+  /// Unmounts the Android PlatformView (`WebViewWidget`) and guards `route.isCurrent`
+  /// before calling `Navigator.pop`, completely eliminating double-pop black screens.
+  Future<void> _tryExtractSession({required bool manual}) async {
+    if (_captured || _extracting || _detachingWebView || !mounted) return;
+    _extracting = true;
+
+    try {
+      final cookiesByUrl = <String, String>{};
+      try {
+        final nativeCookies = await NativeBridge.getAndroidCookies();
+        cookiesByUrl.addAll(nativeCookies);
+      } catch (_) {}
+
+      if (_captured || !mounted) return;
+
+      if (_lastUrl.contains('school.mos.ru') ||
+          _lastUrl.contains('dnevnik.mos.ru')) {
+        try {
+          final jsRaw =
+              await _controller.runJavaScriptReturningResult('document.cookie');
+          final cleaned = jsRaw.toString().replaceAll(RegExp(r'^"|"$'), '');
+          if (cleaned.isNotEmpty && cleaned != 'null') {
+            cookiesByUrl['https://school.mos.ru/js'] = cleaned;
+          }
+        } catch (_) {}
+      }
+
+      if (_captured || !mounted) return;
+
+      final parsed = AuthSession.parseFromCookies(cookiesByUrl);
+      if (parsed != null && !parsed.isExpired) {
+        await _finishWithResult(parsed);
+      } else if (manual && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Вход ещё не завершён — войдите в аккаунт mos.ru и дождитесь перехода в МЭШ',
+            ),
+          ),
+        );
+      }
+    } finally {
+      _extracting = false;
+    }
+  }
+
+  Future<void> _finishWithResult(AuthSession? result) async {
     if (_captured || !mounted) return;
+    _captured = true;
+    _pollTimer?.cancel();
 
-    final cookiesByUrl = <String, String>{};
-    try {
-      final nativeCookies = await NativeBridge.getAndroidCookies();
-      cookiesByUrl.addAll(nativeCookies);
-    } catch (_) {}
+    final route = ModalRoute.of(context);
+    setState(() => _detachingWebView = true);
 
-    try {
-      final jsRaw = await _controller.runJavaScriptReturningResult('document.cookie');
-      final cleaned = jsRaw.toString().replaceAll(RegExp(r'^"|"$'), '');
-      if (cleaned.isNotEmpty && cleaned != 'null') {
-        cookiesByUrl['https://school.mos.ru/js'] = cleaned;
-      }
-    } catch (_) {}
+    // Let Flutter remove the native Android WebView surface before popping the route.
+    await WidgetsBinding.instance.endOfFrame;
+    await Future<void>.delayed(const Duration(milliseconds: 60));
 
-    final parsed = AuthSession.parseFromCookies(cookiesByUrl);
-    if (parsed != null && !parsed.isExpired) {
-      _captured = true;
-      _pollTimer?.cancel();
-      if (mounted) {
-        Navigator.of(context).pop(parsed);
-      }
+    if (mounted && route != null && route.isActive && route.isCurrent) {
+      Navigator.of(context).pop(result);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Вход через mos.ru',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => _tryExtractSession('manual'),
-            child: const Text('Готово'),
+    return PopScope(
+      canPop: _detachingWebView,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _finishWithResult(null);
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.close_rounded),
+            tooltip: 'Закрыть',
+            onPressed: () => _finishWithResult(null),
           ),
-        ],
-        bottom: _progress > 0 && _progress < 100
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(3),
-                child: LinearProgressIndicator(value: _progress / 100),
+          title: const Text(
+            'Вход через mos.ru',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          actions: [
+            if (!_detachingWebView)
+              TextButton(
+                onPressed: () => _tryExtractSession(manual: true),
+                child: const Text('Готово'),
+              ),
+          ],
+          bottom: !_detachingWebView && _progress > 0 && _progress < 100
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(2.5),
+                  child: LinearProgressIndicator(value: _progress / 100),
+                )
+              : null,
+        ),
+        body: _detachingWebView
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const [
+                    CircularProgressIndicator(strokeWidth: 2.5),
+                    SizedBox(height: 14),
+                    Text(
+                      'Открываем дневник...',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
               )
-            : null,
+            : WebViewWidget(controller: _controller),
       ),
-      body: WebViewWidget(controller: _controller),
     );
   }
 }

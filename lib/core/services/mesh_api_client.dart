@@ -11,7 +11,12 @@ class MeshApiException implements Exception {
 
   const MeshApiException(this.message, {this.statusCode});
 
-  bool get isUnauthorized => statusCode == 401 || statusCode == 403;
+  /// True only for HTTP 401 (expired/invalid token).
+  /// HTTP 403 in MESH frequently indicates a role/subsystem mismatch on a single endpoint,
+  /// NOT an expired mos.ru session.
+  bool get isUnauthorized => statusCode == 401;
+
+  bool get isAuthOrForbidden => statusCode == 401 || statusCode == 403;
 
   @override
   String toString() => statusCode != null ? '[$statusCode] $message' : message;
@@ -19,174 +24,398 @@ class MeshApiException implements Exception {
 
 class MeshApiClient {
   static const String baseUrl = 'https://school.mos.ru';
+  static const String _eventExpandFull =
+      'marks,homework,absence_reason_id,health_status,nonattendance_reason_id';
+  static const String _eventSourceTypes =
+      'PLAN,AE,EC,EVENTS,AFISHA,ORGANIZER,OLYMPIAD,PROF';
+
   final http.Client _http;
 
-  MeshApiClient({http.Client? httpClient}) : _http = httpClient ?? http.Client();
+  MeshApiClient({http.Client? httpClient})
+      : _http = httpClient ?? http.Client();
 
   Map<String, String> _headers(
     AuthSession session, {
-    String subsystem = 'familyweb',
+    String? subsystem = 'familyweb',
+    String? mesRole,
+    bool includeAuthToken = true,
+    bool includeBearer = true,
+    bool includeProfileHeaders = true,
+    bool includeCookies = true,
     bool mobileClientType = false,
     bool jsonBody = false,
   }) {
     final headers = <String, String>{
       'Accept': 'application/json, text/plain, */*',
-      'Authorization': 'Bearer ${session.token}',
-      'Auth-Token': session.token,
-      'X-Mes-Subsystem': subsystem,
     };
-    if (session.profileId > 0) {
-      headers['Profile-Id'] = '${session.profileId}';
+    if (includeBearer && session.token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer ${session.token}';
     }
-    if (session.role.isNotEmpty) {
-      headers['Profile-Type'] = session.role;
+    if (includeAuthToken && session.token.isNotEmpty) {
+      headers['Auth-Token'] = session.token;
     }
-    if (session.roleId.isNotEmpty) {
-      headers['X-Mes-RoleId'] = session.roleId;
+    if (subsystem != null && subsystem.isNotEmpty) {
+      headers['X-Mes-Subsystem'] = subsystem;
+    }
+    if (mesRole != null && mesRole.isNotEmpty) {
+      headers['X-Mes-Role'] = mesRole;
+    }
+    if (includeProfileHeaders) {
+      final pid = session.profileId > 0 ? session.profileId : session.studentId;
+      if (pid > 0) {
+        headers['Profile-Id'] = '$pid';
+      }
+      headers['Profile-Type'] = session.normalizedRole;
+      if (session.roleId.isNotEmpty) {
+        headers['X-Mes-RoleId'] = session.roleId;
+      }
     }
     if (mobileClientType) {
-      headers['client-type'] = 'diary-mobile';
+      headers['Client-Type'] = 'diary-mobile';
     }
-    if (session.cookieHeader.isNotEmpty) {
+    if (includeCookies && session.cookieHeader.isNotEmpty) {
       headers['Cookie'] = session.cookieHeader;
     }
     if (jsonBody) {
-      headers['Content-Type'] = 'application/json';
+      headers['Content-Type'] = 'application/json;charset=UTF-8';
     }
     return headers;
+  }
+
+  Future<dynamic> _getJsonWithHeaders(
+    Uri uri,
+    Map<String, String> headers, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    final resp = await _http.get(uri, headers: headers).timeout(timeout);
+    if (resp.statusCode == 401) {
+      throw const MeshApiException(
+        'Сессия истекла, выполните вход заново',
+        statusCode: 401,
+      );
+    }
+    if (resp.statusCode == 403) {
+      throw const MeshApiException(
+        'Доступ к разделу ограничен (403)',
+        statusCode: 403,
+      );
+    }
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw MeshApiException(
+        'Ошибка ответа МЭШ (${resp.statusCode})',
+        statusCode: resp.statusCode,
+      );
+    }
+    if (resp.bodyBytes.isEmpty) return null;
+    final text = utf8.decode(resp.bodyBytes).trim();
+    if (text.isEmpty) return null;
+    return jsonDecode(text);
   }
 
   Future<dynamic> _getJson(
     Uri uri,
     AuthSession session, {
-    String subsystem = 'familyweb',
+    String? subsystem = 'familyweb',
+    String? mesRole,
+    bool includeAuthToken = true,
+    bool includeProfileHeaders = true,
+    bool includeCookies = true,
     bool mobileClientType = false,
-  }) async {
-    final resp = await _http
-        .get(
-          uri,
-          headers: _headers(
-            session,
-            subsystem: subsystem,
-            mobileClientType: mobileClientType,
-          ),
-        )
-        .timeout(const Duration(seconds: 20));
-    if (resp.statusCode == 401 || resp.statusCode == 403) {
-      throw MeshApiException('Сессия истекла, выполните вход заново', statusCode: resp.statusCode);
+  }) {
+    return _getJsonWithHeaders(
+      uri,
+      _headers(
+        session,
+        subsystem: subsystem,
+        mesRole: mesRole,
+        includeAuthToken: includeAuthToken,
+        includeProfileHeaders: includeProfileHeaders,
+        includeCookies: includeCookies,
+        mobileClientType: mobileClientType,
+      ),
+    );
+  }
+
+  /// Verifies whether the user's token is genuinely expired (true = still alive, false = 401).
+  /// Returns true on transient network errors so offline users are never falsely logged out.
+  Future<bool> verifySessionAlive(AuthSession session) async {
+    if (session.isDemo) return true;
+    if (session.token.isEmpty) return false;
+    if (session.isExpired) return false;
+    try {
+      await fetchProfile(session);
+      return true;
+    } on MeshApiException catch (e) {
+      if (e.statusCode == 401) return false;
+      return true;
+    } catch (_) {
+      return true;
     }
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw MeshApiException('Ошибка ответа МЭШ (${resp.statusCode})', statusCode: resp.statusCode);
+  }
+
+  StudentProfile? _tryParseProfile(dynamic decoded) {
+    if (decoded is Map) {
+      final p = StudentProfile.fromJson(Map<String, dynamic>.from(decoded));
+      if (p.profileId > 0 || p.children.isNotEmpty) return p;
+    } else if (decoded is List && decoded.isNotEmpty && decoded.first is Map) {
+      final p =
+          StudentProfile.fromJson(Map<String, dynamic>.from(decoded.first as Map));
+      if (p.profileId > 0 || p.children.isNotEmpty) return p;
     }
-    if (resp.body.trim().isEmpty) return null;
-    return jsonDecode(utf8.decode(resp.bodyBytes));
+    return null;
   }
 
   Future<StudentProfile> fetchProfile(AuthSession session) async {
-    try {
-      final webJson = await _getJson(
-        Uri.parse('$baseUrl/api/family/web/v1/profile'),
-        session,
-        subsystem: 'familyweb',
-      );
-      if (webJson is Map<String, dynamic>) {
-        final prof = StudentProfile.fromJson(webJson);
-        if (prof.profileId > 0 || prof.children.isNotEmpty) return prof;
-      } else if (webJson is List && webJson.isNotEmpty && webJson.first is Map) {
-        final prof = StudentProfile.fromJson(Map<String, dynamic>.from(webJson.first as Map));
-        if (prof.profileId > 0 || prof.children.isNotEmpty) return prof;
-      }
-    } on MeshApiException catch (e) {
-      if (e.isUnauthorized) rethrow;
-    } catch (_) {}
+    StudentProfile? best;
+    MeshApiException? lastAuthError;
 
-    final mobJson = await _getJson(
-      Uri.parse('$baseUrl/api/family/mobile/v1/profile'),
-      session,
-      subsystem: 'familymp',
-      mobileClientType: true,
-    );
-    if (mobJson is Map<String, dynamic>) {
-      return StudentProfile.fromJson(mobJson);
+    final attempts = <Future<dynamic> Function()>[
+      () => _getJson(
+            Uri.parse('$baseUrl/api/family/web/v1/profile'),
+            session,
+            subsystem: 'familyweb',
+            includeAuthToken: false,
+          ),
+      () => _getJson(
+            Uri.parse('$baseUrl/api/family/mobile/v1/profile'),
+            session,
+            subsystem: 'familymp',
+            mobileClientType: true,
+          ),
+      () => _getJson(
+            Uri.parse('$baseUrl/api/ej/core/family/v1/profile'),
+            session,
+            subsystem: 'familyweb',
+          ),
+    ];
+
+    for (final run in attempts) {
+      try {
+        final decoded = await run();
+        final parsed = _tryParseProfile(decoded);
+        if (parsed != null) {
+          if (best == null) {
+            best = parsed;
+          } else if (best.effectiveGuid.isEmpty &&
+              parsed.effectiveGuid.isNotEmpty) {
+            best = _injectGuid(best, parsed.effectiveGuid);
+          }
+          if (best.effectiveGuid.isNotEmpty && best.effectiveStudentId > 0) {
+            return best;
+          }
+        }
+      } on MeshApiException catch (e) {
+        if (e.isAuthOrForbidden) lastAuthError = e;
+      } catch (_) {}
     }
+
+    // Fallback to OAuth userinfo or session.personGuid if profile omitted contingent_guid
+    if (best != null && best.effectiveGuid.isEmpty) {
+      var fallbackGuid = session.personGuid;
+      if (fallbackGuid.isEmpty) {
+        fallbackGuid = await _fetchUserInfoGuid(session);
+      }
+      if (fallbackGuid.isNotEmpty) {
+        best = _injectGuid(best, fallbackGuid);
+      }
+      return best;
+    }
+
+    if (best != null) return best;
+    if (lastAuthError != null) throw lastAuthError;
     throw const MeshApiException('Не удалось загрузить профиль МЭШ');
   }
 
-  Future<List<LessonItem>> fetchEvents(
-    AuthSession session, {
-    required String personGuid,
-    required String beginDate,
-    required String endDate,
-  }) async {
-    if (personGuid.isEmpty) return const [];
-    final uri = Uri.parse('$baseUrl/api/eventcalendar/v1/api/events').replace(
-      queryParameters: {
-        'person_ids': personGuid,
-        'begin_date': beginDate,
-        'end_date': endDate,
-        'expand': 'homework,materials,marks',
-      },
-    );
+  StudentProfile _injectGuid(StudentProfile prof, String guid) {
+    final updatedChildren = prof.children
+        .map((c) => c.contingentGuid.isEmpty ? c.copyWith(contingentGuid: guid) : c)
+        .toList();
+    return prof.copyWith(profileGuid: guid, children: updatedChildren);
+  }
 
-    final decoded = await _getJson(uri, session, subsystem: 'familyweb');
-    if (decoded is! Map) return const [];
-    final list = decoded['response'] as List? ?? [];
+  Future<String> _fetchUserInfoGuid(AuthSession session) async {
+    try {
+      final decoded = await _getJson(
+        Uri.parse('$baseUrl/v1/oauth/userinfo'),
+        session,
+        subsystem: 'familyweb',
+        includeAuthToken: false,
+      );
+      if (decoded is Map) {
+        for (final key in const [
+          'mesh_id',
+          'person_id',
+          'contingent_guid',
+          'guid',
+        ]) {
+          final v = (decoded[key] ?? '').toString().trim();
+          if (v.length > 8 && v.contains('-')) return v;
+        }
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  /// Parses `/api/eventcalendar/v1/api/events` JSON into sorted [LessonItem] list.
+  static List<LessonItem> parseEventsPayload(
+    dynamic decoded, {
+    required String fallbackDate,
+  }) {
+    final List list;
+    if (decoded is Map && decoded['response'] is List) {
+      list = decoded['response'] as List;
+    } else if (decoded is List) {
+      list = decoded;
+    } else {
+      return const [];
+    }
+
     final lessons = <LessonItem>[];
-
     for (final raw in list) {
       if (raw is! Map) continue;
       final ev = Map<String, dynamic>.from(raw);
-      final startIso = (ev['start_at'] ?? '').toString();
-      final finishIso = (ev['finish_at'] ?? '').toString();
-      final dateKey = startIso.length >= 10 ? startIso.substring(0, 10) : beginDate;
-      final startTime = startIso.length >= 16 ? startIso.substring(11, 16) : '';
-      final endTime = finishIso.length >= 16 ? finishIso.substring(11, 16) : '';
 
-      final roomNum = (ev['room_number'] ?? ev['room_name'] ?? '').toString().trim();
-      final room = roomNum.isNotEmpty ? 'Каб. $roomNum' : '';
+      final startIso = (ev['start_at'] ?? ev['begin_at'] ?? '').toString().trim();
+      final finishIso = (ev['finish_at'] ?? ev['end_at'] ?? '').toString().trim();
+      final rawDate = (ev['date'] ?? '').toString().trim();
+
+      final dateKey = startIso.length >= 10
+          ? startIso.substring(0, 10)
+          : (rawDate.length >= 10 ? rawDate.substring(0, 10) : fallbackDate);
+      final startTime = startIso.length >= 16
+          ? startIso.substring(11, 16)
+          : (ev['begin_time'] ?? '').toString().trim();
+      final endTime = finishIso.length >= 16
+          ? finishIso.substring(11, 16)
+          : (ev['end_time'] ?? '').toString().trim();
+
+      final subjectRaw =
+          (ev['subject_name'] ?? ev['title'] ?? ev['name'] ?? '').toString().trim();
+      if (subjectRaw.isEmpty) continue;
+
+      final roomNumber = _cleanNullable(ev['room_number']);
+      final roomName = _cleanNullable(ev['room_name']);
+      String room = '';
+      if (roomNumber.isNotEmpty) {
+        room = roomNumber.toLowerCase().startsWith('каб')
+            ? roomNumber
+            : 'каб. $roomNumber';
+      } else if (roomName.isNotEmpty) {
+        room = RegExp(r'^\d+[а-яa-z]?$', caseSensitive: false).hasMatch(roomName)
+            ? 'каб. $roomName'
+            : roomName;
+      }
 
       final teacherMap = ev['teacher'] is Map
           ? Map<String, dynamic>.from(ev['teacher'] as Map)
-          : (ev['author'] is Map ? Map<String, dynamic>.from(ev['author'] as Map) : null);
-      final teacherName = _formatTeacherFromMap(teacherMap);
+          : (ev['author'] is Map
+              ? Map<String, dynamic>.from(ev['author'] as Map)
+              : null);
+      final teacherName = formatTeacherFromMap(teacherMap);
 
-      final hwMap = ev['homework'] as Map?;
-      final descs = (hwMap?['descriptions'] as List? ?? [])
-          .map((d) => d.toString().trim())
+      final hwMap = ev['homework'] is Map
+          ? Map<String, dynamic>.from(ev['homework'] as Map)
+          : null;
+      final descs = (hwMap?['descriptions'] as List? ?? const [])
+          .map((d) => _cleanNullable(d))
           .where((d) => d.isNotEmpty)
           .toList();
-      final totalCnt = (hwMap?['total_count'] as num?)?.toInt() ?? 0;
-      final execCnt = (hwMap?['execute_count'] as num?)?.toInt() ?? 0;
 
-      final marksList = <MarkItem>[];
-      for (final m in (ev['marks'] as List? ?? [])) {
-        if (m is Map) {
-          marksList.add(
-            MarkItem.fromJson(
-              Map<String, dynamic>.from(m),
-              fallbackSubject: (ev['subject_name'] ?? '').toString(),
-              fallbackSubjectId: (ev['subject_id'] as num?)?.toInt() ?? 0,
-            ),
-          );
+      int? hwEntryId;
+      int? hwEntryStudentId;
+      final attachments = <LessonAttachment>[];
+      final entries = hwMap?['entries'] as List? ?? const [];
+      for (final e in entries) {
+        if (e is Map) {
+          hwEntryId ??= (e['homework_entry_id'] as num?)?.toInt();
+          hwEntryStudentId ??= (e['homework_entry_student_id'] as num?)?.toInt();
+          final d = _cleanNullable(e['description']);
+          if (d.isNotEmpty && !descs.contains(d)) descs.add(d);
+          for (final att in (e['attachments'] as List? ?? const [])) {
+            if (att is Map) {
+              attachments.add(
+                LessonAttachment.fromJson(
+                  Map<String, dynamic>.from(att),
+                  homeworkEntryStudentId: hwEntryStudentId,
+                ),
+              );
+            }
+          }
         }
       }
 
+      final totalCnt = (hwMap?['total_count'] as num?)?.toInt() ?? 0;
+      final execCnt = (hwMap?['execute_count'] as num?)?.toInt() ?? 0;
+
+      int countExecute = 0;
+      int countLearn = 0;
+      final hwMats = hwMap?['materials'];
+      if (hwMats is Map) {
+        countExecute = (hwMats['count_execute'] as num?)?.toInt() ?? 0;
+        countLearn = (hwMats['count_learn'] as num?)?.toInt() ?? 0;
+      }
+
+      final subjectId = (ev['subject_id'] as num?)?.toInt() ?? 0;
+      final marksList = <MarkItem>[];
+      final rawMarks = ev['marks'];
+      if (rawMarks is List) {
+        for (final m in rawMarks) {
+          if (m is Map) {
+            final mapCopy = Map<String, dynamic>.from(m);
+            mapCopy.putIfAbsent('date', () => dateKey);
+            marksList.add(
+              MarkItem.fromJson(
+                mapCopy,
+                fallbackSubject: subjectRaw,
+                fallbackSubjectId: subjectId,
+              ),
+            );
+          }
+        }
+        marksList.sort(MarkItem.compareChronological);
+      }
+
+      final lessonType = _cleanNullable(ev['lesson_type']).toUpperCase();
+      final isReplaced = ev['replaced'] == true ||
+          ev['is_replacement'] == true ||
+          lessonType == 'REPLACED';
+      // IMPORTANT: `is_missed_lesson` means student absence, NOT lesson cancellation!
+      final isCanceled = ev['cancelled'] == true || ev['is_cancelled'] == true;
+      final isMissed = !isCanceled &&
+          (ev['is_missed_lesson'] == true ||
+              ev['absence_reason_id'] != null ||
+              ev['nonattendance_reason_id'] != null);
+
+      final idStr = _cleanNullable(ev['id']);
+      final sourceIdStr = _cleanNullable(ev['source_id']);
+
       lessons.add(
         LessonItem(
-          id: (ev['id'] ?? '').toString(),
-          subjectId: (ev['subject_id'] as num?)?.toInt() ?? 0,
-          subjectName: (ev['subject_name'] ?? ev['title'] ?? 'Урок').toString(),
+          id: idStr.isNotEmpty ? idStr : sourceIdStr,
+          sourceId: sourceIdStr.isNotEmpty ? sourceIdStr : idStr,
+          subjectId: subjectId,
+          subjectName: subjectRaw,
           date: dateKey,
           startTime: startTime,
           endTime: endTime,
           room: room,
-          address: (ev['building_name'] ?? ev['address'] ?? '').toString(),
+          address: _cleanNullable(ev['building_name'] ?? ev['address']),
           teacherName: teacherName,
-          isReplacement: ev['replaced'] == true || ev['is_replacement'] == true,
-          isCanceled: ev['cancelled'] == true || ev['is_missed_lesson'] == true,
-          source: (ev['source'] ?? 'PLAN').toString(),
+          isReplacement: isReplaced,
+          isCanceled: isCanceled,
+          isMissed: isMissed,
+          source: _cleanNullable(ev['source']).isNotEmpty
+              ? _cleanNullable(ev['source'])
+              : 'PLAN',
+          courseLessonType: _cleanNullable(ev['course_lesson_type']),
+          linkToJoin: _cleanNullable(ev['link_to_join']),
           homeworkText: descs.join('\n'),
+          homeworkEntryId: hwEntryId,
+          homeworkEntryStudentId: hwEntryStudentId,
           homeworkDone: totalCnt > 0 && execCnt >= totalCnt,
+          hwCountExecute: countExecute,
+          hwCountLearn: countLearn,
+          attachments: attachments,
           marks: marksList,
         ),
       );
@@ -195,9 +424,319 @@ class MeshApiClient {
     lessons.sort((a, b) {
       final d = a.date.compareTo(b.date);
       if (d != 0) return d;
-      return a.startTime.compareTo(b.startTime);
+      final s = a.startTime.compareTo(b.startTime);
+      if (s != 0) return s;
+      return a.endTime.compareTo(b.endTime);
     });
     return lessons;
+  }
+
+  /// Loads student schedule via `/api/eventcalendar/v1/api/events`.
+  /// Sends mandatory `X-Mes-Role` and matches exact `school.mos.ru` query contracts,
+  /// with automatic fallback across `familyweb` and `familymp` header sets.
+  Future<List<LessonItem>> fetchEvents(
+    AuthSession session, {
+    required String personGuid,
+    required String beginDate,
+    required String endDate,
+  }) async {
+    final cleanGuid = personGuid.trim();
+    if (cleanGuid.isEmpty) {
+      throw const MeshApiException('Не найден идентификатор ученика (person_id)');
+    }
+
+    final fullUri = Uri.parse('$baseUrl/api/eventcalendar/v1/api/events').replace(
+      queryParameters: {
+        'person_ids': cleanGuid,
+        'begin_date': beginDate,
+        'end_date': endDate,
+        'expand': _eventExpandFull,
+        'source_types': _eventSourceTypes,
+      },
+    );
+
+    final mobileUri =
+        Uri.parse('$baseUrl/api/eventcalendar/v1/api/events').replace(
+      queryParameters: {
+        'person_ids': cleanGuid,
+        'begin_date': beginDate,
+        'end_date': endDate,
+        'expand': 'marks,homework',
+      },
+    );
+
+    final candidates = <({Uri uri, Map<String, String> headers})>[
+      // 1. Exact browser `school.mos.ru` + `schoolmospy` contract (`X-Mes-Role: student`)
+      (
+        uri: fullUri,
+        headers: _headers(
+          session,
+          subsystem: 'familyweb',
+          mesRole: 'student',
+          includeAuthToken: false,
+        ),
+      ),
+      // 2. Parent accounts may require `X-Mes-Role: parent` on `familyweb`
+      if (session.normalizedRole == 'parent')
+        (
+          uri: fullUri,
+          headers: _headers(
+            session,
+            subsystem: 'familyweb',
+            mesRole: 'parent',
+            includeAuthToken: false,
+          ),
+        ),
+      // 3. Official mobile `familymp` contract (`Bearer` + `X-Mes-Role: student` + `Client-Type: diary-mobile`)
+      (
+        uri: fullUri,
+        headers: _headers(
+          session,
+          subsystem: 'familymp',
+          mesRole: 'student',
+          includeAuthToken: false,
+          includeProfileHeaders: false,
+          includeCookies: false,
+          mobileClientType: true,
+        ),
+      ),
+      // 4. Minimal expand query fallback (`familymp` + `familyweb`)
+      (
+        uri: mobileUri,
+        headers: _headers(
+          session,
+          subsystem: 'familymp',
+          mesRole: session.normalizedRole,
+          includeAuthToken: false,
+          includeProfileHeaders: false,
+          includeCookies: false,
+          mobileClientType: true,
+        ),
+      ),
+      (
+        uri: mobileUri,
+        headers: _headers(
+          session,
+          subsystem: 'familyweb',
+          mesRole: session.normalizedRole,
+          includeAuthToken: true,
+        ),
+      ),
+    ];
+
+    Object? lastError;
+    for (final candidate in candidates) {
+      try {
+        final decoded = await _getJsonWithHeaders(candidate.uri, candidate.headers);
+        if (decoded is Map && decoded.containsKey('response')) {
+          return parseEventsPayload(decoded, fallbackDate: beginDate);
+        }
+        if (decoded is List) {
+          return parseEventsPayload(decoded, fallbackDate: beginDate);
+        }
+      } catch (e) {
+        lastError = e;
+      }
+    }
+
+    if (lastError != null) throw lastError;
+    return const [];
+  }
+
+  /// Parses `/api/family/web/v1/lesson_schedule_items/{id}` and merges into [base].
+  static LessonItem mergeLessonDetailsJson(
+    LessonItem base,
+    Map<String, dynamic> detailMap,
+  ) {
+    final teacherObj = detailMap['teacher'] is Map
+        ? Map<String, dynamic>.from(detailMap['teacher'] as Map)
+        : null;
+    final fullTeacher = formatTeacherFromMap(teacherObj);
+
+    final lessonHws = detailMap['lesson_homeworks'] as List? ?? const [];
+    int? hwEntryId = base.homeworkEntryId;
+    int? hwEntryStudentId = base.homeworkEntryStudentId;
+    bool hwDone = base.homeworkDone;
+    final hwTexts = <String>[];
+    final attachments = <LessonAttachment>[];
+    final seenAttKeys = <String>{};
+    final materials = <CdzMaterial>[];
+    final seenMatKeys = <String>{};
+
+    void addAttachment(LessonAttachment a) {
+      final k = '${a.id}|${a.url}|${a.name}';
+      if (seenAttKeys.add(k)) attachments.add(a);
+    }
+
+    void addMaterial(CdzMaterial m) {
+      final k = m.uuid.isNotEmpty ? m.uuid : '${m.id}|${m.title}';
+      if (k.isNotEmpty && seenMatKeys.add(k)) materials.add(m);
+    }
+
+    for (final hwRaw in lessonHws) {
+      if (hwRaw is! Map) continue;
+      final hw = Map<String, dynamic>.from(hwRaw);
+      final curEntryId = (hw['homework_entry_id'] as num?)?.toInt();
+      final curStuId = (hw['homework_entry_student_id'] as num?)?.toInt();
+      hwEntryId ??= curEntryId;
+      hwEntryStudentId ??= curStuId;
+      if (hw['is_done'] == true) hwDone = true;
+
+      final txt = _cleanNullable(hw['homework'] ?? hw['description']);
+      if (txt.isNotEmpty && !hwTexts.contains(txt)) hwTexts.add(txt);
+
+      for (final att in (hw['attachments'] as List? ?? const [])) {
+        if (att is Map) {
+          addAttachment(
+            LessonAttachment.fromJson(
+              Map<String, dynamic>.from(att),
+              homeworkEntryStudentId: curStuId ?? hwEntryStudentId,
+            ),
+          );
+        }
+      }
+
+      // In real MESH, teacher files often arrive in `additional_materials` with `type: "attachments"`!
+      final rawAdd = (hw['additional_materials'] as List?) ??
+          (hw['materials'] as List?) ??
+          const [];
+      for (final matRaw in rawAdd) {
+        if (matRaw is! Map) continue;
+        final m = Map<String, dynamic>.from(matRaw);
+        if (CdzMaterial.isAttachmentEntry(m)) {
+          addAttachment(
+            LessonAttachment.fromJson(
+              m,
+              homeworkEntryStudentId: curStuId ?? hwEntryStudentId,
+            ),
+          );
+        } else {
+          final parsed = CdzMaterial.fromJson(
+            m,
+            homeworkEntryId: curEntryId ?? hwEntryId,
+            homeworkEntryStudentId: curStuId ?? hwEntryStudentId,
+            fallbackPurpose: 'for_home',
+          );
+          if (parsed.uuid.isNotEmpty || parsed.title.isNotEmpty) {
+            addMaterial(parsed);
+          }
+        }
+      }
+    }
+
+    // Extract topic, ЕГЭ/ОГЭ task numbers, and lesson-level materials from `details`
+    String topic = '';
+    final egeTasks = <String>[];
+    final detailsObj = detailMap['details'] is Map
+        ? Map<String, dynamic>.from(detailMap['details'] as Map)
+        : null;
+    if (detailsObj != null) {
+      topic = _cleanNullable(detailsObj['lesson_topic']);
+      final theme = detailsObj['theme'] is Map
+          ? Map<String, dynamic>.from(detailsObj['theme'] as Map)
+          : null;
+      if (theme != null) {
+        if (topic.isEmpty) {
+          topic = _cleanNullable(theme['title']);
+        }
+        final frames = theme['theme_frames'] as List? ?? const [];
+        final frameTitles = <String>[];
+        for (final f in frames) {
+          if (f is! Map) continue;
+          final ft = _cleanNullable(f['title']);
+          if (ft.isNotEmpty && !frameTitles.contains(ft)) frameTitles.add(ft);
+          for (final taskField in const ['ege_task_name', 'oge_task_name']) {
+            final rawTasks = f[taskField];
+            if (rawTasks is List) {
+              for (final t in rawTasks) {
+                final ts = _cleanNullable(t);
+                if (ts.isNotEmpty && !egeTasks.contains(ts)) egeTasks.add(ts);
+              }
+            }
+          }
+        }
+        if (topic.isEmpty && frameTitles.isNotEmpty) {
+          topic = frameTitles.join(' · ');
+        }
+      }
+
+      for (final matRaw
+          in (detailsObj['additional_materials'] as List? ?? const [])) {
+        if (matRaw is! Map) continue;
+        final m = Map<String, dynamic>.from(matRaw);
+        if (CdzMaterial.isAttachmentEntry(m)) {
+          addAttachment(
+            LessonAttachment.fromJson(
+              m,
+              homeworkEntryStudentId: hwEntryStudentId,
+            ),
+          );
+        } else {
+          final parsed = CdzMaterial.fromJson(
+            m,
+            homeworkEntryId: hwEntryId,
+            homeworkEntryStudentId: hwEntryStudentId,
+            fallbackMode: 'learn',
+            fallbackPurpose: 'for_lesson',
+          );
+          if (parsed.uuid.isNotEmpty || parsed.title.isNotEmpty) {
+            addMaterial(parsed);
+          }
+        }
+      }
+    }
+
+    if (topic.isEmpty) {
+      final progMap = detailMap['lesson_education_program'] as Map?;
+      topic = _cleanNullable(
+        progMap?['theme_title'] ?? detailMap['lesson_topic'] ?? detailMap['topic'],
+      );
+    }
+
+    // Merge marks if lesson details contain any
+    var mergedMarks = base.marks;
+    if (mergedMarks.isEmpty && detailMap['marks'] is List) {
+      final parsed = (detailMap['marks'] as List)
+          .whereType<Map>()
+          .map((m) {
+            final copy = Map<String, dynamic>.from(m);
+            copy.putIfAbsent('date', () => base.date);
+            return MarkItem.fromJson(
+              copy,
+              fallbackSubject: base.subjectName,
+              fallbackSubjectId: base.subjectId,
+            );
+          })
+          .toList()
+        ..sort(MarkItem.compareChronological);
+      if (parsed.isNotEmpty) mergedMarks = parsed;
+    }
+
+    final roomNum = _cleanNullable(detailMap['room_number']);
+    final building = _cleanNullable(detailMap['building_name'] ?? detailMap['address']);
+    final lessonType = _cleanNullable(detailMap['lesson_type']).toUpperCase();
+    final courseType = _cleanNullable(detailMap['course_lesson_type']);
+
+    return base.copyWith(
+      teacherName: fullTeacher.isNotEmpty ? fullTeacher : base.teacherName,
+      isReplacement: detailMap['replaced'] == true ||
+          lessonType == 'REPLACED' ||
+          base.isReplacement,
+      room: roomNum.isNotEmpty ? 'каб. $roomNum' : base.room,
+      address: building.isNotEmpty ? building : base.address,
+      courseLessonType:
+          courseType.isNotEmpty ? courseType : base.courseLessonType,
+      lessonTopic: topic.isNotEmpty ? topic : base.lessonTopic,
+      egeTasks: egeTasks.isNotEmpty ? egeTasks : base.egeTasks,
+      homeworkText: hwTexts.isNotEmpty ? hwTexts.join('\n\n') : base.homeworkText,
+      homeworkEntryId: hwEntryId,
+      homeworkEntryStudentId: hwEntryStudentId,
+      homeworkDone: hwDone,
+      attachments: attachments.isNotEmpty ? attachments : base.attachments,
+      materials: materials.isNotEmpty ? materials : base.materials,
+      marks: mergedMarks,
+      detailsLoaded: true,
+    );
   }
 
   Future<LessonItem> fetchLessonDetails(
@@ -205,24 +744,38 @@ class MeshApiClient {
     LessonItem base, {
     required int studentId,
     required String personGuid,
+    bool loadLrs = true,
   }) async {
-    final mappedType = base.source == 'EC'
-        ? 'EC'
-        : (base.source == 'AE' ? 'AE' : 'OO');
-    final candidateTypes = [mappedType, if (mappedType == 'OO') 'PLAN'];
+    final itemId = base.scheduleItemId;
+    if (itemId.isEmpty || studentId <= 0) {
+      return base.copyWith(detailsLoaded: true);
+    }
+
+    final mappedType =
+        base.source == 'EC' ? 'EC' : (base.source == 'AE' ? 'AE' : 'OO');
+    final candidateTypes =
+        mappedType == 'OO' ? const ['OO'] : <String>[mappedType, 'OO'];
 
     Map<String, dynamic>? detailMap;
     for (final t in candidateTypes) {
       try {
-        final uri = Uri.parse('$baseUrl/api/family/web/v1/lesson_schedule_items/${base.id}')
-            .replace(queryParameters: {
-          'student_id': '$studentId',
-          'type': t,
-          if (personGuid.isNotEmpty) 'person_id': personGuid,
-        });
-        final resp = await _getJson(uri, session, subsystem: 'familyweb');
-        if (resp is Map<String, dynamic>) {
-          detailMap = resp;
+        final uri =
+            Uri.parse('$baseUrl/api/family/web/v1/lesson_schedule_items/$itemId')
+                .replace(
+          queryParameters: {
+            'student_id': '$studentId',
+            'type': t,
+            if (personGuid.isNotEmpty) 'person_id': personGuid,
+          },
+        );
+        final resp = await _getJson(
+          uri,
+          session,
+          subsystem: 'familyweb',
+          includeAuthToken: false,
+        );
+        if (resp is Map) {
+          detailMap = Map<String, dynamic>.from(resp);
           break;
         }
       } catch (_) {}
@@ -230,327 +783,508 @@ class MeshApiClient {
 
     if (detailMap == null) {
       try {
-        final uri = Uri.parse('$baseUrl/api/family/mobile/v1/lesson_schedule_items/${base.id}')
-            .replace(queryParameters: {
-          'student_id': '$studentId',
-          'type': mappedType,
-        });
+        final uri = Uri.parse(
+          '$baseUrl/api/family/mobile/v1/lesson_schedule_items/$itemId',
+        ).replace(queryParameters: {'student_id': '$studentId'});
         final resp = await _getJson(
           uri,
           session,
           subsystem: 'familymp',
           mobileClientType: true,
         );
-        if (resp is Map<String, dynamic>) detailMap = resp;
+        if (resp is Map) detailMap = Map<String, dynamic>.from(resp);
       } catch (_) {}
     }
 
     if (detailMap == null) return base.copyWith(detailsLoaded: true);
 
-    final teacherObj = detailMap['teacher'] as Map?;
-    final fullTeacher = teacherObj != null
-        ? _formatTeacherFromMap(Map<String, dynamic>.from(teacherObj))
-        : base.teacherName;
+    var merged = mergeLessonDetailsJson(base, detailMap);
 
-    final lessonHws = detailMap['lesson_homeworks'] as List? ?? [];
-    int? hwEntryId = base.homeworkEntryId;
-    int? hwEntryStudentId = base.homeworkEntryStudentId;
-    bool hwDone = base.homeworkDone;
-    final hwTexts = <String>[];
-    final attachments = <LessonAttachment>[];
-    final materials = <CdzMaterial>[];
+    // Enrich unresolved materials via `/api/family/materials/v1/additional_materials`
+    final unresolved = merged.materials
+        .where((m) => m.uuid.isNotEmpty && m.bestDirectUrl.isEmpty)
+        .toList();
+    if (unresolved.isNotEmpty) {
+      final resolvedByUuid = await resolveAdditionalMaterials(session, unresolved);
+      if (resolvedByUuid.isNotEmpty) {
+        final enrichedMats = merged.materials.map((m) {
+          final hit = resolvedByUuid[m.uuid];
+          if (hit == null) return m;
+          return m.copyWith(
+            title: m.title.isEmpty || m.title == 'Материал ЦДЗ' ? hit.title : m.title,
+            type: m.type.isEmpty ? hit.type : m.type,
+            typeName: m.typeName.isEmpty ? hit.typeName : m.typeName,
+            actionId: m.actionId == 0 ? hit.actionId : m.actionId,
+            actionName: m.actionName.isEmpty ? hit.actionName : m.actionName,
+            selectedMode:
+                m.selectedMode.isEmpty ? hit.selectedMode : m.selectedMode,
+            launchUrl: hit.launchUrl.isNotEmpty ? hit.launchUrl : m.launchUrl,
+            viewUrl: hit.viewUrl.isNotEmpty ? hit.viewUrl : m.viewUrl,
+          );
+        }).toList();
+        merged = merged.copyWith(materials: enrichedMats);
+      }
+    }
 
-    for (final hwRaw in lessonHws) {
-      if (hwRaw is! Map) continue;
-      final hw = Map<String, dynamic>.from(hwRaw);
-      hwEntryId ??= (hw['homework_entry_id'] as num?)?.toInt();
-      hwEntryStudentId ??= (hw['homework_entry_student_id'] as num?)?.toInt();
-      if (hw['is_done'] == true) hwDone = true;
-
-      final txt = (hw['homework'] ?? hw['description'] ?? '').toString().trim();
-      if (txt.isNotEmpty) hwTexts.add(txt);
-
-      for (final att in (hw['attachments'] as List? ?? [])) {
-        if (att is Map) {
-          attachments.add(
-            LessonAttachment.fromJson(
-              Map<String, dynamic>.from(att),
-              homeworkEntryStudentId: hwEntryStudentId,
-            ),
+    // Fetch exact per-material LRS scores for ЦДЗ tests
+    if (loadLrs && personGuid.isNotEmpty) {
+      final tests = merged.testMaterials;
+      if (tests.isNotEmpty) {
+        final lrsMap = await fetchLrsResultsForLesson(
+          session,
+          lesson: merged,
+          personGuid: personGuid,
+        );
+        if (lrsMap.isNotEmpty) {
+          merged = merged.copyWith(
+            lrsResults: {...merged.lrsResults, ...lrsMap},
           );
         }
       }
-
-      for (final mat in (hw['additional_materials'] as List? ?? hw['materials'] as List? ?? [])) {
-        if (mat is Map) {
-          final parsed = CdzMaterial.fromJson(
-            Map<String, dynamic>.from(mat),
-            homeworkEntryId: hwEntryId,
-          );
-          if (parsed.title.isNotEmpty || parsed.uuid.isNotEmpty) {
-            materials.add(parsed);
-          }
-        }
-      }
     }
 
-    // Also pull additional_materials endpoint when homework_entry_id is known and materials list is empty
-    if (materials.isEmpty && hwEntryId != null) {
-      final fetchedMats = await fetchAdditionalMaterials(session, hwEntryId);
-      materials.addAll(fetchedMats);
-    }
-
-    // Fetch LRS results for test materials
-    final lrsResults = <String, LrsResult>{};
-    if (materials.any((m) => m.isTest)) {
-      final ctxIds = <String>{
-        base.id,
-        if (hwEntryId != null) '$hwEntryId',
-        if (hwEntryStudentId != null) '$hwEntryStudentId',
-      };
-      for (final ctx in ctxIds) {
-        final list = await fetchLrsResults(session, ctx);
-        for (final r in list) {
-          if (r.materialId.isNotEmpty) {
-            lrsResults[r.materialId] = r;
-          }
-        }
-      }
-    }
-
-    final themeMap = detailMap['lesson_education_program'] as Map?;
-    final topic = (themeMap?['theme_title'] ??
-            detailMap['topic'] ??
-            detailMap['theme'] ??
-            base.lessonTopic)
-        .toString()
-        .trim();
-
-    return base.copyWith(
-      teacherName: fullTeacher.isNotEmpty ? fullTeacher : base.teacherName,
-      isReplacement: detailMap['replaced'] == true || base.isReplacement,
-      room: (detailMap['room_number']?.toString().isNotEmpty ?? false)
-          ? 'Каб. ${detailMap['room_number']}'
-          : base.room,
-      address: (detailMap['address'] ?? base.address).toString(),
-      lessonTopic: topic,
-      homeworkText: hwTexts.isNotEmpty ? hwTexts.join('\n\n') : base.homeworkText,
-      homeworkEntryId: hwEntryId,
-      homeworkEntryStudentId: hwEntryStudentId,
-      homeworkDone: hwDone,
-      attachments: attachments.isNotEmpty ? attachments : base.attachments,
-      materials: materials,
-      lrsResults: lrsResults.isNotEmpty ? lrsResults : base.lrsResults,
-      detailsLoaded: true,
-    );
+    return merged;
   }
 
-  Future<List<CdzMaterial>> fetchAdditionalMaterials(
+  /// Parses `POST /api/family/materials/v1/additional_materials` response
+  /// (`additional_materials[].material_groups[].materials[]`), matching `mesh-api.json` & v2.2.0.
+  static Map<String, CdzMaterial> parseAdditionalMaterialsResponse(dynamic data) {
+    final out = <String, CdzMaterial>{};
+    if (data is! Map) return out;
+    final blocks = data['additional_materials'];
+    if (blocks is! List) return out;
+
+    for (final block in blocks) {
+      if (block is! Map) continue;
+      final purpose = _cleanNullable(block['purpose']).isNotEmpty
+          ? _cleanNullable(block['purpose'])
+          : 'for_home';
+      final groups = block['material_groups'] as List? ?? const [];
+      for (final grp in groups) {
+        if (grp is! Map) continue;
+        final mode = _cleanNullable(grp['selected_mode']);
+        final hwStuId = (grp['homework_entry_student_id'] as num?)?.toInt();
+        final mats = grp['materials'] as List? ?? const [];
+        for (final rawM in mats) {
+          if (rawM is! Map) continue;
+          final m = Map<String, dynamic>.from(rawM);
+          if (CdzMaterial.isAttachmentEntry(m)) continue;
+          final parsed = CdzMaterial.fromJson(
+            m,
+            homeworkEntryStudentId: hwStuId,
+            fallbackMode: mode,
+            fallbackPurpose: purpose,
+          );
+          if (parsed.uuid.isNotEmpty) {
+            out[parsed.uuid] = parsed;
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  Future<Map<String, CdzMaterial>> resolveAdditionalMaterials(
     AuthSession session,
-    int homeworkEntryId,
+    List<CdzMaterial> items,
   ) async {
+    final payloadItems = <Map<String, dynamic>>[];
+    for (final it in items) {
+      if (it.uuid.isEmpty) continue;
+      final purpose =
+          (it.purpose.isNotEmpty && it.purpose != 'for_homework')
+              ? it.purpose
+              : 'for_home';
+      final entry = <String, dynamic>{
+        'uuid': it.uuid,
+        'purpose': purpose,
+        'selected_mode': it.selectedMode.isNotEmpty
+            ? it.selectedMode
+            : (purpose == 'for_lesson' ? 'learn' : 'execute'),
+      };
+      if (purpose == 'for_home' &&
+          it.homeworkEntryStudentId != null &&
+          it.homeworkEntryStudentId! > 0) {
+        entry['homework_entry_student_id'] = it.homeworkEntryStudentId;
+      }
+      payloadItems.add(entry);
+    }
+    if (payloadItems.isEmpty) return const {};
+
     try {
       final resp = await _http
           .post(
             Uri.parse('$baseUrl/api/family/materials/v1/additional_materials'),
-            headers: _headers(session, subsystem: 'familyweb', jsonBody: true),
-            body: jsonEncode({
-              'homework_entry_id': homeworkEntryId,
-              'homework_entry_ids': [homeworkEntryId],
-            }),
+            headers: _headers(
+              session,
+              subsystem: 'familyweb',
+              includeAuthToken: false,
+              jsonBody: true,
+            ),
+            body: jsonEncode({'materials': payloadItems}),
           )
           .timeout(const Duration(seconds: 15));
-      if (resp.statusCode < 200 || resp.statusCode >= 300) return const [];
+      if (resp.statusCode < 200 || resp.statusCode >= 300) return const {};
       final decoded = jsonDecode(utf8.decode(resp.bodyBytes));
-      final list = decoded is List
-          ? decoded
-          : (decoded is Map
-              ? (decoded['payload'] ?? decoded['items'] ?? decoded['materials'] ?? []) as List
-              : const []);
-      return list
-          .whereType<Map>()
-          .map((m) => CdzMaterial.fromJson(
-                Map<String, dynamic>.from(m),
-                homeworkEntryId: homeworkEntryId,
-              ))
-          .toList();
+      return parseAdditionalMaterialsResponse(decoded);
     } catch (_) {
-      return const [];
+      return const {};
     }
   }
 
-  /// Launches a ЦДЗ material via `/api/ej/partners/v1/homeworks/launch`,
-  /// explicitly NOT following redirects so HTTP 302 Location / body signed URL is captured intact.
-  Future<String?> launchCdzMaterial(
-    AuthSession session, {
-    required CdzMaterial material,
-    int? homeworkEntryId,
-  }) async {
-    final entryId = material.homeworkEntryId ?? homeworkEntryId;
-    final matId = material.uuid.isNotEmpty ? material.uuid : material.id;
-    if (entryId != null && matId.isNotEmpty) {
-      final uri = Uri.parse('$baseUrl/api/ej/partners/v1/homeworks/launch').replace(
-        queryParameters: {
-          'homework_entry_id': '$entryId',
-          'material_id': matId,
-        },
-      );
-      final req = http.Request('GET', uri)
-        ..followRedirects = false
-        ..headers.addAll(_headers(session, subsystem: 'familyweb'));
-      final streamed = await _http.send(req).timeout(const Duration(seconds: 15));
-      final resp = await http.Response.fromStream(streamed);
-      if (resp.statusCode >= 200 && resp.statusCode < 400) {
-        String? found = resp.headers['location'];
-        final body = utf8.decode(resp.bodyBytes).trim();
-        if ((found == null || found.isEmpty) && body.isNotEmpty) {
-          if (body.startsWith('http')) {
-            found = body.replaceAll('"', '');
-          } else {
-            try {
-              final j = jsonDecode(body);
-              if (j is Map) {
-                found = (j['url'] ?? j['launch_url'] ?? j['redirect_url'])?.toString();
-              } else if (j is String && j.startsWith('http')) {
-                found = j;
-              }
-            } catch (_) {}
-          }
+  /// Parses signed launch URL text from `/api/ej/partners/v1/homeworks/launch`,
+  /// including relative `/api/launcher/v1/launch?...&context=...&registration=...` URLs.
+  static String? parseLaunchResponseText(String rawText) {
+    var raw = rawText.trim();
+    if (raw.isEmpty) return null;
+    if (raw.startsWith('"')) {
+      try {
+        final decoded = jsonDecode(raw);
+        raw = decoded?.toString().trim() ?? '';
+      } catch (_) {
+        raw = raw.replaceAll(RegExp(r'^"|"$'), '').trim();
+      }
+    } else if (raw.startsWith('{')) {
+      try {
+        final obj = jsonDecode(raw);
+        if (obj is Map) {
+          raw = (obj['url'] ??
+                  obj['launch_url'] ??
+                  obj['launchUrl'] ??
+                  obj['lrsLaunch'] ??
+                  obj['redirect_url'] ??
+                  obj['link'] ??
+                  obj['data'] ??
+                  '')
+              .toString()
+              .trim();
         }
-        if (found != null && found.isNotEmpty) {
-          return _appendUtmParams(found);
-        }
+      } catch (_) {
+        return null;
       }
     }
-    if (material.launchUrl.isNotEmpty) {
-      return _appendUtmParams(material.launchUrl);
+    if (raw.isEmpty || raw == 'null') return null;
+    if (raw.startsWith('/')) {
+      raw = '$baseUrl$raw';
     }
-    return null;
+    if (!raw.startsWith('http://') && !raw.startsWith('https://')) {
+      return null;
+    }
+    return appendMeshUtmParams(raw);
   }
 
-  String _appendUtmParams(String rawUrl) {
+  static String appendMeshUtmParams(String rawUrl) {
+    final resolved = rawUrl.startsWith('/') ? '$baseUrl$rawUrl' : rawUrl;
     try {
-      final uri = Uri.parse(rawUrl);
+      final uri = Uri.parse(resolved);
+      if (uri.scheme != 'http' && uri.scheme != 'https') return resolved;
       final qp = Map<String, String>.from(uri.queryParameters);
       qp.putIfAbsent('utm_source', () => 'familyw');
       qp.putIfAbsent('utm_medium', () => 'lesson');
       qp.putIfAbsent('utm_campaign', () => '1');
       return uri.replace(queryParameters: qp).toString();
     } catch (_) {
-      return rawUrl;
+      return resolved;
     }
   }
 
-  Future<List<LrsResult>> fetchLrsResults(AuthSession session, String contextId) async {
-    if (contextId.isEmpty) return const [];
-    try {
-      final uri = Uri.parse('$baseUrl/api/lrs/v2/results').replace(
-        queryParameters: {'context': contextId, 'size': '30'},
+  /// Launches a ЦДЗ test or study material using verified extension v2.2.0 contracts:
+  /// captures HTTP 302 body/Location signed URLs without auto-redirecting,
+  /// retries without `Auth-Token` and via `familymp`, and never opens unsigned `/exam/challenge/`.
+  Future<String?> launchCdzMaterial(
+    AuthSession session, {
+    required CdzMaterial material,
+    int? homeworkEntryId,
+  }) async {
+    // Secondary learn materials already expose `/api/launcher/v1/launch` via additional_materials
+    if (material.isSecondaryMaterial && material.bestDirectUrl.isNotEmpty) {
+      return appendMeshUtmParams(material.bestDirectUrl);
+    }
+
+    final entryId = material.homeworkEntryId ?? homeworkEntryId;
+    final matUuid = material.uuid.isNotEmpty ? material.uuid : material.id;
+
+    if (entryId != null && entryId > 0 && matUuid.isNotEmpty) {
+      final uri =
+          Uri.parse('$baseUrl/api/ej/partners/v1/homeworks/launch').replace(
+        queryParameters: {
+          'homework_entry_id': '$entryId',
+          'material_id': matUuid,
+        },
       );
-      final decoded = await _getJson(uri, session, subsystem: 'familyweb');
-      final List list;
-      if (decoded is List) {
-        list = decoded;
-      } else if (decoded is Map) {
-        list = (decoded['content'] ??
-                decoded['results'] ??
-                decoded['items'] ??
-                decoded['data'] ??
-                const []) as List;
-      } else {
-        list = const [];
+
+      final headerAttempts = <Map<String, String>>[
+        _headers(
+          session,
+          subsystem: 'familyweb',
+          includeAuthToken: false,
+          jsonBody: true,
+        ),
+        _headers(
+          session,
+          subsystem: 'familyweb',
+          includeAuthToken: true,
+          jsonBody: true,
+        ),
+        _headers(
+          session,
+          subsystem: 'familymp',
+          includeAuthToken: true,
+          mobileClientType: true,
+        ),
+      ];
+
+      for (final hdrs in headerAttempts) {
+        try {
+          final req = http.Request('GET', uri)
+            ..followRedirects = false
+            ..headers.addAll(hdrs);
+          final streamed =
+              await _http.send(req).timeout(const Duration(seconds: 15));
+          final resp = await http.Response.fromStream(streamed);
+          // MESH returns HTTP 302 with signed URL in body (any 200..399 is valid)
+          if (resp.statusCode >= 200 && resp.statusCode < 400) {
+            final body = utf8.decode(resp.bodyBytes);
+            final loc = resp.headers['location'] ?? '';
+            final parsed =
+                parseLaunchResponseText(body) ?? parseLaunchResponseText(loc);
+            if (parsed != null && CdzMaterial.isSafeDirectUrl(parsed)) {
+              return parsed;
+            }
+          }
+        } catch (_) {}
       }
-      return list
-          .whereType<Map>()
-          .map((m) => LrsResult.fromJson(Map<String, dynamic>.from(m)))
-          .toList();
+    }
+
+    // Fallback to signed direct URL (never opens raw unsigned `/exam/challenge/...`)
+    if (material.bestDirectUrl.isNotEmpty) {
+      return appendMeshUtmParams(material.bestDirectUrl);
+    }
+
+    // Resolve via `/api/family/materials/v1/additional_materials` on demand
+    if (material.uuid.isNotEmpty) {
+      final resolved = await resolveAdditionalMaterials(session, [material]);
+      final hit = resolved[material.uuid];
+      if (hit != null && hit.bestDirectUrl.isNotEmpty) {
+        return appendMeshUtmParams(hit.bestDirectUrl);
+      }
+    }
+
+    return null;
+  }
+
+  /// Exact extension v2.2.0 LRS results request:
+  /// `GET /api/lrs/v2/results?context={"material_id","person_id","work_type":"1","work_id"}&size=20`
+  Future<LrsResult?> fetchLrsResultForMaterial(
+    AuthSession session, {
+    required String personGuid,
+    required int homeworkEntryId,
+    required String materialUuid,
+  }) async {
+    if (personGuid.isEmpty || homeworkEntryId <= 0 || materialUuid.isEmpty) {
+      return null;
+    }
+    try {
+      final contextJson = jsonEncode({
+        'material_id': materialUuid,
+        'person_id': personGuid,
+        'work_type': '1',
+        'work_id': homeworkEntryId,
+      });
+      final uri = Uri.parse('$baseUrl/api/lrs/v2/results').replace(
+        queryParameters: {
+          'context': contextJson,
+          'size': '20',
+        },
+      );
+      final decoded = await _getJson(
+        uri,
+        session,
+        subsystem: 'familyweb',
+        includeAuthToken: false,
+      );
+      return LrsResult.fromApiResponse(decoded, materialId: materialUuid);
     } catch (_) {
-      return const [];
+      return null;
     }
   }
 
+  Future<Map<String, LrsResult>> fetchLrsResultsForLesson(
+    AuthSession session, {
+    required LessonItem lesson,
+    required String personGuid,
+  }) async {
+    if (personGuid.isEmpty) return const {};
+    final out = <String, LrsResult>{};
+    final futures = <Future<void>>[];
+
+    for (final mat in lesson.testMaterials) {
+      final workId = mat.homeworkEntryId ?? lesson.homeworkEntryId;
+      if (workId == null || workId <= 0 || mat.uuid.isEmpty) continue;
+      futures.add(() async {
+        final res = await fetchLrsResultForMaterial(
+          session,
+          personGuid: personGuid,
+          homeworkEntryId: workId,
+          materialUuid: mat.uuid,
+        );
+        if (res != null) {
+          out[mat.lookupKey] = res;
+        }
+      }());
+    }
+
+    if (futures.isNotEmpty) {
+      await Future.wait(futures);
+    }
+    return out;
+  }
+
+  /// Loads marks by subject via `/api/family/mobile/v1/subject_marks` (with full periods,
+  /// targets, and exact lesson dates) and guarantees strict chronological order (oldest -> newest).
   Future<List<SubjectMarksSummary>> fetchSubjectMarks(
     AuthSession session, {
     required int studentId,
   }) async {
     if (studentId <= 0) return const [];
 
-    final rawMarksById = <String, Map<String, dynamic>>{};
+    // 1. Primary: full subject_marks with all attestation periods and exact mark dates
     try {
-      final now = DateTime.now();
-      final yearStart = now.month >= 8 ? now.year : now.year - 1;
-      final fromStr = '$yearStart-08-01';
-      final toStr = MeshDateUtils.toIsoDate(now);
-      final marksUri = Uri.parse('$baseUrl/api/family/mobile/v1/marks').replace(
-        queryParameters: {
-          'student_id': '$studentId',
-          'from': fromStr,
-          'to': toStr,
-        },
+      final fullUri =
+          Uri.parse('$baseUrl/api/family/mobile/v1/subject_marks').replace(
+        queryParameters: {'student_id': '$studentId'},
       );
-      final marksJson = await _getJson(
-        marksUri,
+      final fullJson = await _getJson(
+        fullUri,
         session,
         subsystem: 'familymp',
         mobileClientType: true,
       );
-      if (marksJson is Map && marksJson['payload'] is List) {
-        for (final item in (marksJson['payload'] as List)) {
-          if (item is Map && item['id'] != null) {
-            rawMarksById[item['id'].toString()] = Map<String, dynamic>.from(item);
-          }
-        }
+      if (fullJson is Map && fullJson['payload'] is List) {
+        final subjects = (fullJson['payload'] as List)
+            .whereType<Map>()
+            .map((raw) =>
+                SubjectMarksSummary.fromJson(Map<String, dynamic>.from(raw)))
+            .toList();
+        if (subjects.isNotEmpty) return subjects;
       }
     } catch (_) {}
 
-    final shortUri = Uri.parse('$baseUrl/api/family/mobile/v1/subject_marks/short').replace(
-      queryParameters: {'student_id': '$studentId'},
-    );
-    final shortJson = await _getJson(
-      shortUri,
-      session,
-      subsystem: 'familymp',
-      mobileClientType: true,
-    );
+    // 2. Fallback: combine flat marks list + `subject_marks/short`, sorted oldest -> newest
+    final rawMarksById = <String, Map<String, dynamic>>{};
+    final now = DateTime.now();
+    final yearStart = now.month >= 8 ? now.year : now.year - 1;
+    final fromStr = '$yearStart-08-01';
+    final toStr = MeshDateUtils.toIsoDate(now.add(const Duration(days: 1)));
 
-    if (shortJson is Map && shortJson['payload'] is List) {
-      final list = shortJson['payload'] as List;
-      return list.whereType<Map>().map((rawSubj) {
-        final subjMap = Map<String, dynamic>.from(rawSubj);
-        final parsed = SubjectMarksSummary.fromJson(subjMap);
-        final matchingFull = rawMarksById.values.where((m) {
-          final mid = (m['subject_id'] as num?)?.toInt() ?? 0;
-          final mName = (m['subject_name'] ?? '').toString();
-          return (parsed.subjectId > 0 && mid == parsed.subjectId) ||
-              (parsed.subjectName.isNotEmpty &&
-                  mName.toLowerCase() == parsed.subjectName.toLowerCase());
-        }).map((m) => MarkItem.fromJson(m)).toList();
-
-        if (matchingFull.isEmpty) return parsed;
-        matchingFull.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        return SubjectMarksSummary(
-          subjectId: parsed.subjectId,
-          subjectName: parsed.subjectName,
-          serverAverage: parsed.serverAverage,
-          finalMark: parsed.finalMark,
-          marks: matchingFull,
-          periods: parsed.periods,
+    for (final ep in const [
+      (path: '/api/family/web/v1/marks', sub: 'familyweb', mob: false),
+      (path: '/api/family/mobile/v1/marks', sub: 'familymp', mob: true),
+    ]) {
+      try {
+        final marksUri = Uri.parse('$baseUrl${ep.path}').replace(
+          queryParameters: {
+            'student_id': '$studentId',
+            'from': fromStr,
+            'to': toStr,
+          },
         );
-      }).toList();
+        final marksJson = await _getJson(
+          marksUri,
+          session,
+          subsystem: ep.sub,
+          includeAuthToken: ep.mob,
+          mobileClientType: ep.mob,
+        );
+        if (marksJson is Map && marksJson['payload'] is List) {
+          for (final item in (marksJson['payload'] as List)) {
+            if (item is Map && item['id'] != null) {
+              rawMarksById[item['id'].toString()] =
+                  Map<String, dynamic>.from(item);
+            }
+          }
+          if (rawMarksById.isNotEmpty) break;
+        }
+      } catch (_) {}
     }
 
-    // Fallback: group from rawMarksById if subject_marks/short didn't return payload
+    try {
+      final shortUri =
+          Uri.parse('$baseUrl/api/family/mobile/v1/subject_marks/short').replace(
+        queryParameters: {'student_id': '$studentId'},
+      );
+      final shortJson = await _getJson(
+        shortUri,
+        session,
+        subsystem: 'familymp',
+        mobileClientType: true,
+      );
+      if (shortJson is Map && shortJson['payload'] is List) {
+        final list = shortJson['payload'] as List;
+        return list.whereType<Map>().map((rawSubj) {
+          final parsed = SubjectMarksSummary.fromJson(
+            Map<String, dynamic>.from(rawSubj),
+          );
+          if (parsed.marks.isNotEmpty) {
+            final chrono = List<MarkItem>.from(parsed.marks)
+              ..sort(MarkItem.compareChronological);
+            return SubjectMarksSummary(
+              subjectId: parsed.subjectId,
+              subjectName: parsed.subjectName,
+              serverAverage: parsed.serverAverage,
+              dynamicTrend: parsed.dynamicTrend,
+              finalMark: parsed.finalMark,
+              yearMark: parsed.yearMark,
+              marks: chrono,
+              periods: parsed.periods,
+            );
+          }
+
+          final matching = rawMarksById.values
+              .where((m) {
+                final mid = (m['subject_id'] as num?)?.toInt() ?? 0;
+                final mName = (m['subject_name'] ?? '').toString();
+                return (parsed.subjectId > 0 && mid == parsed.subjectId) ||
+                    (parsed.subjectName.isNotEmpty &&
+                        mName.toLowerCase() == parsed.subjectName.toLowerCase());
+              })
+              .map((m) => MarkItem.fromJson(m))
+              .toList()
+            ..sort(MarkItem.compareChronological);
+
+          return SubjectMarksSummary(
+            subjectId: parsed.subjectId,
+            subjectName: parsed.subjectName,
+            serverAverage: parsed.serverAverage,
+            dynamicTrend: parsed.dynamicTrend,
+            finalMark: parsed.finalMark,
+            yearMark: parsed.yearMark,
+            marks: matching,
+            periods: parsed.periods,
+          );
+        }).toList();
+      }
+    } catch (_) {}
+
     if (rawMarksById.isNotEmpty) {
       final grouped = <String, List<MarkItem>>{};
       for (final raw in rawMarksById.values) {
         final item = MarkItem.fromJson(raw);
-        grouped.putIfAbsent(item.subjectName.isEmpty ? 'Предмет' : item.subjectName, () => []).add(item);
+        final key = item.subjectName.isEmpty ? 'Предмет' : item.subjectName;
+        grouped.putIfAbsent(key, () => []).add(item);
       }
       return grouped.entries.map((e) {
-        final sid = e.value.isNotEmpty ? e.value.first.subjectId : 0;
-        return SubjectMarksSummary(subjectId: sid, subjectName: e.key, marks: e.value);
+        final sorted = List<MarkItem>.from(e.value)
+          ..sort(MarkItem.compareChronological);
+        final sid = sorted.isNotEmpty ? sorted.first.subjectId : 0;
+        return SubjectMarksSummary(
+          subjectId: sid,
+          subjectName: e.key,
+          marks: sorted,
+        );
       }).toList();
     }
+
     return const [];
   }
 
@@ -560,20 +1294,26 @@ class MeshApiClient {
     required int studentId,
   }) async {
     if (markId.isEmpty || studentId <= 0) return null;
-    try {
-      final uri = Uri.parse('$baseUrl/api/family/mobile/v1/marks/$markId').replace(
-        queryParameters: {'student_id': '$studentId'},
-      );
-      final decoded = await _getJson(
-        uri,
-        session,
-        subsystem: 'familymp',
-        mobileClientType: true,
-      );
-      if (decoded is Map<String, dynamic>) {
-        return MarkDetails.fromJson(decoded);
-      }
-    } catch (_) {}
+    for (final ep in const [
+      (path: '/api/family/mobile/v1/marks', sub: 'familymp', mob: true),
+      (path: '/api/family/web/v1/marks', sub: 'familyweb', mob: false),
+    ]) {
+      try {
+        final uri = Uri.parse('$baseUrl${ep.path}/$markId').replace(
+          queryParameters: {'student_id': '$studentId'},
+        );
+        final decoded = await _getJson(
+          uri,
+          session,
+          subsystem: ep.sub,
+          includeAuthToken: ep.mob,
+          mobileClientType: ep.mob,
+        );
+        if (decoded is Map) {
+          return MarkDetails.fromJson(Map<String, dynamic>.from(decoded));
+        }
+      } catch (_) {}
+    }
     return null;
   }
 
@@ -584,24 +1324,65 @@ class MeshApiClient {
     required String to,
   }) async {
     if (studentId <= 0) return const [];
-    final uri = Uri.parse('$baseUrl/api/family/mobile/v1/homeworks/short').replace(
-      queryParameters: {
-        'student_id': '$studentId',
-        'from': from,
-        'to': to,
-      },
-    );
-    final decoded = await _getJson(
-      uri,
-      session,
-      subsystem: 'familymp',
-      mobileClientType: true,
-    );
-    if (decoded is Map && decoded['payload'] is List) {
-      return (decoded['payload'] as List)
-          .whereType<Map>()
-          .map((e) => HomeworkItem.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
+
+    final attempts = <Future<dynamic> Function()>[
+      // 1. Full mobile homeworks (includes materials, attachments, homework_entry_id)
+      () => _getJson(
+            Uri.parse('$baseUrl/api/family/mobile/v1/homeworks').replace(
+              queryParameters: {
+                'student_id': '$studentId',
+                'from': from,
+                'to': to,
+                'sort_column': 'date',
+                'sort_direction': 'asc',
+              },
+            ),
+            session,
+            subsystem: 'familymp',
+            mobileClientType: true,
+          ),
+      // 2. Full web homeworks
+      () => _getJson(
+            Uri.parse('$baseUrl/api/family/web/v1/homeworks').replace(
+              queryParameters: {
+                'student_id': '$studentId',
+                'from': from,
+                'to': to,
+              },
+            ),
+            session,
+            subsystem: 'familyweb',
+            includeAuthToken: false,
+          ),
+      // 3. Short mobile fallback
+      () => _getJson(
+            Uri.parse('$baseUrl/api/family/mobile/v1/homeworks/short').replace(
+              queryParameters: {
+                'student_id': '$studentId',
+                'from': from,
+                'to': to,
+              },
+            ),
+            session,
+            subsystem: 'familymp',
+            mobileClientType: true,
+          ),
+    ];
+
+    for (final run in attempts) {
+      try {
+        final decoded = await run();
+        if (decoded is Map && decoded['payload'] is List) {
+          return (decoded['payload'] as List)
+              .whereType<Map>()
+              .map((e) => HomeworkItem.fromJson(Map<String, dynamic>.from(e)))
+              .where((h) =>
+                  h.description.isNotEmpty ||
+                  h.materials.isNotEmpty ||
+                  h.attachments.isNotEmpty)
+              .toList();
+        }
+      } catch (_) {}
     }
     return const [];
   }
@@ -611,20 +1392,101 @@ class MeshApiClient {
     required int homeworkEntryStudentId,
     required bool done,
   }) async {
-    final uri = Uri.parse(
-      '$baseUrl/api/family/mobile/v1/homeworks/$homeworkEntryStudentId/done',
-    );
-    final headers = _headers(
-      session,
-      subsystem: 'familymp',
-      mobileClientType: true,
-    );
-    final resp = done
-        ? await _http.post(uri, headers: headers).timeout(const Duration(seconds: 15))
-        : await _http.delete(uri, headers: headers).timeout(const Duration(seconds: 15));
-    return resp.statusCode >= 200 && resp.statusCode < 300;
+    for (final ep in const [
+      (sub: 'familymp', path: 'mobile', mob: true),
+      (sub: 'familyweb', path: 'web', mob: false),
+    ]) {
+      try {
+        final uri = Uri.parse(
+          '$baseUrl/api/family/${ep.path}/v1/homeworks/$homeworkEntryStudentId/done',
+        );
+        final headers = _headers(
+          session,
+          subsystem: ep.sub,
+          includeAuthToken: ep.mob,
+          mobileClientType: ep.mob,
+        );
+        final resp = done
+            ? await _http
+                .post(uri, headers: headers)
+                .timeout(const Duration(seconds: 15))
+            : await _http
+                .delete(uri, headers: headers)
+                .timeout(const Duration(seconds: 15));
+        if (resp.statusCode >= 200 && resp.statusCode < 300) return true;
+      } catch (_) {}
+    }
+    return false;
   }
 
+  /// Exact extension v2.2.0 food response parser (`onDate`, `items[]`, fixed complex priority).
+  static Map<String, List<MealComplex>> parseMealsMenuPayload(dynamic decoded) {
+    final out = <String, List<MealComplex>>{};
+
+    List<MealComplex> selectDayComplexes(List rawItems) {
+      final all = rawItems
+          .whereType<Map>()
+          .map((m) => MealComplex.fromJson(Map<String, dynamic>.from(m)))
+          .toList();
+      if (all.isEmpty) return const [];
+
+      final picked = <MealComplex>[];
+      for (final targetKind in const ['breakfast', 'lunch', 'snack']) {
+        final candidates = all.where((c) => c.kind == targetKind).toList();
+        if (candidates.isEmpty) continue;
+        // Prefer fixed complex (!allowSelectItems) with non-empty dishes, matching v2.2.0
+        final fixed = candidates
+            .where((c) => !c.allowSelectItems && c.dishes.isNotEmpty)
+            .toList();
+        final withDishes = candidates.where((c) => c.dishes.isNotEmpty).toList();
+        final chosen = fixed.isNotEmpty
+            ? fixed.first
+            : (withDishes.isNotEmpty ? withDishes.first : null);
+        if (chosen != null) picked.add(chosen);
+      }
+      return picked;
+    }
+
+    void handleDayObject(Map day) {
+      final rawDate = (day['onDate'] ?? day['date'] ?? '').toString().trim();
+      if (rawDate.length < 10) return;
+      final dateKey = rawDate.substring(0, 10);
+      final rawList = day['items'] ?? day['complexes'];
+      if (rawList is List) {
+        final selected = selectDayComplexes(rawList);
+        if (selected.isNotEmpty) out[dateKey] = selected;
+      }
+    }
+
+    if (decoded is List) {
+      for (final day in decoded) {
+        if (day is Map) handleDayObject(day);
+      }
+    } else if (decoded is Map) {
+      if (decoded['items'] is List) {
+        final rawDate = (decoded['onDate'] ?? decoded['date'] ?? '').toString();
+        if (rawDate.length >= 10) {
+          handleDayObject(decoded);
+        }
+      }
+      decoded.forEach((k, v) {
+        final keyStr = k.toString();
+        if (RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(keyStr) && v is List) {
+          final selected = selectDayComplexes(v);
+          if (selected.isNotEmpty) out[keyStr.substring(0, 10)] = selected;
+        } else if (v is List &&
+            (keyStr == 'days' || keyStr == 'data' || keyStr == 'payload')) {
+          for (final day in v) {
+            if (day is Map) handleDayObject(day);
+          }
+        }
+      });
+    }
+    return out;
+  }
+
+  /// Fetches MESH Food complexes via verified `/api/food/meals/v3/menu/complexes`
+  /// with JSON `clientId={"personId":"<guid>"}` and minimal-header retry on 401/403.
   Future<Map<String, List<MealComplex>>> fetchMealsMenu(
     AuthSession session, {
     required String personGuid,
@@ -632,57 +1494,43 @@ class MeshApiClient {
     required String to,
   }) async {
     if (personGuid.isEmpty) return const {};
-    try {
-      final uri = Uri.parse('$baseUrl/api/food/meals/v3/menu/complexes').replace(
-        queryParameters: {
-          'clientId': personGuid,
-          'from': from,
-          'to': to,
-          'withPreorder': 'in',
-        },
-      );
-      final decoded = await _getJson(uri, session, subsystem: 'familyweb');
-      final out = <String, List<MealComplex>>{};
 
-      void parseComplexList(String dateKey, dynamic rawList) {
-        if (rawList is! List) return;
-        final items = rawList
-            .whereType<Map>()
-            .map((m) => MealComplex.fromJson(Map<String, dynamic>.from(m)))
-            .toList();
-        if (items.isNotEmpty) out[dateKey] = items;
-      }
+    final uri =
+        Uri.parse('$baseUrl/api/food/meals/v3/menu/complexes').replace(
+      queryParameters: {
+        'clientId': jsonEncode({'personId': personGuid}),
+        'from': from,
+        'to': to,
+        'withPreorder': 'in',
+      },
+    );
 
-      if (decoded is Map) {
-        decoded.forEach((k, v) {
-          final keyStr = k.toString();
-          if (RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(keyStr)) {
-            parseComplexList(keyStr.substring(0, 10), v);
-          } else if (v is List && (keyStr == 'days' || keyStr == 'data')) {
-            for (final day in v) {
-              if (day is Map) {
-                final d = (day['date'] ?? '').toString();
-                if (d.length >= 10) {
-                  parseComplexList(d.substring(0, 10), day['complexes'] ?? day['items']);
-                }
-              }
-            }
-          }
-        });
-      } else if (decoded is List) {
-        for (final day in decoded) {
-          if (day is Map) {
-            final d = (day['date'] ?? '').toString();
-            if (d.length >= 10) {
-              parseComplexList(d.substring(0, 10), day['complexes'] ?? day['items']);
-            }
-          }
+    final headerVariants = <Map<String, String>>[
+      _headers(session, subsystem: 'familyweb', includeAuthToken: false),
+      // Extension v2.2.0 retry: strip `x-mes-subsystem` if food gateway rejects it
+      _headers(
+        session,
+        subsystem: null,
+        includeAuthToken: true,
+        includeProfileHeaders: false,
+      ),
+    ];
+
+    for (final hdrs in headerVariants) {
+      try {
+        final resp =
+            await _http.get(uri, headers: hdrs).timeout(const Duration(seconds: 15));
+        if (resp.statusCode >= 200 && resp.statusCode < 300) {
+          final decoded = jsonDecode(utf8.decode(resp.bodyBytes));
+          return parseMealsMenuPayload(decoded);
         }
+        if (resp.statusCode != 401 && resp.statusCode != 403) break;
+      } catch (_) {
+        break;
       }
-      return out;
-    } catch (_) {
-      return const {};
     }
+
+    return const {};
   }
 
   Future<MealBalance?> fetchMealBalance(
@@ -690,10 +1538,11 @@ class MeshApiClient {
     required String personGuid,
   }) async {
     if (personGuid.isEmpty) return null;
+
+    // 1. Mobile `/api/meals/v2/clients?personId=<guid>`
     try {
-      final clientIdsJson = jsonEncode({'personId': personGuid});
-      final uri = Uri.parse('$baseUrl/api/food/meals/v3/clients/balance').replace(
-        queryParameters: {'clientIds': clientIdsJson},
+      final uri = Uri.parse('$baseUrl/api/meals/v2/clients').replace(
+        queryParameters: {'personId': personGuid},
       );
       final decoded = await _getJson(
         uri,
@@ -701,8 +1550,77 @@ class MeshApiClient {
         subsystem: 'familymp',
         mobileClientType: true,
       );
-      if (decoded is List && decoded.isNotEmpty && decoded.first is Map) {
-        return MealBalance.fromJson(Map<String, dynamic>.from(decoded.first as Map));
+      if (decoded is Map && decoded['balance'] != null) {
+        final base = MealBalance.fromJson(Map<String, dynamic>.from(decoded));
+        final lim = await _fetchDayLimitFallback(session, personGuid);
+        return lim != null && base.dailyLimitRub == null
+            ? MealBalance(
+                balanceRub: base.balanceRub,
+                dailyLimitRub: lim,
+                cardId: base.cardId,
+                organizationName: base.organizationName,
+              )
+            : base;
+      }
+    } catch (_) {}
+
+    // 2. Food v3 clients balance fallback
+    for (final paramVal in [
+      jsonEncode([
+        {'personId': personGuid},
+      ]),
+      jsonEncode({'personId': personGuid}),
+    ]) {
+      try {
+        final uri =
+            Uri.parse('$baseUrl/api/food/meals/v3/clients/balance').replace(
+          queryParameters: {'clientIds': paramVal},
+        );
+        final decoded = await _getJson(
+          uri,
+          session,
+          subsystem: null,
+          includeProfileHeaders: false,
+        );
+        if (decoded is List && decoded.isNotEmpty && decoded.first is Map) {
+          return MealBalance.fromJson(
+            Map<String, dynamic>.from(decoded.first as Map),
+          );
+        }
+        if (decoded is Map && decoded['balance'] != null) {
+          return MealBalance.fromJson(Map<String, dynamic>.from(decoded));
+        }
+      } catch (_) {}
+    }
+
+    return null;
+  }
+
+  Future<double?> _fetchDayLimitFallback(
+    AuthSession session,
+    String personGuid,
+  ) async {
+    try {
+      final uri =
+          Uri.parse('$baseUrl/api/family/mobile/v1/day-balance-info/v2').replace(
+        queryParameters: {
+          'person_id': personGuid,
+          'limit': '3',
+          'from': MeshDateUtils.toIsoDate(DateTime.now()),
+          'with_payments': 'false',
+        },
+      );
+      final decoded = await _getJson(
+        uri,
+        session,
+        subsystem: 'familymp',
+        mobileClientType: true,
+      );
+      if (decoded is Map) {
+        final rawLim = (decoded['limit'] as num?)?.toDouble();
+        if (rawLim != null && rawLim > 0) {
+          return rawLim >= 1000 ? rawLim / 100.0 : rawLim;
+        }
       }
     } catch (_) {}
     return null;
@@ -714,24 +1632,34 @@ class MeshApiClient {
         .get(
           uri,
           headers: {
-            'Authorization': 'Bearer ${session.token}',
-            'Auth-Token': session.token,
+            if (session.token.isNotEmpty)
+              'Authorization': 'Bearer ${session.token}',
+            if (session.token.isNotEmpty) 'Auth-Token': session.token,
             if (session.cookieHeader.isNotEmpty) 'Cookie': session.cookieHeader,
           },
         )
         .timeout(const Duration(seconds: 40));
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw MeshApiException('Не удалось скачать файл (${resp.statusCode})', statusCode: resp.statusCode);
+      throw MeshApiException(
+        'Не удалось скачать файл (${resp.statusCode})',
+        statusCode: resp.statusCode,
+      );
     }
     return resp.bodyBytes;
   }
 
-  String _formatTeacherFromMap(Map<String, dynamic>? t) {
+  static String _cleanNullable(dynamic v) {
+    if (v == null) return '';
+    final s = v.toString().trim();
+    return s == 'null' ? '' : s;
+  }
+
+  static String formatTeacherFromMap(Map<String, dynamic>? t) {
     if (t == null) return '';
-    final last = (t['last_name'] ?? t['lastName'] ?? '').toString().trim();
-    final first = (t['first_name'] ?? t['firstName'] ?? '').toString().trim();
-    final middle = (t['middle_name'] ?? t['middleName'] ?? '').toString().trim();
-    final direct = (t['full_name'] ?? t['name'] ?? '').toString().trim();
+    final last = _cleanNullable(t['last_name'] ?? t['lastName']);
+    final first = _cleanNullable(t['first_name'] ?? t['firstName']);
+    final middle = _cleanNullable(t['middle_name'] ?? t['middleName']);
+    final direct = _cleanNullable(t['full_name'] ?? t['name']);
     final joined = [last, first, middle].where((s) => s.isNotEmpty).join(' ');
     return joined.isNotEmpty ? joined : direct;
   }

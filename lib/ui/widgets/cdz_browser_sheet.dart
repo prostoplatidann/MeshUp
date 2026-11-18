@@ -7,7 +7,8 @@ import '../../state/app_controller.dart';
 Future<void> launchExternalUrl(BuildContext context, String rawUrl) async {
   final trimmed = rawUrl.trim();
   if (trimmed.isEmpty) return;
-  final uri = Uri.tryParse(trimmed.startsWith('http') ? trimmed : 'https://$trimmed');
+  final uri =
+      Uri.tryParse(trimmed.startsWith('http') ? trimmed : 'https://$trimmed');
   if (uri == null) return;
   try {
     final launched = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
@@ -38,6 +39,7 @@ Future<void> openCdzMaterial(
     url = await ctrl.resolveCdzLaunchUrl(
       material,
       homeworkEntryId: homeworkEntryId ?? material.homeworkEntryId,
+      parentLesson: lessonToRefreshLrs,
     );
   } catch (e) {
     if (context.mounted) {
@@ -51,7 +53,11 @@ Future<void> openCdzMaterial(
   if (url == null || url.isEmpty) {
     if (context.mounted) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Ссылка запуска ЦДЗ не найдена')),
+        const SnackBar(
+          content: Text(
+            'Не удалось получить подписанную ссылку ЦДЗ. Попробуйте обновить урок.',
+          ),
+        ),
       );
     }
     return;
@@ -95,6 +101,7 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
   late final WebViewController _controller;
   int _progress = 0;
   String _currentUrl = '';
+  bool _closing = false;
 
   @override
   void initState() {
@@ -105,17 +112,27 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (p) {
-            if (mounted) setState(() => _progress = p);
+            if (mounted && !_closing) setState(() => _progress = p);
           },
           onPageStarted: (url) {
-            if (mounted) setState(() => _currentUrl = url);
+            if (mounted && !_closing) setState(() => _currentUrl = url);
           },
           onPageFinished: (url) {
-            if (mounted) setState(() => _currentUrl = url);
+            if (mounted && !_closing) setState(() => _currentUrl = url);
           },
         ),
       )
       ..loadRequest(Uri.parse(widget.initialUrl));
+  }
+
+  Future<void> _safeClose() async {
+    if (_closing || !mounted) return;
+    final route = ModalRoute.of(context);
+    setState(() => _closing = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted && route != null && route.isActive && route.isCurrent) {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -123,50 +140,59 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
     final cs = Theme.of(context).colorScheme;
     final host = Uri.tryParse(_currentUrl)?.host ?? 'uchebnik.mos.ru';
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
-          tooltip: 'Закрыть',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+    return PopScope(
+      canPop: _closing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _safeClose();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.close_rounded),
+            tooltip: 'Закрыть',
+            onPressed: _safeClose,
+          ),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+              Text(
+                host,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded),
+              tooltip: 'Обновить',
+              onPressed: _closing ? null : () => _controller.reload(),
             ),
-            Text(
-              host,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            IconButton(
+              icon: const Icon(Icons.open_in_browser_rounded),
+              tooltip: 'Открыть в браузере',
+              onPressed: () => launchExternalUrl(context, _currentUrl),
             ),
           ],
+          bottom: !_closing && _progress > 0 && _progress < 100
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(2.5),
+                  child: LinearProgressIndicator(value: _progress / 100),
+                )
+              : null,
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Обновить',
-            onPressed: () => _controller.reload(),
-          ),
-          IconButton(
-            icon: const Icon(Icons.open_in_browser_rounded),
-            tooltip: 'Открыть в браузере',
-            onPressed: () => launchExternalUrl(context, _currentUrl),
-          ),
-        ],
-        bottom: _progress > 0 && _progress < 100
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(3),
-                child: LinearProgressIndicator(value: _progress / 100),
-              )
-            : null,
+        body: _closing
+            ? const Center(child: CircularProgressIndicator(strokeWidth: 2.5))
+            : WebViewWidget(controller: _controller),
       ),
-      body: WebViewWidget(controller: _controller),
     );
   }
 }

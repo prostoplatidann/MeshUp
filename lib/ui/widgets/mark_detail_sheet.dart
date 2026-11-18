@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/models/mesh_models.dart';
+import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
+import 'mark_badge.dart';
 
 Future<void> showMarkDetailSheet(
   BuildContext context,
@@ -50,42 +52,28 @@ class _MarkDetailSheetState extends State<MarkDetailSheet> {
     }
   }
 
-  Color _markColor(BuildContext context, MarkItem m) {
-    final cs = Theme.of(context).colorScheme;
-    if (m.isPoint) return m.isPointExpired ? cs.error : Colors.amber;
-    switch (m.numericValue) {
-      case 5:
-        return const Color(0xFF10B981);
-      case 4:
-        return cs.primary;
-      case 3:
-        return Colors.amber;
-      case 2:
-        return cs.error;
-      default:
-        return cs.secondary;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final settings = widget.ctrl.settings;
     final m = widget.mark;
-    final color = _markColor(context, m);
     final controlForm = (_details?.controlFormName.isNotEmpty ?? false)
         ? _details!.controlFormName
         : m.controlFormName;
-    final comment = (_details?.comment.isNotEmpty ?? false) ? _details!.comment : m.comment;
+    final comment =
+        (_details?.comment.isNotEmpty ?? false) ? _details!.comment : m.comment;
+    final topic = _details?.lessonTopic ?? '';
+    final teacher = _details?.teacherName ?? '';
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Center(
             child: Container(
-              width: 40,
+              width: 38,
               height: 4,
               margin: const EdgeInsets.only(bottom: 16),
               decoration: BoxDecoration(
@@ -96,23 +84,10 @@ class _MarkDetailSheetState extends State<MarkDetailSheet> {
           ),
           Row(
             children: [
-              Container(
-                width: 58,
-                height: 58,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: color.withValues(alpha: 0.45)),
-                ),
-                child: Text(
-                  m.displayText,
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                    color: color,
-                  ),
-                ),
+              MarkTileBadge(
+                mark: m,
+                settings: settings.copyWith(showUnitWeight: true),
+                size: 56,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -121,14 +96,17 @@ class _MarkDetailSheetState extends State<MarkDetailSheet> {
                   children: [
                     Text(
                       m.subjectName.isNotEmpty ? m.subjectName : 'Оценка',
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       [
                         if (m.date.isNotEmpty) MeshDateUtils.formatRuDate(m.date),
-                        'Вес ×${m.weight % 1 == 0 ? m.weight.toInt() : m.weight}',
-                        if (m.isExam) 'Итоговая/аттестация',
+                        'Вес ×${m.weight}',
+                        if (m.isExam) 'Контрольная / аттестация',
                       ].join(' · '),
                       style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                     ),
@@ -140,29 +118,33 @@ class _MarkDetailSheetState extends State<MarkDetailSheet> {
           const SizedBox(height: 16),
           if (controlForm.isNotEmpty)
             _InfoRow(label: 'Форма контроля', value: controlForm),
+          if (topic.isNotEmpty) _InfoRow(label: 'Тема урока', value: topic),
+          if (teacher.isNotEmpty) _InfoRow(label: 'Учитель', value: teacher),
           if (m.isPoint)
             _InfoRow(
               label: 'Статус точки',
               value: m.pointDate != null && m.pointDate!.isNotEmpty
                   ? (m.isPointExpired
-                      ? 'Просрочена (${MeshDateUtils.formatRuDate(m.pointDate!)}) — считается как 2'
-                      : 'Срок сдачи до ${MeshDateUtils.formatRuDate(m.pointDate!)}')
-                  : 'Точка (не сдана вовремя)',
+                      ? 'Просрочена (${MeshDateUtils.formatRuDate(m.pointDate!)}) — учитывается как 2'
+                      : 'Срок исправления до ${MeshDateUtils.formatRuDate(m.pointDate!)}')
+                  : 'Точка (работа не сдана вовремя)',
             ),
           if (_details?.previousValue != null)
             _InfoRow(
               label: 'История исправления',
-              value: 'Было «${_details!.previousValue}» → стало «${m.displayText}»',
+              value:
+                  'Было «${_details!.previousValue}» → стало «${m.displayText}»',
             ),
-          if (comment.isNotEmpty) _InfoRow(label: 'Комментарий', value: comment),
+          if (comment.isNotEmpty)
+            _InfoRow(label: 'Комментарий учителя', value: comment),
           if (_loading) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             const LinearProgressIndicator(minHeight: 2),
           ],
           if (_details != null && _details!.classDistribution.isNotEmpty) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Text(
-              'ОЦЕНКИ КЛАССА ЗА ЭТУ РАБОТУ',
+              'ОЦЕНКИ КЛАССА ЗА РАБОТУ',
               style: TextStyle(
                 fontSize: 11,
                 letterSpacing: 0.7,
@@ -179,6 +161,18 @@ class _MarkDetailSheetState extends State<MarkDetailSheet> {
                 return Column(
                   children: _details!.classDistribution.map((d) {
                     final ratio = d.count / total;
+                    Color barColor = cs.primary;
+                    if (settings.colorizeMarks) {
+                      if (d.markValue == 5) {
+                        barColor = MeshTheme.markFive;
+                      } else if (d.markValue == 4) {
+                        barColor = cs.primary;
+                      } else if (d.markValue == 3) {
+                        barColor = MeshTheme.markThree;
+                      } else {
+                        barColor = MeshTheme.markTwo;
+                      }
+                    }
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 7),
                       child: Row(
@@ -187,7 +181,8 @@ class _MarkDetailSheetState extends State<MarkDetailSheet> {
                             width: 24,
                             child: Text(
                               '${d.markValue}',
-                              style: const TextStyle(fontWeight: FontWeight.w700),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
                             ),
                           ),
                           Expanded(
@@ -195,17 +190,15 @@ class _MarkDetailSheetState extends State<MarkDetailSheet> {
                               borderRadius: BorderRadius.circular(6),
                               child: LinearProgressIndicator(
                                 value: ratio,
-                                minHeight: 10,
+                                minHeight: 9,
                                 backgroundColor: cs.surfaceContainerHigh,
-                                color: d.markValue >= 4
-                                    ? const Color(0xFF10B981)
-                                    : (d.markValue == 3 ? Colors.amber : cs.error),
+                                color: barColor,
                               ),
                             ),
                           ),
                           const SizedBox(width: 10),
                           SizedBox(
-                            width: 36,
+                            width: 34,
                             child: Text(
                               '${d.count}',
                               textAlign: TextAlign.right,

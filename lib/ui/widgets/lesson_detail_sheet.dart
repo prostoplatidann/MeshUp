@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/models/mesh_models.dart';
+import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/filename_formatter.dart';
 import '../../state/app_controller.dart';
 import 'cdz_browser_sheet.dart';
 import 'clickable_homework_text.dart';
+import 'mark_badge.dart';
 import 'mark_detail_sheet.dart';
 
 Future<void> showLessonDetailSheet(
@@ -124,26 +126,28 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
     final settings = widget.ctrl.settings;
     final tests = _lesson.testMaterials;
     final materials = _lesson.secondaryMaterials;
+    final controlLabel = _lesson.controlBadgeLabel;
 
     final teacherDisplay = _lesson.teacherName.isEmpty
-        ? 'Учитель не указан'
-        : (settings.teacherFullFormat
-            ? _lesson.teacherName
-            : MeshUpFilenameFormatter.formatTeacher(_lesson.teacherName, 'short'));
+        ? ''
+        : MeshUpFilenameFormatter.formatTeacher(
+            _lesson.teacherName,
+            settings.teacherFormat,
+          );
 
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.72,
+      initialChildSize: 0.74,
       minChildSize: 0.45,
       maxChildSize: 0.94,
       builder: (_, scrollCtrl) {
         return ListView(
           controller: scrollCtrl,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
           children: [
             Center(
               child: Container(
-                width: 40,
+                width: 38,
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 16),
                 decoration: BoxDecoration(
@@ -162,7 +166,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                       Text(
                         _lesson.subjectName,
                         style: const TextStyle(
-                          fontSize: 22,
+                          fontSize: 21,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -171,7 +175,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                         [
                           MeshDateUtils.formatRuDate(_lesson.date),
                           if (_lesson.startTime.isNotEmpty)
-                            '${_lesson.startTime} – ${_lesson.endTime}',
+                            '${_lesson.startTime}–${_lesson.endTime}',
                           if (_lesson.room.isNotEmpty) _lesson.room,
                         ].join(' · '),
                         style: TextStyle(
@@ -183,66 +187,81 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                   ),
                 ),
                 if (_lesson.isCanceled)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: cs.error.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      'Отменён',
-                      style: TextStyle(
-                        color: cs.error,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
+                  _StatusBadge(label: 'Отменён', color: cs.error)
+                else if (_lesson.isMissed)
+                  const _StatusBadge(label: 'Пропуск', color: MeshTheme.markThree),
               ],
             ),
+            if (controlLabel != null) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _StatusBadge(label: controlLabel, color: cs.error),
+              ),
+            ],
             if (_loadingDetails) ...[
               const SizedBox(height: 12),
               const LinearProgressIndicator(minHeight: 2),
             ],
+            if (_lesson.linkToJoin.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: () => launchExternalUrl(context, _lesson.linkToJoin),
+                icon: const Icon(Icons.videocam_rounded, size: 18),
+                label: const Text('Подключиться к онлайн-уроку'),
+              ),
+            ],
             if (_lesson.address.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Row(
                 children: [
-                  Icon(Icons.location_on_outlined, size: 15, color: cs.onSurfaceVariant),
+                  Icon(
+                    Icons.location_on_outlined,
+                    size: 15,
+                    color: cs.onSurfaceVariant,
+                  ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       _lesson.address,
-                      style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ],
               ),
             ],
-            const SizedBox(height: 14),
-            if (_lesson.teacherName.isNotEmpty)
+            if (teacherDisplay.isNotEmpty) ...[
+              const SizedBox(height: 14),
               InkWell(
                 borderRadius: BorderRadius.circular(14),
                 onTap: () => _handleTeacherTap(_lesson.teacherName),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                   decoration: BoxDecoration(
                     color: _lesson.isReplacement
-                        ? Colors.amber.withValues(alpha: 0.13)
+                        ? MeshTheme.markThree.withValues(alpha: 0.13)
                         : cs.surfaceContainerHigh,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: _lesson.isReplacement
-                          ? Colors.amber.withValues(alpha: 0.45)
+                          ? MeshTheme.markThree.withValues(alpha: 0.45)
                           : cs.outline,
                     ),
                   ),
                   child: Row(
                     children: [
                       Icon(
-                        _lesson.isReplacement ? Icons.swap_horiz_rounded : Icons.person_outline_rounded,
+                        _lesson.isReplacement
+                            ? Icons.swap_horiz_rounded
+                            : Icons.person_outline_rounded,
                         size: 18,
-                        color: _lesson.isReplacement ? Colors.amber : cs.primary,
+                        color: _lesson.isReplacement
+                            ? MeshTheme.markThree
+                            : cs.primary,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -267,46 +286,39 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                   ),
                 ),
               ),
+            ],
             if (_lesson.lessonTopic.isNotEmpty) ...[
               const SizedBox(height: 16),
-              Text(
-                'ТЕМА УРОКА',
-                style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: 0.7,
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
+              const _SheetLabel('ТЕМА УРОКА'),
               const SizedBox(height: 6),
               Text(
                 _lesson.lessonTopic,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                style:
+                    const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500),
               ),
+              if (_lesson.egeTasks.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Задания ГИА/ЕГЭ: ${_lesson.egeTasks.join(', ')}',
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+              ],
             ],
             if (_lesson.marks.isNotEmpty) ...[
               const SizedBox(height: 16),
-              Text(
-                'ОЦЕНКИ ЗА УРОК',
-                style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: 0.7,
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
+              const _SheetLabel('ОЦЕНКИ ЗА УРОК'),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: _lesson.marks
                     .map(
-                      (m) => ActionChip(
-                        label: Text(
-                          '${m.displayText}${m.weight != 1.0 ? ' (×${m.weight})' : ''}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        onPressed: () => showMarkDetailSheet(context, widget.ctrl, m),
+                      (m) => MarkTileBadge(
+                        mark: m,
+                        settings: settings,
+                        size: 42,
+                        onTap: () =>
+                            showMarkDetailSheet(context, widget.ctrl, m),
                       ),
                     )
                     .toList(),
@@ -315,20 +327,16 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
             const SizedBox(height: 18),
             Row(
               children: [
-                Text(
-                  'ДОМАШНЕЕ ЗАДАНИЕ',
-                  style: TextStyle(
-                    fontSize: 11,
-                    letterSpacing: 0.7,
-                    fontWeight: FontWeight.w700,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
+                const _SheetLabel('ДОМАШНЕЕ ЗАДАНИЕ'),
                 const Spacer(),
                 if (_lesson.homeworkEntryStudentId != null)
                   FilterChip(
                     selected: _lesson.homeworkDone,
-                    label: Text(_lesson.homeworkDone ? 'Выполнено' : 'Отметить'),
+                    visualDensity: VisualDensity.compact,
+                    label: Text(
+                      _lesson.homeworkDone ? 'Выполнено' : 'Отметить',
+                      style: const TextStyle(fontSize: 12),
+                    ),
                     avatar: Icon(
                       _lesson.homeworkDone
                           ? Icons.check_circle_rounded
@@ -372,15 +380,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
             ),
             if (_lesson.attachments.isNotEmpty) ...[
               const SizedBox(height: 18),
-              Text(
-                'ПРИКРЕПЛЁННЫЕ ФАЙЛЫ',
-                style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: 0.7,
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
+              const _SheetLabel('ПРИКРЕПЛЁННЫЕ ФАЙЛЫ'),
               const SizedBox(height: 8),
               ..._lesson.attachments.map((att) {
                 final formatted = MeshUpFilenameFormatter.formatDownloadName(
@@ -420,14 +420,16 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                                     fontSize: 13.5,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Сохранится как: $formatted',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: cs.onSurfaceVariant,
+                                if (formatted != att.name) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Сохранится как: $formatted',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: cs.onSurfaceVariant,
+                                    ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ),
@@ -436,7 +438,9 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                               ? const SizedBox(
                                   width: 20,
                                   height: 20,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 )
                               : Icon(Icons.download_rounded, color: cs.primary),
                         ],
@@ -450,15 +454,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
               const SizedBox(height: 18),
               Row(
                 children: [
-                  Text(
-                    'ТЕСТЫ ЦДЗ',
-                    style: TextStyle(
-                      fontSize: 11,
-                      letterSpacing: 0.7,
-                      fontWeight: FontWeight.w700,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
+                  const _SheetLabel('ТЕСТЫ ЦДЗ (ДЛЯ ВЫПОЛНЕНИЯ)'),
                   const Spacer(),
                   TextButton.icon(
                     onPressed: () async {
@@ -475,13 +471,17 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                         setState(() => _lesson = updated!);
                       }
                     },
-                    icon: const Icon(Icons.refresh_rounded, size: 16),
-                    label: const Text('Обновить баллы', style: TextStyle(fontSize: 12)),
+                    icon: const Icon(Icons.refresh_rounded, size: 15),
+                    label: const Text(
+                      'Баллы',
+                      style: TextStyle(fontSize: 12),
+                    ),
                   ),
                 ],
               ),
               ...tests.map((mat) {
-                final lrs = _lesson.lrsResults[mat.lookupKey] ?? _lesson.lrsResults[mat.id];
+                final lrs = _lesson.lrsResults[mat.lookupKey] ??
+                    _lesson.lrsResults[mat.id];
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: _CdzCard(
@@ -492,7 +492,8 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                       context,
                       widget.ctrl,
                       material: mat,
-                      homeworkEntryId: _lesson.homeworkEntryId,
+                      homeworkEntryId:
+                          mat.homeworkEntryId ?? _lesson.homeworkEntryId,
                       lessonToRefreshLrs: _lesson,
                     ),
                   ),
@@ -501,15 +502,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
             ],
             if (materials.isNotEmpty) ...[
               const SizedBox(height: 14),
-              Text(
-                'УЧЕБНЫЕ МАТЕРИАЛЫ',
-                style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: 0.7,
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
+              const _SheetLabel('МАТЕРИАЛЫ ДЛЯ ИЗУЧЕНИЯ'),
               const SizedBox(height: 8),
               ...materials.map(
                 (mat) => Padding(
@@ -521,7 +514,9 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                       context,
                       widget.ctrl,
                       material: mat,
-                      homeworkEntryId: _lesson.homeworkEntryId,
+                      homeworkEntryId:
+                          mat.homeworkEntryId ?? _lesson.homeworkEntryId,
+                      lessonToRefreshLrs: _lesson,
                     ),
                   ),
                 ),
@@ -530,6 +525,51 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
           ],
         );
       },
+    );
+  }
+}
+
+class _SheetLabel extends StatelessWidget {
+  final String text;
+
+  const _SheetLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 11,
+        letterSpacing: 0.7,
+        fontWeight: FontWeight.w700,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+class _StatusBadge extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _StatusBadge({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontSize: 12,
+        ),
+      ),
     );
   }
 }
@@ -550,16 +590,16 @@ class _CdzCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final tint = isTest ? cs.secondary : cs.primary;
+    final tint = isTest ? cs.primary : cs.secondary;
     final pct = lrs?.percent;
-    Color lrsColor = Colors.amber;
+    Color lrsColor = MeshTheme.markThree;
     if (lrs != null && lrs!.isCompleted && pct != null) {
       if (pct >= 75) {
-        lrsColor = const Color(0xFF10B981);
+        lrsColor = MeshTheme.markFive;
       } else if (pct >= 50) {
-        lrsColor = Colors.amber;
+        lrsColor = MeshTheme.markThree;
       } else {
-        lrsColor = cs.error;
+        lrsColor = MeshTheme.markTwo;
       }
     }
 
@@ -569,15 +609,17 @@ class _CdzCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
-          color: tint.withValues(alpha: 0.12),
+          color: tint.withValues(alpha: 0.11),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: tint.withValues(alpha: 0.35)),
+          border: Border.all(color: tint.withValues(alpha: 0.32)),
         ),
         child: Row(
           children: [
             Icon(
               isTest
-                  ? (lrs?.isCompleted == true ? Icons.replay_rounded : Icons.play_arrow_rounded)
+                  ? (lrs?.isCompleted == true
+                      ? Icons.replay_rounded
+                      : Icons.play_arrow_rounded)
                   : Icons.menu_book_rounded,
               color: tint,
             ),
@@ -588,14 +630,30 @@ class _CdzCard extends StatelessWidget {
                 children: [
                   Text(
                     material.title,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13.5,
+                    ),
                   ),
+                  if (material.typeName.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      material.typeName,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                   if (lrs != null) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 5),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
-                        color: lrsColor.withValues(alpha: 0.18),
+                        color: lrsColor.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(

@@ -1,5 +1,13 @@
 class MeshDateUtils {
-  static const List<String> _shortWeekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  static const List<String> _shortWeekdays = [
+    'Пн',
+    'Вт',
+    'Ср',
+    'Чт',
+    'Пт',
+    'Сб',
+    'Вс',
+  ];
   static const List<String> _fullWeekdays = [
     'Понедельник',
     'Вторник',
@@ -8,6 +16,20 @@ class MeshDateUtils {
     'Пятница',
     'Суббота',
     'Воскресенье',
+  ];
+  static const List<String> _monthsNominative = [
+    'Январь',
+    'Февраль',
+    'Март',
+    'Апрель',
+    'Май',
+    'Июнь',
+    'Июль',
+    'Август',
+    'Сентябрь',
+    'Октябрь',
+    'Ноябрь',
+    'Декабрь',
   ];
   static const List<String> _monthsGenitive = [
     'января',
@@ -45,6 +67,27 @@ class MeshDateUtils {
     return '$y-$m-$day';
   }
 
+  /// Normalizes `YYYY-MM-DD`, `YYYY-MM-DDTHH:mm...`, or `DD.MM.YYYY` into `YYYY-MM-DD`.
+  static String normalizeIsoDate(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return '';
+    if (s.length >= 10 &&
+        s.codeUnitAt(4) == 45 &&
+        s.codeUnitAt(7) == 45) {
+      return s.substring(0, 10);
+    }
+    final ruMatch = RegExp(r'^(\d{1,2})\.(\d{1,2})\.(\d{4})').firstMatch(s);
+    if (ruMatch != null) {
+      final dd = ruMatch.group(1)!.padLeft(2, '0');
+      final mm = ruMatch.group(2)!.padLeft(2, '0');
+      final yyyy = ruMatch.group(3)!;
+      return '$yyyy-$mm-$dd';
+    }
+    final parsed = DateTime.tryParse(s);
+    if (parsed != null) return toIsoDate(parsed);
+    return s;
+  }
+
   static DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
   static DateTime mondayOf(DateTime d) {
@@ -56,20 +99,33 @@ class MeshDateUtils {
 
   static String fullWeekday(DateTime d) => _fullWeekdays[d.weekday - 1];
 
+  static String monthName(DateTime d) => _monthsNominative[d.month - 1];
+
+  static String dayMonthGenitive(DateTime d) =>
+      '${d.day} ${_monthsGenitive[d.month - 1]}';
+
   static String formatDayHeader(DateTime d) {
     final today = dateOnly(DateTime.now());
     final target = dateOnly(d);
     final diff = target.difference(today).inDays;
-    final datePart = '${d.day} ${_monthsGenitive[d.month - 1]}';
+    final datePart = dayMonthGenitive(d);
     if (diff == 0) return 'Сегодня, $datePart';
     if (diff == 1) return 'Завтра, $datePart';
     if (diff == -1) return 'Вчера, $datePart';
     return '${fullWeekday(d)}, $datePart';
   }
 
+  static String formatIsoDayHeader(String iso) {
+    final norm = normalizeIsoDate(iso);
+    final parsed = DateTime.tryParse(norm);
+    if (parsed == null) return iso;
+    return formatDayHeader(parsed);
+  }
+
   static String formatShortIso(String iso) {
-    if (iso.length < 10) return iso;
-    final parsed = DateTime.tryParse(iso.substring(0, 10));
+    final norm = normalizeIsoDate(iso);
+    if (norm.length < 10) return iso;
+    final parsed = DateTime.tryParse(norm);
     if (parsed == null) return iso;
     final today = dateOnly(DateTime.now());
     final diff = dateOnly(parsed).difference(today).inDays;
@@ -79,9 +135,17 @@ class MeshDateUtils {
     return '${parsed.day} ${_monthsShort[parsed.month - 1]}';
   }
 
+  static String formatDayMonthShort(String iso) {
+    final norm = normalizeIsoDate(iso);
+    final parsed = DateTime.tryParse(norm);
+    if (parsed == null) return iso;
+    return '${parsed.day} ${_monthsShort[parsed.month - 1]}';
+  }
+
   static String formatRuDate(String iso) {
-    if (iso.length < 10) return iso;
-    final parsed = DateTime.tryParse(iso.substring(0, 10));
+    final norm = normalizeIsoDate(iso);
+    if (norm.length < 10) return iso;
+    final parsed = DateTime.tryParse(norm);
     if (parsed == null) return iso;
     final dd = parsed.day.toString().padLeft(2, '0');
     final mm = parsed.month.toString().padLeft(2, '0');
@@ -96,4 +160,18 @@ class MeshDateUtils {
     if (h == null || m == null) return null;
     return h * 60 + m;
   }
+
+  static String pluralRu(int n, String one, String few, String many) {
+    final abs = n.abs() % 100;
+    final last = abs % 10;
+    if (abs > 10 && abs < 20) return '$n $many';
+    if (last > 1 && last < 5) return '$n $few';
+    if (last == 1) return '$n $one';
+    return '$n $many';
+  }
+
+  static String pluralLessons(int n) => pluralRu(n, 'урок', 'урока', 'уроков');
+  static String pluralMarks(int n) => pluralRu(n, 'оценка', 'оценки', 'оценок');
+  static String pluralFives(int n) => pluralRu(n, 'пятёрка', 'пятёрки', 'пятёрок');
+  static String pluralMinutes(int n) => pluralRu(n, 'минута', 'минуты', 'минут');
 }

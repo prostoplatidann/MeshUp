@@ -103,7 +103,8 @@ class FilenameConfig {
 
   factory FilenameConfig.fromJson(Map<String, dynamic>? json) {
     if (json == null) return const FilenameConfig();
-    final rawTokens = (json['tokens'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    final rawTokens =
+        (json['tokens'] as List?)?.map((e) => e.toString()).toList() ?? [];
     final tokens = <String>[];
     for (final t in rawTokens) {
       if (allTokens.contains(t) && !tokens.contains(t)) tokens.add(t);
@@ -133,7 +134,8 @@ class FilenameConfig {
       tokens: tokens,
       enabled: enabled,
       separator: json['separator']?.toString() ?? ' — ',
-      teacherFormat: (tf == 'full' || tf == 'last' || tf == 'short') ? tf : 'short',
+      teacherFormat:
+          (tf == 'full' || tf == 'last' || tf == 'short') ? tf : 'short',
       dateFormat: (df == 'iso' || df == 'short' || df == 'ru') ? df : 'ru',
     );
   }
@@ -149,50 +151,95 @@ enum ThemePresetId {
 }
 
 class AppSettings {
+  // Appearance & UI customization
   final ThemePresetId themePreset;
   final int? customAccentColor;
+  final bool colorizeMarks;
+  final bool colorizeAverages;
+  final bool showUnitWeight;
+  final bool compactCards;
+  final double fontScale; // 0.92 | 1.0 | 1.08
+  final double cardRadius; // 12.0 | 18.0 | 24.0
+  final bool showNavLabels;
+
+  // Schedule & ЦДЗ display
+  final bool showBreaks;
+  final bool showLessonTimer;
+  final bool showLessonTopicOnCard;
+  final bool showHomeworkOnCard;
   final bool showTeacher;
-  final bool teacherFullFormat;
+  final String teacherFormat; // 'full' | 'short' | 'last'
   final String schoolStaffUrl;
   final bool directHomeworkLinks;
   final bool showCdzButtons;
   final bool showCdzResults;
   final bool openCdzInApp;
+
+  // Marks & virtual calculator
   final bool showWeightedGpa;
+  final bool showGoalProgress;
   final bool virtualMarksEnabled;
   final double targetGpa;
+
+  // Food & filename builder
   final FoodSettings food;
   final FilenameConfig filename;
 
   const AppSettings({
     this.themePreset = ThemePresetId.coal,
     this.customAccentColor,
+    this.colorizeMarks = true,
+    this.colorizeAverages = true,
+    this.showUnitWeight = false,
+    this.compactCards = false,
+    this.fontScale = 1.0,
+    this.cardRadius = 18.0,
+    this.showNavLabels = true,
+    this.showBreaks = true,
+    this.showLessonTimer = true,
+    this.showLessonTopicOnCard = false,
+    this.showHomeworkOnCard = true,
     this.showTeacher = true,
-    this.teacherFullFormat = true,
+    this.teacherFormat = 'full',
     this.schoolStaffUrl = '',
     this.directHomeworkLinks = true,
     this.showCdzButtons = true,
     this.showCdzResults = true,
     this.openCdzInApp = true,
     this.showWeightedGpa = true,
+    this.showGoalProgress = true,
     this.virtualMarksEnabled = true,
     this.targetGpa = 4.50,
     this.food = const FoodSettings(),
     this.filename = const FilenameConfig(),
   });
 
+  bool get teacherFullFormat => teacherFormat == 'full';
+
   AppSettings copyWith({
     ThemePresetId? themePreset,
     int? customAccentColor,
     bool clearCustomAccent = false,
+    bool? colorizeMarks,
+    bool? colorizeAverages,
+    bool? showUnitWeight,
+    bool? compactCards,
+    double? fontScale,
+    double? cardRadius,
+    bool? showNavLabels,
+    bool? showBreaks,
+    bool? showLessonTimer,
+    bool? showLessonTopicOnCard,
+    bool? showHomeworkOnCard,
     bool? showTeacher,
-    bool? teacherFullFormat,
+    String? teacherFormat,
     String? schoolStaffUrl,
     bool? directHomeworkLinks,
     bool? showCdzButtons,
     bool? showCdzResults,
     bool? openCdzInApp,
     bool? showWeightedGpa,
+    bool? showGoalProgress,
     bool? virtualMarksEnabled,
     double? targetGpa,
     FoodSettings? food,
@@ -200,15 +247,29 @@ class AppSettings {
   }) {
     return AppSettings(
       themePreset: themePreset ?? this.themePreset,
-      customAccentColor: clearCustomAccent ? null : (customAccentColor ?? this.customAccentColor),
+      customAccentColor:
+          clearCustomAccent ? null : (customAccentColor ?? this.customAccentColor),
+      colorizeMarks: colorizeMarks ?? this.colorizeMarks,
+      colorizeAverages: colorizeAverages ?? this.colorizeAverages,
+      showUnitWeight: showUnitWeight ?? this.showUnitWeight,
+      compactCards: compactCards ?? this.compactCards,
+      fontScale: fontScale ?? this.fontScale,
+      cardRadius: cardRadius ?? this.cardRadius,
+      showNavLabels: showNavLabels ?? this.showNavLabels,
+      showBreaks: showBreaks ?? this.showBreaks,
+      showLessonTimer: showLessonTimer ?? this.showLessonTimer,
+      showLessonTopicOnCard:
+          showLessonTopicOnCard ?? this.showLessonTopicOnCard,
+      showHomeworkOnCard: showHomeworkOnCard ?? this.showHomeworkOnCard,
       showTeacher: showTeacher ?? this.showTeacher,
-      teacherFullFormat: teacherFullFormat ?? this.teacherFullFormat,
+      teacherFormat: teacherFormat ?? this.teacherFormat,
       schoolStaffUrl: schoolStaffUrl ?? this.schoolStaffUrl,
       directHomeworkLinks: directHomeworkLinks ?? this.directHomeworkLinks,
       showCdzButtons: showCdzButtons ?? this.showCdzButtons,
       showCdzResults: showCdzResults ?? this.showCdzResults,
       openCdzInApp: openCdzInApp ?? this.openCdzInApp,
       showWeightedGpa: showWeightedGpa ?? this.showWeightedGpa,
+      showGoalProgress: showGoalProgress ?? this.showGoalProgress,
       virtualMarksEnabled: virtualMarksEnabled ?? this.virtualMarksEnabled,
       targetGpa: targetGpa ?? this.targetGpa,
       food: food ?? this.food,
@@ -216,17 +277,39 @@ class AppSettings {
     );
   }
 
+  /// Resets visual/interface preferences while keeping school URL, food breaks, and filename rules.
+  AppSettings resetInterfaceDefaults() {
+    return AppSettings(
+      schoolStaffUrl: schoolStaffUrl,
+      food: food,
+      filename: filename,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'themePreset': themePreset.name,
         'customAccentColor': customAccentColor,
+        'colorizeMarks': colorizeMarks,
+        'colorizeAverages': colorizeAverages,
+        'showUnitWeight': showUnitWeight,
+        'compactCards': compactCards,
+        'fontScale': fontScale,
+        'cardRadius': cardRadius,
+        'showNavLabels': showNavLabels,
+        'showBreaks': showBreaks,
+        'showLessonTimer': showLessonTimer,
+        'showLessonTopicOnCard': showLessonTopicOnCard,
+        'showHomeworkOnCard': showHomeworkOnCard,
         'showTeacher': showTeacher,
-        'teacherFullFormat': teacherFullFormat,
+        'teacherFormat': teacherFormat,
+        'teacherFullFormat': teacherFormat == 'full',
         'schoolStaffUrl': schoolStaffUrl,
         'directHomeworkLinks': directHomeworkLinks,
         'showCdzButtons': showCdzButtons,
         'showCdzResults': showCdzResults,
         'openCdzInApp': openCdzInApp,
         'showWeightedGpa': showWeightedGpa,
+        'showGoalProgress': showGoalProgress,
         'virtualMarksEnabled': virtualMarksEnabled,
         'targetGpa': targetGpa,
         'food': food.toJson(),
@@ -240,24 +323,61 @@ class AppSettings {
       (e) => e.name == presetName,
       orElse: () => ThemePresetId.coal,
     );
-    final rawTarget = json['targetGpa'];
-    final target = rawTarget is num ? rawTarget.toDouble() : double.tryParse('${rawTarget ?? ''}') ?? 4.50;
+
+    double readDouble(dynamic v, double fallback, double min, double max) {
+      final parsed =
+          v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? fallback;
+      return parsed.clamp(min, max);
+    }
+
+    bool readBool(String key, bool fallback) =>
+        json[key] is bool ? json[key] as bool : fallback;
+
+    String resolvedTeacherFormat = 'full';
+    final rawTf = json['teacherFormat']?.toString();
+    if (rawTf == 'full' || rawTf == 'short' || rawTf == 'last') {
+      resolvedTeacherFormat = rawTf!;
+    } else if (json['teacherFullFormat'] is bool) {
+      resolvedTeacherFormat =
+          (json['teacherFullFormat'] as bool) ? 'full' : 'short';
+    }
 
     return AppSettings(
       themePreset: preset,
-      customAccentColor: json['customAccentColor'] is int ? json['customAccentColor'] as int : null,
-      showTeacher: json['showTeacher'] is bool ? json['showTeacher'] as bool : true,
-      teacherFullFormat: json['teacherFullFormat'] is bool ? json['teacherFullFormat'] as bool : true,
+      customAccentColor:
+          json['customAccentColor'] is int ? json['customAccentColor'] as int : null,
+      colorizeMarks: readBool('colorizeMarks', true),
+      colorizeAverages: readBool('colorizeAverages', true),
+      showUnitWeight: readBool('showUnitWeight', false),
+      compactCards: readBool('compactCards', false),
+      fontScale: readDouble(json['fontScale'], 1.0, 0.85, 1.20),
+      cardRadius: readDouble(json['cardRadius'], 18.0, 8.0, 28.0),
+      showNavLabels: readBool('showNavLabels', true),
+      showBreaks: readBool('showBreaks', true),
+      showLessonTimer: readBool('showLessonTimer', true),
+      showLessonTopicOnCard: readBool('showLessonTopicOnCard', false),
+      showHomeworkOnCard: readBool('showHomeworkOnCard', true),
+      showTeacher: readBool('showTeacher', true),
+      teacherFormat: resolvedTeacherFormat,
       schoolStaffUrl: json['schoolStaffUrl']?.toString() ?? '',
-      directHomeworkLinks: json['directHomeworkLinks'] is bool ? json['directHomeworkLinks'] as bool : true,
-      showCdzButtons: json['showCdzButtons'] is bool ? json['showCdzButtons'] as bool : true,
-      showCdzResults: json['showCdzResults'] is bool ? json['showCdzResults'] as bool : true,
-      openCdzInApp: json['openCdzInApp'] is bool ? json['openCdzInApp'] as bool : true,
-      showWeightedGpa: json['showWeightedGpa'] is bool ? json['showWeightedGpa'] as bool : true,
-      virtualMarksEnabled: json['virtualMarksEnabled'] is bool ? json['virtualMarksEnabled'] as bool : true,
-      targetGpa: target.clamp(2.5, 5.0),
-      food: FoodSettings.fromJson(json['food'] as Map<String, dynamic>?),
-      filename: FilenameConfig.fromJson(json['filename'] as Map<String, dynamic>?),
+      directHomeworkLinks: readBool('directHomeworkLinks', true),
+      showCdzButtons: readBool('showCdzButtons', true),
+      showCdzResults: readBool('showCdzResults', true),
+      openCdzInApp: readBool('openCdzInApp', true),
+      showWeightedGpa: readBool('showWeightedGpa', true),
+      showGoalProgress: readBool('showGoalProgress', true),
+      virtualMarksEnabled: readBool('virtualMarksEnabled', true),
+      targetGpa: readDouble(json['targetGpa'], 4.50, 2.5, 5.0),
+      food: FoodSettings.fromJson(
+        json['food'] is Map
+            ? Map<String, dynamic>.from(json['food'] as Map)
+            : null,
+      ),
+      filename: FilenameConfig.fromJson(
+        json['filename'] is Map
+            ? Map<String, dynamic>.from(json['filename'] as Map)
+            : null,
+      ),
     );
   }
 }

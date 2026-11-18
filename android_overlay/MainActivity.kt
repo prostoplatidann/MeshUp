@@ -26,10 +26,12 @@ class MainActivity : FlutterActivity() {
                 "getCookies" -> {
                     val urls = call.argument<List<String>>("urls") ?: listOf(
                         "https://school.mos.ru/",
+                        "https://school.mos.ru/diary/",
+                        "https://school.mos.ru/api/",
                         "https://dnevnik.mos.ru/",
+                        "https://uchebnik.mos.ru/",
                         "https://mos.ru/",
-                        "https://login.mos.ru/",
-                        "https://uchebnik.mos.ru/"
+                        "https://login.mos.ru/"
                     )
                     try {
                         val cm = CookieManager.getInstance()
@@ -45,6 +47,32 @@ class MainActivity : FlutterActivity() {
                         result.success(map)
                     } catch (e: Exception) {
                         result.error("COOKIE_ERR", e.message, null)
+                    }
+                }
+
+                "setCookies" -> {
+                    val token = call.argument<String>("token") ?: ""
+                    val cookieHeader = call.argument<String>("cookieHeader") ?: ""
+                    try {
+                        val cm = CookieManager.getInstance()
+                        cm.setAcceptCookie(true)
+                        if (token.isNotBlank()) {
+                            for (host in listOf("https://school.mos.ru", "https://dnevnik.mos.ru", "https://uchebnik.mos.ru")) {
+                                cm.setCookie(host, "aupd_token=$token; Path=/; Secure")
+                            }
+                        }
+                        if (cookieHeader.isNotBlank()) {
+                            for (pair in cookieHeader.split(";")) {
+                                val trimmed = pair.trim()
+                                if (trimmed.contains("=")) {
+                                    cm.setCookie("https://school.mos.ru", "$trimmed; Path=/; Secure")
+                                }
+                            }
+                        }
+                        cm.flush()
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("COOKIE_SET_ERR", e.message, null)
                     }
                 }
 

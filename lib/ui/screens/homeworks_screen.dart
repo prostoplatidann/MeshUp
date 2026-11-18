@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/models/mesh_models.dart';
+import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
-import '../../core/utils/filename_formatter.dart';
 import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
 import '../widgets/clickable_homework_text.dart';
@@ -19,8 +19,16 @@ class HomeworksScreen extends StatefulWidget {
 
 class _HomeworksScreenState extends State<HomeworksScreen> {
   _HwFilter _filter = _HwFilter.active;
+  bool _searchOpen = false;
+  final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
   String? _downloadingKey;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   List<HomeworkItem> _filtered() {
     final tomorrowIso = MeshDateUtils.toIsoDate(
@@ -48,9 +56,9 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
       }
     }).toList()
       ..sort((a, b) {
-        if (a.isDone != b.isDone) return a.isDone ? 1 : -1;
         final d = a.dueDate.compareTo(b.dueDate);
         if (d != 0) return d;
+        if (a.isDone != b.isDone) return a.isDone ? 1 : -1;
         return a.subjectName.compareTo(b.subjectName);
       });
   }
@@ -89,57 +97,97 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final items = _filtered();
+    final compact = widget.ctrl.settings.compactCards;
+
+    // Group by due date like the official «Дневник МЭШ» Задания screen
+    final grouped = <String, List<HomeworkItem>>{};
+    for (final hw in items) {
+      final key = hw.dueDate.isNotEmpty ? hw.dueDate : 'Без даты';
+      grouped.putIfAbsent(key, () => []).add(hw);
+    }
+    final dateKeys = grouped.keys.toList();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'Домашние задания',
+          'Задания',
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
         ),
         actions: [
           IconButton(
+            tooltip: 'Поиск',
+            icon: Icon(
+              _searchOpen ? Icons.close_rounded : Icons.search_rounded,
+            ),
+            onPressed: () {
+              setState(() {
+                _searchOpen = !_searchOpen;
+                if (!_searchOpen) {
+                  _searchCtrl.clear();
+                  _query = '';
+                }
+              });
+            },
+          ),
+          IconButton(
+            tooltip: 'Обновить',
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: widget.ctrl.isLoading ? null : () => widget.ctrl.refreshAll(),
+            onPressed:
+                widget.ctrl.isLoading ? null : () => widget.ctrl.refreshAll(),
           ),
         ],
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-            child: TextField(
-              onChanged: (v) => setState(() => _query = v),
-              decoration: InputDecoration(
-                hintText: 'Поиск по предмету или заданию...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                isDense: true,
-                filled: true,
-                fillColor: cs.surfaceContainerHigh,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: cs.outline),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: cs.outline),
-                ),
-              ),
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerLow,
+              border: Border(bottom: BorderSide(color: cs.outline, width: 1)),
             ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-            child: Row(
+            child: Column(
               children: [
-                _chip(_HwFilter.active, 'Актуальные'),
-                const SizedBox(width: 8),
-                _chip(_HwFilter.tomorrow, 'На завтра'),
-                const SizedBox(width: 8),
-                _chip(_HwFilter.cdz, 'С ЦДЗ'),
-                const SizedBox(width: 8),
-                _chip(_HwFilter.done, 'Выполнено'),
-                const SizedBox(width: 8),
-                _chip(_HwFilter.all, 'Все'),
+                if (_searchOpen)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
+                    child: TextField(
+                      controller: _searchCtrl,
+                      autofocus: true,
+                      onChanged: (v) => setState(() => _query = v),
+                      decoration: InputDecoration(
+                        hintText: 'Поиск по предмету или тексту задания...',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        isDense: true,
+                        filled: true,
+                        fillColor: cs.surfaceContainerHigh,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: cs.outline),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: cs.outline),
+                        ),
+                      ),
+                    ),
+                  ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(14, 2, 14, 10),
+                  child: Row(
+                    children: [
+                      _chip(_HwFilter.active, 'Невыполненные'),
+                      const SizedBox(width: 8),
+                      _chip(_HwFilter.tomorrow, 'На завтра'),
+                      const SizedBox(width: 8),
+                      _chip(_HwFilter.cdz, 'С ЦДЗ'),
+                      const SizedBox(width: 8),
+                      _chip(_HwFilter.done, 'Выполненные'),
+                      const SizedBox(width: 8),
+                      _chip(_HwFilter.all, 'Все'),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -151,32 +199,65 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(32),
                       children: [
-                        const SizedBox(height: 50),
+                        const SizedBox(height: 52),
                         Icon(
                           Icons.task_alt_rounded,
-                          size: 54,
-                          color: cs.onSurfaceVariant.withValues(alpha: 0.6),
+                          size: 52,
+                          color: cs.onSurfaceVariant.withValues(alpha: 0.55),
                         ),
                         const SizedBox(height: 12),
-                        const Text(
-                          'Заданий по фильтру не найдено',
+                        Text(
+                          _filter == _HwFilter.active
+                              ? 'Все задания выполнены'
+                              : 'Заданий по выбранному фильтру нет',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+                          style: const TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ],
                     )
-                  : ListView.separated(
+                  : ListView.builder(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
-                      itemCount: items.length,
-                      separatorBuilder: (ctx, idx) => const SizedBox(height: 10),
-                      itemBuilder: (ctx, idx) {
-                        final hw = items[idx];
-                        return _HomeworkCard(
-                          ctrl: widget.ctrl,
-                          hw: hw,
-                          downloadingKey: _downloadingKey,
-                          onDownload: (att) => _downloadAttachment(hw, att),
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
+                      itemCount: dateKeys.length,
+                      itemBuilder: (ctx, gIdx) {
+                        final dateKey = dateKeys[gIdx];
+                        final groupItems = grouped[dateKey]!;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                                child: Text(
+                                  MeshDateUtils.formatIsoDayHeader(dateKey),
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              ...groupItems.map(
+                                (hw) => Padding(
+                                  padding: EdgeInsets.only(
+                                    bottom: compact ? 7 : 9,
+                                  ),
+                                  child: _HomeworkCard(
+                                    ctrl: widget.ctrl,
+                                    hw: hw,
+                                    downloadingKey: _downloadingKey,
+                                    onDownload: (att) =>
+                                        _downloadAttachment(hw, att),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         );
                       },
                     ),
@@ -189,7 +270,8 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
 
   Widget _chip(_HwFilter val, String label) {
     return ChoiceChip(
-      label: Text(label),
+      label: Text(label, style: const TextStyle(fontSize: 12.5)),
+      visualDensity: VisualDensity.compact,
       selected: _filter == val,
       onSelected: (_) => setState(() => _filter = val),
     );
@@ -213,45 +295,45 @@ class _HomeworkCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final settings = ctrl.settings;
+    final pad = settings.compactCards ? 11.0 : 14.0;
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: EdgeInsets.all(pad),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Checkbox(
-                  value: hw.isDone,
-                  visualDensity: VisualDensity.compact,
-                  onChanged: (val) => ctrl.toggleHomeworkDone(
-                    homeworkEntryStudentId: hw.homeworkEntryStudentId,
-                    targetDone: val ?? false,
-                    homeworkId: hw.id,
+                Expanded(
+                  child: Text(
+                    hw.subjectName,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      decoration:
+                          hw.isDone ? TextDecoration.lineThrough : null,
+                      color: hw.isDone ? cs.onSurfaceVariant : cs.onSurface,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        hw.subjectName,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          decoration: hw.isDone ? TextDecoration.lineThrough : null,
-                          color: hw.isDone ? cs.onSurfaceVariant : cs.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'На ${MeshDateUtils.formatShortIso(hw.dueDate)} (${MeshDateUtils.formatRuDate(hw.dueDate)})',
-                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                      ),
-                    ],
+                InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => ctrl.toggleHomeworkDone(
+                    homeworkEntryStudentId: hw.homeworkEntryStudentId,
+                    targetDone: !hw.isDone,
+                    homeworkId: hw.id,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      hw.isDone
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      size: 24,
+                      color:
+                          hw.isDone ? MeshTheme.markFive : cs.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
@@ -268,56 +350,91 @@ class _HomeworkCard extends StatelessWidget {
                 ),
               ),
             ],
+            if (hw.materials.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 7,
+                runSpacing: 7,
+                children: hw.materials.map((mat) {
+                  final tint = mat.isTest ? cs.primary : cs.secondary;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => openCdzMaterial(
+                      context,
+                      ctrl,
+                      material: mat,
+                      homeworkEntryId:
+                          mat.homeworkEntryId ?? hw.homeworkEntryId,
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tint.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: tint.withValues(alpha: 0.34),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            mat.isTest
+                                ? Icons.play_arrow_rounded
+                                : Icons.menu_book_rounded,
+                            size: 15,
+                            color: tint,
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              mat.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: tint,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
             if (hw.attachments.isNotEmpty) ...[
               const SizedBox(height: 10),
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: 7,
+                runSpacing: 7,
                 children: hw.attachments.map((att) {
                   final key = '${hw.id}_${att.id}_${att.name}';
                   final busy = downloadingKey == key;
-                  final previewName = MeshUpFilenameFormatter.formatDownloadName(
-                    att.name,
-                    FilenameMeta(subject: hw.subjectName, teacher: hw.teacherName),
-                    settings.filename,
-                  );
                   return ActionChip(
+                    visualDensity: VisualDensity.compact,
                     avatar: busy
                         ? const SizedBox(
                             width: 14,
                             height: 14,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.download_rounded, size: 16),
+                        : Icon(
+                            Icons.download_rounded,
+                            size: 16,
+                            color: cs.primary,
+                          ),
                     label: Text(
-                      previewName,
+                      att.name,
                       overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
                     ),
                     onPressed: busy ? null : () => onDownload(att),
-                  );
-                }).toList(),
-              ),
-            ],
-            if (hw.materials.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: hw.materials.map((mat) {
-                  final tint = mat.isTest ? cs.secondary : cs.primary;
-                  return ActionChip(
-                    avatar: Icon(
-                      mat.isTest ? Icons.play_arrow_rounded : Icons.menu_book_rounded,
-                      size: 16,
-                      color: tint,
-                    ),
-                    label: Text(mat.title),
-                    onPressed: () => openCdzMaterial(
-                      context,
-                      ctrl,
-                      material: mat,
-                      homeworkEntryId: hw.homeworkEntryId,
-                    ),
                   );
                 }).toList(),
               ),

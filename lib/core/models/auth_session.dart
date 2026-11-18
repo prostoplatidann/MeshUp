@@ -25,6 +25,13 @@ class AuthSession {
 
   bool get isAuthenticated => isDemo || token.trim().isNotEmpty;
 
+  /// Normalized MESH role strictly within {'student', 'parent'}.
+  String get normalizedRole {
+    final lower = role.trim().toLowerCase();
+    if (lower == 'parent') return 'parent';
+    return 'student';
+  }
+
   AuthSession copyWith({
     String? token,
     String? cookieHeader,
@@ -49,7 +56,7 @@ class AuthSession {
     );
   }
 
-  DateTime? get jwtExpiry {
+  Map<String, dynamic>? get jwtClaims {
     if (isDemo || token.isEmpty) return null;
     try {
       final parts = token.split('.');
@@ -57,10 +64,20 @@ class AuthSession {
       final normalized = base64Url.normalize(parts[1]);
       final decoded = utf8.decode(base64Url.decode(normalized));
       final map = jsonDecode(decoded);
-      if (map is Map && map['exp'] is num) {
-        return DateTime.fromMillisecondsSinceEpoch((map['exp'] as num).toInt() * 1000);
+      if (map is Map) {
+        return Map<String, dynamic>.from(map);
       }
     } catch (_) {}
+    return null;
+  }
+
+  DateTime? get jwtExpiry {
+    final claims = jwtClaims;
+    if (claims != null && claims['exp'] is num) {
+      return DateTime.fromMillisecondsSinceEpoch(
+        (claims['exp'] as num).toInt() * 1000,
+      );
+    }
     return null;
   }
 
@@ -73,7 +90,7 @@ class AuthSession {
   Map<String, dynamic> toJson() => {
         'token': token,
         'cookieHeader': cookieHeader,
-        'role': role,
+        'role': normalizedRole,
         'roleId': roleId,
         'profileId': profileId,
         'studentId': studentId,
@@ -84,10 +101,12 @@ class AuthSession {
 
   factory AuthSession.fromJson(Map<String, dynamic>? json) {
     if (json == null) return const AuthSession(token: '');
+    final rawRole = json['role']?.toString().trim().toLowerCase() ?? 'student';
+    final cleanRole = rawRole == 'parent' ? 'parent' : 'student';
     return AuthSession(
       token: json['token']?.toString() ?? '',
       cookieHeader: json['cookieHeader']?.toString() ?? '',
-      role: json['role']?.toString() ?? 'student',
+      role: cleanRole,
       roleId: json['roleId']?.toString() ?? '',
       profileId: (json['profileId'] as num?)?.toInt() ?? 0,
       studentId: (json['studentId'] as num?)?.toInt() ?? 0,
@@ -97,55 +116,134 @@ class AuthSession {
     );
   }
 
-  /// Parses raw `name=value; ...` cookie strings collected from one or more URLs.
+  static String _safeDecode(String s) {
+    try {
+      return Uri.decodeComponent(s);
+    } catch (_) {
+      return s;
+    }
+  }
+
+  static final RegExp _uuidRe = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+
+  /// Parses raw `name=value; ...` cookie strings collected from MESH domains.
+  /// Matches extension v2.2.0 priority (`aupd_token` first) and safely handles
+  /// numeric `aupd_current_role` values (such as `4:1` or `2:1`).
   static AuthSession? parseFromCookies(Map<String, String> cookiesByUrl) {
-    final kv = <String, String>{};
-    for (final raw in cookiesByUrl.values) {
-      if (raw.trim().isEmpty) continue;
+    final schoolKv = <String, String>{};
+    final otherKv = <String, String>{};
+
+    cookiesByUrl.forEach((url, raw) {
+      if (raw.trim().isEmpty) return;
+      final isSchool = url.contains('school.mos.ru') ||
+          url.contains('dnevnik.mos.ru') ||
+          url.contains('uchebnik.mos.ru');
+      final bucket = isSchool ? schoolKv : otherKv;
       for (final part in raw.split(';')) {
         final idx = part.indexOf('=');
         if (idx <= 0) continue;
         final name = part.substring(0, idx).trim();
         final value = part.substring(idx + 1).trim();
         if (name.isEmpty || value.isEmpty) continue;
-        kv[name] = value;
+        bucket[name] = value;
       }
+    });
+
+    final kv = <String, String>{...otherKv, ...schoolKv};
+
+    String pickCookie(List<String> keys) {
+      for (final key in keys) {
+        final direct = schoolKv[key] ?? kv[key];
+        if (direct == null) continue;
+        final cleaned = _safeDecode(direct).replaceAll('"', '').trim();
+        if (cleaned.length >= 20 && cleaned != 'null' && cleaned != 'undefined') {
+          return cleaned;
+        }
+      }
+      return '';
     }
 
-    String token = '';
-    for (final key in const ['aupd_token', 'auth_token', 'mes_session', 'authToken']) {
-      final candidate = kv[key]?.replaceAll('"', '').trim() ?? '';
-      if (candidate.length >= 16) {
-        token = candidate;
-        break;
-      }
-    }
+    // Strict priority: aupd_token > auth_token > Auth-Token
+    final token = pickCookie(const ['aupd_token', 'auth_token', 'Auth-Token', 'authToken']);
     if (token.isEmpty) return null;
 
     var role = 'student';
     var roleId = '';
-    final currentRole = Uri.decodeComponent(kv['aupd_current_role'] ?? '');
-    if (currentRole.contains(':')) {
-      final pieces = currentRole.split(':');
-      if (pieces[0].isNotEmpty) role = pieces[0];
-      if (pieces.length > 1) roleId = pieces[1];
-    } else if (currentRole == 'parent' || currentRole == 'student') {
-      role = currentRole;
+    final rawRoleCookie = _safeDecode(kv['aupd_current_role'] ?? '').trim();
+    if (rawRoleCookie.isNotEmpty) {
+      final pieces = rawRoleCookie.split(':');
+      final first = pieces[0].trim().toLowerCase();
+      if (first == 'student' || first == 'parent') {
+        role = first;
+      } else if (first == '2') {
+        // In MESH AUPD numeric roles: 1 = student, 2 = parent
+        role = 'parent';
+      } else if (first == '1') {
+        role = 'student';
+      }
+      if (pieces.length > 1 && pieces[1].trim().isNotEmpty) {
+        roleId = pieces[1].trim();
+      } else if (RegExp(r'^\d+$').hasMatch(first)) {
+        roleId = rawRoleCookie;
+      }
     }
 
-    final profileId = int.tryParse(kv['profile_id'] ?? '') ??
-        int.tryParse(kv['aupd_profile_id'] ?? '') ??
+    final profileTypeCookie =
+        _safeDecode(kv['profile_type'] ?? kv['aupd_profile_type'] ?? '')
+            .trim()
+            .toLowerCase();
+    if (profileTypeCookie == 'student' || profileTypeCookie == 'parent') {
+      role = profileTypeCookie;
+    }
+
+    final profileId = int.tryParse(_safeDecode(kv['profile_id'] ?? '').trim()) ??
+        int.tryParse(_safeDecode(kv['aupd_profile_id'] ?? '').trim()) ??
+        int.tryParse(_safeDecode(kv['student_id'] ?? '').trim()) ??
         0;
 
-    final cookieHeader = kv.entries.map((e) => '${e.key}=${e.value}').join('; ');
+    final studentId = int.tryParse(_safeDecode(kv['student_id'] ?? '').trim()) ?? 0;
 
-    return AuthSession(
+    var personGuid = '';
+    for (final gKey in const ['person_id', 'contingent_guid', 'mesh_id']) {
+      final candidate = _safeDecode(kv[gKey] ?? '').replaceAll('"', '').trim();
+      if (_uuidRe.hasMatch(candidate)) {
+        personGuid = candidate;
+        break;
+      }
+    }
+
+    // Prioritize school.mos.ru cookies for Cookie header without bloating size
+    final headerSource = schoolKv.isNotEmpty ? schoolKv : kv;
+    final cookieHeader =
+        headerSource.entries.map((e) => '${e.key}=${e.value}').join('; ');
+
+    final draft = AuthSession(
       token: token,
       cookieHeader: cookieHeader,
       role: role,
       roleId: roleId,
       profileId: profileId,
+      studentId: studentId,
+      personGuid: personGuid,
       savedAtMs: DateTime.now().millisecondsSinceEpoch,
     );
+
+    // Also inspect JWT payload for person_id / mesh_id fallback
+    if (draft.personGuid.isEmpty) {
+      final claims = draft.jwtClaims;
+      if (claims != null) {
+        for (final key in const ['mesh_id', 'person_id', 'contingent_guid']) {
+          final val = claims[key]?.toString().trim() ?? '';
+          if (_uuidRe.hasMatch(val)) {
+            return draft.copyWith(personGuid: val);
+          }
+        }
+      }
+    }
+
+    return draft;
   }
 }

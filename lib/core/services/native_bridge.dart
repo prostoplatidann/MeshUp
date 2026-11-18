@@ -38,6 +38,19 @@ class NativeBridge {
     }
   }
 
+  static Future<void> syncSessionCookies({
+    required String token,
+    String cookieHeader = '',
+  }) async {
+    if (token.isEmpty && cookieHeader.isEmpty) return;
+    try {
+      await _channel.invokeMethod('setCookies', {
+        'token': token,
+        'cookieHeader': cookieHeader,
+      });
+    } catch (_) {}
+  }
+
   static Future<void> clearAndroidCookies() async {
     try {
       await _channel.invokeMethod('clearCookies');
@@ -86,6 +99,7 @@ class NativeBridge {
     if (lower.endsWith('.ppt')) return 'application/vnd.ms-powerpoint';
     if (lower.endsWith('.png')) return 'image/png';
     if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.webp')) return 'image/webp';
     if (lower.endsWith('.zip')) return 'application/zip';
     if (lower.endsWith('.txt')) return 'text/plain';
     return 'application/octet-stream';
