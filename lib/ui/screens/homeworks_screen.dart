@@ -221,6 +221,17 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
               });
             },
           ),
+          PopupMenuButton<bool>(
+              tooltip: 'Настроить фильтры заданий',
+              icon: const Icon(Icons.filter_list),
+              itemBuilder: (_) => [
+                    CheckedPopupMenuItem(
+                        value: !s.showHomeworkPresets,
+                        checked: s.showHomeworkPresets,
+                        child: const Text('Фильтры дат и ЦДЗ'))
+                  ],
+              onSelected: (enabled) => ctrl
+                  .updateSettings(s.copyWith(showHomeworkPresets: enabled))),
           IconButton(
             tooltip: 'Обновить',
             icon: ctrl.isLoading

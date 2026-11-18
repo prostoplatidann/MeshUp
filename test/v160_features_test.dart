@@ -283,7 +283,7 @@ void main() {
     expect(compatibilityCalls, 1);
   });
   test('contest results require a matched pupil and participant ID', () async {
-    var resultId = 9;
+    int? resultId = 9;
     final api = MeshApiClient(httpClient: MockClient((r) async {
       final last = r.url.pathSegments.last;
       return jsonResponse(switch (last) {
@@ -316,6 +316,8 @@ void main() {
     final mismatch = await api.fetchContestDetail(mine, 'abc');
     expect(mismatch.result, isNull);
     expect(mismatch.resultUnavailable, true);
+    resultId = null;
+    expect((await api.fetchContestDetail(mine, 'abc')).result, isNull);
     final other = await api.fetchContestDetail(session, 'abc');
     expect(other.result, isNull);
     expect(other.entryCode, isEmpty);

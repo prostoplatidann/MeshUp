@@ -50,7 +50,7 @@ Future<void> openNativeSection(
                     body: Center(child: Text('Требуется вход в МЭШ')));
               return KeyedSubtree(
                   key: ValueKey(
-                      '${ctrl.session?.profileId}:${ctrl.activeChild?.id}'),
+                      '${ctrl.isDemo}:${ctrl.session?.profileId}:${ctrl.activeChild?.id}:${ctrl.activeChild?.contingentGuid}'),
                   child: switch (tile) {
                     SchoolTileId.classRating => ClassRatingScreen(ctrl),
                     SchoolTileId.finalMarks => FinalMarksScreen(ctrl),
@@ -444,9 +444,12 @@ class _SectionState extends State<_SectionScreen> {
     final calendar = tile == SchoolTileId.yearCalendar && tab == 0;
     final pager =
         feeds.length == 1 && feeds.first == MeshFeed.news && !ctrl.isDemo;
-    final partial = errors.isNotEmpty &&
-        (all.isNotEmpty ||
-            feeds.any((f) => !errors.containsKey(f) && snapshot(f) != null));
+    final partial =
+        feeds.any((f) => !errors.containsKey(f) && snapshot(f) != null);
+    final stale = [
+      for (final f in errors.keys)
+        if (snapshot(f) != null) snapshot(f)!.savedAt
+    ]..sort();
     final emptyBooks = feeds.contains(MeshFeed.books) &&
         errors.isEmpty &&
         feeds.every((f) => snapshot(f) != null);
@@ -580,8 +583,8 @@ class _SectionState extends State<_SectionScreen> {
                             [_sourceName(e.key), e.value]
                                 .where((s) => s.isNotEmpty)
                                 .join(': '),
-                          if (errors.keys.any((f) => snapshot(f) != null))
-                            'Показаны последние сохранённые данные',
+                          if (stale.isNotEmpty)
+                            'Сохранённые данные: ${MeshDateUtils.formatActualAsOf(DateTime.fromMillisecondsSinceEpoch(stale.first))}',
                         ].toSet().join('\n')),
                         trailing: IconButton(
                             tooltip: 'Повторить',

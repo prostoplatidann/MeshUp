@@ -111,8 +111,9 @@ class _SectionReader {
   }
 
   List<Map<String, dynamic>> rowsOf(dynamic raw) {
-    if (raw is! List)
+    if (raw is! List || raw.any((row) => row is! Map)) {
       throw const MeshApiException('МЭШ вернула неожиданный формат списка');
+    }
     return objects(raw);
   }
 
@@ -567,18 +568,43 @@ class _SectionReader {
             99999;
         lessons.sort((a, b) => distance(a).compareTo(distance(b)));
         if (lessons.isEmpty) return [];
-        final item = await api._getJson(
-            Uri.https(
-                'school.mos.ru',
-                '/api/family/web/v1/lesson_schedule_items/${lessons.first['lesson_schedule_id']}',
-                {...student, 'type': 'OO', 'person_id': person}),
-            session,
-            mesRole: session.normalizedRole,
-            includeAuthToken: false);
-        if (item is! Map)
-          throw const MeshApiException('МЭШ не вернула карточку урока');
-        final planId = item['plan_id'];
-        if (planId is! int) return [];
+        int? planId;
+        bool missingLesson = false;
+        for (final id in lessons
+            .map((l) => l['lesson_schedule_id'] as int)
+            .where((id) => id > 0)
+            .toSet()
+            .take(3)) {
+          try {
+            final item = await api._getJsonWithHeaders(
+                Uri.https(
+                    'school.mos.ru',
+                    '/api/family/web/v1/lesson_schedule_items/$id',
+                    {...student, 'type': 'OO', 'person_id': person}),
+                {
+                  ...familyHeaders(),
+                  'X-Mes-Role': session.normalizedRole,
+                  'X-Mes-HostId': '2',
+                });
+            if (item is! Map || !item.containsKey('plan_id'))
+              throw const MeshApiException(
+                  'МЭШ не вернула план в карточке урока');
+            if (item['plan_id'] is int && item['plan_id'] > 0) {
+              planId = item['plan_id'] as int;
+              break;
+            }
+          } on MeshApiException catch (e) {
+            if (e.statusCode != 404) rethrow;
+            missingLesson = true;
+          }
+        }
+        if (planId == null) {
+          if (missingLesson)
+            throw const MeshApiException(
+                'Карточка урока программы недоступна (404)',
+                statusCode: 404);
+          return [];
+        }
         final plans = rowsOf(await get('/api/ej/plan/family/v1/lesson_plans', {
           'plan_id': '$planId',
           'school_id': '${child.schoolId}',
@@ -589,6 +615,19 @@ class _SectionReader {
           'status': 'for_calendar_plan'
         }));
         return [
+          for (final p in plans)
+            if (displayValue(p['books']).isNotEmpty)
+              SectionRecord('Учебники программы',
+                  group: g.name,
+                  description: displayValue(p['books']),
+                  links: links(p['books']))
+            else if ((p['book_nsi_ids'] is List &&
+                    (p['book_nsi_ids'] as List).isNotEmpty) ||
+                p['main_book_nsi_id'] != null)
+              SectionRecord('Учебники программы',
+                  group: g.name,
+                  description:
+                      'В плане указаны учебники, но МЭШ не передала их названия.'),
           for (final p in plans)
             for (final m in objects(p['modules']))
               for (final t in objects(m['topics']))
@@ -623,7 +662,7 @@ class _SectionReader {
           throw const MeshApiException(
               'МЭШ не вернула книжный фонд этого ученика');
         }
-        return [
+        final books = [
           for (final b in rowsOf(raw['books']))
             SectionRecord(
                 displayValue(b['title'] ?? b['name'] ?? b['bookName']),
@@ -637,6 +676,9 @@ class _SectionReader {
                   'Статус': b['status']
                 }))
         ];
+        if (books.any((b) => b.title.isEmpty))
+          throw const MeshApiException('МЭШ вернула книги без названий');
+        return books;
       case MeshFeed.calendar:
         final y = await currentYear();
         final plans = await get('/api/ej/core/family/v1/periods_schedules', {

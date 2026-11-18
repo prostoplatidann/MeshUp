@@ -2256,8 +2256,8 @@ class MeshApiClient {
         ? OlympiadResultModel.fromApiPayload(extras[1], contestId: cid)
         : null;
     if (result != null &&
-        result.participantId.isNotEmpty &&
-        result.participantId != participant?.id) {
+        (result.participantId.isEmpty ||
+            result.participantId != participant?.id)) {
       result = null;
       resultUnavailable = true;
     }

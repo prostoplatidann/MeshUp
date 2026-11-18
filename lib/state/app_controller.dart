@@ -959,15 +959,15 @@ class AppController extends ChangeNotifier {
 
     try {
       final detail = await _api.fetchContestDetail(s, contestId);
-      if (epoch != _nativeEpoch) return null;
-      if (_session?.token == s.token) {
-        _olympiads = _olympiads.withCachedDetail(detail);
-        notifyListeners();
-        unawaited(_persistCache());
-      }
+      if (epoch != _nativeEpoch || _session?.token != s.token) return null;
+      _olympiads = _olympiads.withCachedDetail(detail);
+      notifyListeners();
+      unawaited(_persistCache());
       return detail;
     } catch (_) {
-      return cached;
+      return epoch == _nativeEpoch && _session?.token == s.token
+          ? cached
+          : null;
     }
   }
 

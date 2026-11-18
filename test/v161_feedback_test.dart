@@ -300,6 +300,86 @@ void main() {
     expect(jsonEncode(h.toJson()), isNot(contains('secret')));
     expect(paths.length, 5);
   });
+  test(
+      'plan resources use real group/lesson/plan chain and preserve ambiguous book references',
+      () async {
+    const c = ChildAccount(
+        id: 9,
+        contingentGuid: guid,
+        firstName: '',
+        lastName: '',
+        schoolId: 7,
+        groups: [StudentSectionInfo(id: 5, name: 'Физика')]);
+    var available = false;
+    final visited = <String>[];
+    final api = MeshApiClient(httpClient: MockClient((r) async {
+      visited.add(r.url.pathSegments.last);
+      if (r.url.path.endsWith('/lesson_plan')) {
+        expect(r.url.queryParameters['group_id'], '5');
+        return ok([
+          {
+            'topics': [
+              {
+                'lessons': [
+                  {'lesson_schedule_id': 12, 'date': '2026-11-18'},
+                  {'lesson_schedule_id': 13, 'date': '2026-11-20'}
+                ]
+              }
+            ]
+          }
+        ]);
+      }
+      if (r.url.path.endsWith('/12')) return http.Response('', 404);
+      if (r.url.path.endsWith('/13')) {
+        expect(r.headers['x-mes-hostid'], '2');
+        expect(r.headers['x-mes-role'], 'student');
+        return ok({'plan_id': 44});
+      }
+      expect(r.url.queryParameters['plan_id'], '44');
+      return ok([
+        {
+          'modules': [],
+          'books': null,
+          'book_nsi_ids': available ? ['reference'] : []
+        }
+      ]);
+    }));
+    Future<List<SectionRecord>> read() =>
+        api.fetchNativeFeed(session, c, MeshFeed.planResources,
+            date: day, groupId: 5);
+    expect(await read(), isEmpty);
+    expect(visited, ['lesson_plan', '12', '13', 'lesson_plans']);
+    available = true;
+    expect(
+        (await read()).single.description, contains('не передала их названия'));
+  });
+  testWidgets(
+      'pick a gift and classmate; demo never claims a transfer or reduces balance',
+      (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(800, 1100);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final c = AppController(storage: _Memory());
+    await c.enterDemoMode();
+    await t.pumpWidget(MaterialApp(home: GamificationScreen(c)));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Подарить'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('не хватает 75'), findsOneWidget);
+    await t.tap(find.text('Значок исследователя'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Выбрать получателя'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Демо-одноклассник'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('списание звёзд недоступны'), findsOneWidget);
+    expect(find.text('125 ★'), findsOneWidget);
+    expect(find.textContaining('Подарок отправлен'), findsNothing);
+    await t.tap(find.text('Отправленные'));
+    await t.pumpAndSettle();
+    expect(find.text('МЭШ пока не вернула записей'), findsOneWidget);
+  });
   testWidgets(
       'disabling date presets really shows completed and pending rows together',
       (t) async {
