@@ -380,7 +380,9 @@ class _MarksScreenState extends State<MarksScreen> {
             icon: Icons.auto_stories_rounded,
             title: 'Электронные тетради',
             subtitle: 'Курсы и рабочие тетради Библиотеки МЭШ',
-            onTap: () => openNativeSection(context,ctrl,SchoolTileId.meshLibrary, initialTab:4),
+            onTap: () => openNativeSection(
+                context, ctrl, SchoolTileId.meshLibrary,
+                initialTab: 4),
           ),
           const SizedBox(height: 8),
         ],
@@ -389,7 +391,8 @@ class _MarksScreenState extends State<MarksScreen> {
             icon: Icons.leaderboard_rounded,
             title: 'Рейтинг в классе',
             subtitle: 'Общий рейтинг и место по предметам',
-            onTap: () => openNativeSection(context,ctrl,SchoolTileId.classRating),
+            onTap: () =>
+                openNativeSection(context, ctrl, SchoolTileId.classRating),
           ),
           const SizedBox(height: 8),
         ],
@@ -398,7 +401,8 @@ class _MarksScreenState extends State<MarksScreen> {
             icon: Icons.assignment_turned_in_outlined,
             title: 'Контрольные, экзамены и навыки',
             subtitle: 'График контрольных, диагностик и освоенных умений',
-            onTap: () => openNativeSection(context,ctrl,SchoolTileId.testAndExams),
+            onTap: () =>
+                openNativeSection(context, ctrl, SchoolTileId.testAndExams),
           ),
           const SizedBox(height: 8),
         ],
@@ -409,7 +413,8 @@ class _MarksScreenState extends State<MarksScreen> {
             subtitle: subjects.any((x) => x.hasAnyFinalMark)
                 ? 'Выставленные триместровые и годовые оценки'
                 : 'Сводная таблица по учебным периодам',
-            onTap: () => openNativeSection(context, ctrl, SchoolTileId.finalMarks),
+            onTap: () =>
+                openNativeSection(context, ctrl, SchoolTileId.finalMarks),
           ),
           const SizedBox(height: 10),
         ],
@@ -850,7 +855,8 @@ class _MarksScreenState extends State<MarksScreen> {
               ),
             );
           }),
-        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/marks/current-marks'),
+        NativeWebFallbackFooter(
+            ctrl: ctrl, url: 'https://school.mos.ru/diary/marks/current-marks'),
       ],
     );
   }
@@ -881,7 +887,9 @@ class _MarksScreenState extends State<MarksScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
           ),
-          NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/marks/current-marks'),
+          NativeWebFallbackFooter(
+              ctrl: ctrl,
+              url: 'https://school.mos.ru/diary/marks/current-marks'),
         ],
       );
     }
@@ -1152,7 +1160,8 @@ class _MarksScreenState extends State<MarksScreen> {
               ),
             );
           }),
-        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/marks/current-marks'),
+        NativeWebFallbackFooter(
+            ctrl: ctrl, url: 'https://school.mos.ru/diary/marks/current-marks'),
       ],
     );
   }
@@ -1723,4 +1732,3 @@ class _MarksShortcutCard extends StatelessWidget {
     );
   }
 }
-

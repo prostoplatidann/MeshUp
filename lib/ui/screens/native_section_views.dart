@@ -202,7 +202,9 @@ class _YearView extends StatelessWidget {
     };
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       progress('Учебный год', start, end),
-      if (current != null)
+      if (current != null &&
+          DateTime.tryParse(current.day) != null &&
+          DateTime.tryParse(current.until) != null)
         progress(current.title, DateTime.parse(current.day),
             DateTime.parse(current.until)),
       if (vacations.isNotEmpty)
@@ -270,7 +272,9 @@ class _YearView extends StatelessWidget {
                                           : entries.any(
                                                   (r) => r.kind == 'Каникулы')
                                               ? 'Каникулы'
-                                              : entries.any((r) => r.kind == '')
+                                              : entries.any((r) =>
+                                                      r.kind == 'Аттестация' ||
+                                                      r.kind.isEmpty)
                                                   ? 'Аттестация'
                                                   : entries.any((r) =>
                                                               r.kind ==

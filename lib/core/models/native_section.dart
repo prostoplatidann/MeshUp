@@ -23,6 +23,8 @@ enum MeshFeed {
   projects,
   portfolioProjects,
   programs,
+  planResources,
+  dayControls,
   books,
   calendar,
   holidays,
@@ -149,13 +151,15 @@ class SchoolVisit {
           .replaceFirst('T', '') ??
       '';
   static List<SchoolVisit> parse(dynamic raw) {
-    final days = raw is Map ? raw['payload'] ?? raw['visits'] : raw;
+    final days =
+        raw is Map ? raw['payload'] ?? raw['visits'] ?? raw['data'] : raw;
     if (days is! List)
       throw const FormatException('Неизвестный формат проходов');
     final out = <SchoolVisit>[];
     for (final d in objects(days)) {
       for (final v in d['visits'] is List ? objects(d['visits']) : [d]) {
-        final date = nativeDate(d['date'] ?? v['in'] ?? v['out']);
+        final date = nativeDate(
+            d['date'] ?? v['in'] ?? v['in_time'] ?? v['out'] ?? v['out_time']);
         final entry = _clock(v['in'] ?? v['in_time']),
             exit = _clock(v['out'] ?? v['out_time']);
         if (date.isNotEmpty && (entry.isNotEmpty || exit.isNotEmpty))
@@ -222,5 +226,16 @@ const meshHelpEntries = [
   SectionRecord('Где найти видеоинструкции МЭШ?',
       group: 'Видеоинструкции',
       description:
-          'В официальной справке МЭШ откройте раздел видеоинструкций для учеников или родителей. Каталог роликов не входит в снятый REST API.'),
+          'Выберите свою роль в официальном каталоге и откройте нужный урок.',
+      links: {'Каталог видеоинструкций': 'https://school.mos.ru/help/videos/'}),
+  SectionRecord('Работа с тестами в библиотеке',
+      group: 'Инструкции',
+      description:
+          'Официальные инструкции по работе с проверочными материалами.',
+      links: {
+        'О тестовых заданиях':
+            'https://school.mos.ru/help/instructions/library/tests/createtesttask',
+        'О тестах':
+            'https://school.mos.ru/help/instructions/library/tests/newtest'
+      }),
 ];

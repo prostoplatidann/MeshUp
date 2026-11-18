@@ -5,39 +5,182 @@ import '../models/pinned_material.dart';
 import '../utils/date_utils.dart';
 
 class DemoData {
-  static List<SchoolVisit> schoolVisits(DateTime day) => [SchoolVisit(MeshDateUtils.toIsoDate(day),'08:14','15:12','6 ч 58 мин','Учебный корпус'),SchoolVisit(MeshDateUtils.toIsoDate(day.subtract(const Duration(days:1))),'08:20','14:10','5 ч 50 мин','Учебный корпус')];
+  static List<SchoolVisit> schoolVisits(DateTime day) => [
+        SchoolVisit(MeshDateUtils.toIsoDate(day), '08:14', '15:12',
+            '6 ч 58 мин', 'Учебный корпус'),
+        SchoolVisit(
+            MeshDateUtils.toIsoDate(day.subtract(const Duration(days: 1))),
+            '08:20',
+            '14:10',
+            '5 ч 50 мин',
+            'Учебный корпус')
+      ];
 
-  static List<SectionRecord> nativeFeed(MeshFeed feed,DateTime date,int groupId) {
-    final day=MeshDateUtils.toIsoDate(date), yr=date.month>=9?date.year:date.year-1;
-    final prev=MeshDateUtils.toIsoDate(date.subtract(const Duration(days:3)));
-    final next=MeshDateUtils.toIsoDate(date.add(const Duration(days:4)));
-    return switch(feed){
-      MeshFeed.ranking => [SectionRecord('Место в классе',day:day,value:3,facts:const {'Место':'3','Изменение':'+2','Мой средний балл':'4.72','Средний по классу':'4.35'})],
-      MeshFeed.subjectRanks => const [SectionRecord('Физика',value:2,facts:{'Место':'2','Средний балл':'4.8'}),SectionRecord('Алгебра',value:4,facts:{'Место':'4','Средний балл':'4.6'})],
-      MeshFeed.rankHistory => [SectionRecord('Позиция в классе',day:prev,value:5,facts:const {'Место':'5'}),SectionRecord('Позиция в классе',day:day,value:3,facts:const {'Место':'3'})],
-      MeshFeed.finalMarks => [for(final s in subjects()) SectionRecord(s.subjectName,year:'$yr/${yr+1}',facts:{for(final p in s.periods) p.title:p.fixedValue??'', 'Год':s.yearMark??''})],
-      MeshFeed.markHistory => [for(final n in [1,2]) for(final name in ['Алгебра','История','Физика']) SectionRecord(name,year:'${yr-n}/${yr-n+1}',kind:'ООО',facts:{'Год':name=='История'?'4':'5'})],
-      MeshFeed.portfolioEvents => [SectionRecord('Тур по информатике',kind:'Олимпиады',day:prev),SectionRecord('Конкурс исследовательских работ',kind:'Наука',day:prev),SectionRecord('Выставка иллюстраций',kind:'Творчество',day:prev)],
-      MeshFeed.awards => [SectionRecord('Грамота за учебные достижения',kind:'Учёба',day:prev)],
-      MeshFeed.activities || MeshFeed.affiliations => [SectionRecord('Робототехника',kind:'Наука',day:prev)],
-      MeshFeed.sports => [SectionRecord('Школьная эстафета',day:prev,facts:const {'Результат':'II место'})],
-      MeshFeed.culture => [SectionRecord('Экскурсия в музей',day:prev,group:'Музеи')],
-      MeshFeed.careers || MeshFeed.recommendations => [SectionRecord('Инженерные специальности',day:next,description:'Знакомство с работой лаборатории')],
-      MeshFeed.tests => [SectionRecord('Проверочная работа',day:next,group:'Физика'),SectionRecord('Диагностическая работа',day:prev,group:'Алгебра',facts:const {'Оценка':'5'})],
-      MeshFeed.exams || MeshFeed.diagnostics => [SectionRecord('Диагностика по математике',group:'Математика',day:prev,facts:const {'Балл':'18','Максимум':'20'})],
+  static List<SectionRecord> nativeFeed(
+      MeshFeed feed, DateTime date, int groupId) {
+    final day = MeshDateUtils.toIsoDate(date),
+        yr = date.month >= 9 ? date.year : date.year - 1;
+    final prev =
+        MeshDateUtils.toIsoDate(date.subtract(const Duration(days: 3)));
+    final next = MeshDateUtils.toIsoDate(date.add(const Duration(days: 4)));
+    return switch (feed) {
+      MeshFeed.ranking => [
+          SectionRecord('Место в классе', day: day, value: 3, facts: const {
+            'Место': '3',
+            'Изменение': '+2',
+            'Мой средний балл': '4.72',
+            'Средний по классу': '4.35'
+          })
+        ],
+      MeshFeed.subjectRanks => const [
+          SectionRecord('Физика',
+              value: 2, facts: {'Место': '2', 'Средний балл': '4.8'}),
+          SectionRecord('Алгебра',
+              value: 4, facts: {'Место': '4', 'Средний балл': '4.6'})
+        ],
+      MeshFeed.rankHistory => [
+          SectionRecord('Позиция в классе',
+              day: prev, value: 5, facts: const {'Место': '5'}),
+          SectionRecord('Позиция в классе',
+              day: day, value: 3, facts: const {'Место': '3'})
+        ],
+      MeshFeed.finalMarks => [
+          for (final s in subjects())
+            SectionRecord(s.subjectName, year: '$yr/${yr + 1}', facts: {
+              for (final p in s.periods) p.title: p.fixedValue ?? '',
+              'Год': s.yearMark ?? ''
+            })
+        ],
+      MeshFeed.markHistory => [
+          for (final n in [1, 2])
+            for (final name in ['Алгебра', 'История', 'Физика'])
+              SectionRecord(name,
+                  year: '${yr - n}/${yr - n + 1}',
+                  kind: 'ООО',
+                  facts: {'Год': name == 'История' ? '4' : '5'})
+        ],
+      MeshFeed.portfolioEvents => [
+          SectionRecord('Тур по информатике', kind: 'Олимпиады', day: prev),
+          SectionRecord('Конкурс исследовательских работ',
+              kind: 'Наука', day: prev),
+          SectionRecord('Выставка иллюстраций', kind: 'Творчество', day: prev)
+        ],
+      MeshFeed.awards => [
+          SectionRecord('Грамота за учебные достижения',
+              kind: 'Учёба', day: prev)
+        ],
+      MeshFeed.activities || MeshFeed.affiliations => [
+          SectionRecord('Робототехника', kind: 'Наука', day: prev)
+        ],
+      MeshFeed.sports => [
+          SectionRecord('Школьная эстафета',
+              day: prev, facts: const {'Результат': 'II место'})
+        ],
+      MeshFeed.culture => [
+          SectionRecord('Экскурсия в музей', day: prev, group: 'Музеи')
+        ],
+      MeshFeed.careers || MeshFeed.recommendations => [
+          SectionRecord('Инженерные специальности',
+              day: next, description: 'Знакомство с работой лаборатории')
+        ],
+      MeshFeed.dayControls => [
+          SectionRecord('Тематическая работа',
+              group: 'История', day: day, kind: 'Аттестация')
+        ],
+      MeshFeed.planResources => const [
+          SectionRecord('Электрическая цепь', group: 'Физика', facts: {
+            'Учебные пособия': 'Практикум · глава 2',
+            'Дидактические единицы': 'Сила тока, напряжение'
+          })
+        ],
+      MeshFeed.tests => [
+          SectionRecord('Проверочная работа', day: next, group: 'Физика'),
+          SectionRecord('Диагностическая работа',
+              day: prev, group: 'Алгебра', facts: const {'Оценка': '5'})
+        ],
+      MeshFeed.exams || MeshFeed.diagnostics => [
+          SectionRecord('Диагностика по математике',
+              group: 'Математика',
+              day: prev,
+              facts: const {'Балл': '18', 'Максимум': '20'})
+        ],
       MeshFeed.debts => [],
-      MeshFeed.projects || MeshFeed.portfolioProjects => [SectionRecord('Энергозатраты школьного корпуса',day:day,until:next,group:'Физика',facts:const {'Руководитель':'Преподаватель физики','Статус защиты':'Подготовка доклада'})],
-      MeshFeed.programs => [SectionRecord(groupId==2?'Алгоритмы поиска':'Практическое занятие',day:prev,facts:const {'Модуль':'Исследование','ЕГЭ':'7'}),SectionRecord('Проектное занятие',day:next)],
-      MeshFeed.books => const [SectionRecord('Физика. 11 класс',facts:{'Авторы':'Коллектив авторов','Класс':'11','Статус':'Выдан','Издание':'2025'})],
-      MeshFeed.calendar => [SectionRecord('$yr/${yr+1}',day:'$yr-09-01',until:'${yr+1}-08-31',kind:'Год'),SectionRecord('Учебный период',day:'$yr-09-01',until:'$yr-12-27',kind:'Учебный период'),SectionRecord('Зимние каникулы',day:'$yr-12-28',until:'${yr+1}-01-10',kind:'Каникулы')],
-      MeshFeed.holidays => [SectionRecord('День народного единства',day:'$yr-11-04',kind:'Праздник')],
-      MeshFeed.news || MeshFeed.events => [SectionRecord('Неделя науки в школе',group:'Школьные новости',day:day,description:'В программе — опыты в лаборатории и открытые занятия.')],
-      MeshFeed.channels => const [SectionRecord('Школьные новости',description:'Объявления образовательной организации')],
-      MeshFeed.lessonMaterials || MeshFeed.materials || MeshFeed.history || MeshFeed.courses || MeshFeed.workbooks || MeshFeed.compilations => [SectionRecord(feed==MeshFeed.workbooks?'Электронная тетрадь по физике':'Законы движения',group:'Физика',description:'Подборка упражнений и иллюстраций',facts:const {'Рейтинг':'4.8','Автор':'Редакция библиотеки'})],
-      MeshFeed.gameProfile => const [SectionRecord('Баланс кристаллов',facts:{'Кристаллы':'125'})],
-      MeshFeed.gameRank => const [SectionRecord('Место в рейтинге',facts:{'Место':'4'})],
-      MeshFeed.challenges => [SectionRecord('Пять задач за неделю',until:next,facts:const {'Баллы':'25'})],
-      MeshFeed.prizes => const [SectionRecord('Значок исследователя',facts:{'Баллы':'80'})],
+      MeshFeed.projects || MeshFeed.portfolioProjects => [
+          SectionRecord('Энергозатраты школьного корпуса',
+              day: day,
+              until: next,
+              group: 'Физика',
+              facts: const {
+                'Руководитель': 'Преподаватель физики',
+                'Статус защиты': 'Подготовка доклада'
+              })
+        ],
+      MeshFeed.programs => [
+          SectionRecord(
+              groupId == 2 ? 'Алгоритмы поиска' : 'Практическое занятие',
+              day: prev,
+              facts: const {'Модуль': 'Исследование', 'ЕГЭ': '7'}),
+          SectionRecord('Проектное занятие', day: next)
+        ],
+      MeshFeed.books => const [
+          SectionRecord('Физика. 11 класс', facts: {
+            'Авторы': 'Коллектив авторов',
+            'Класс': '11',
+            'Статус': 'Выдан',
+            'Издание': '2025'
+          })
+        ],
+      MeshFeed.calendar => [
+          SectionRecord('$yr/${yr + 1}',
+              day: '$yr-09-01', until: '${yr + 1}-08-31', kind: 'Год'),
+          SectionRecord('Учебный период',
+              day: '$yr-09-01', until: '$yr-12-27', kind: 'Учебный период'),
+          SectionRecord('Зимние каникулы',
+              day: '$yr-12-28', until: '${yr + 1}-01-10', kind: 'Каникулы')
+        ],
+      MeshFeed.holidays => [
+          SectionRecord('День народного единства',
+              day: '$yr-11-04', kind: 'Праздник')
+        ],
+      MeshFeed.news || MeshFeed.events => [
+          SectionRecord('Неделя науки в школе',
+              group: 'Школьные новости',
+              day: day,
+              description:
+                  'В программе — опыты в лаборатории и открытые занятия.')
+        ],
+      MeshFeed.channels => const [
+          SectionRecord('Школьные новости',
+              description: 'Объявления образовательной организации')
+        ],
+      MeshFeed.lessonMaterials ||
+      MeshFeed.materials ||
+      MeshFeed.history ||
+      MeshFeed.courses ||
+      MeshFeed.workbooks ||
+      MeshFeed.compilations =>
+        [
+          SectionRecord(
+              feed == MeshFeed.workbooks
+                  ? 'Электронная тетрадь по физике'
+                  : 'Законы движения',
+              group: 'Физика',
+              description: 'Подборка упражнений и иллюстраций',
+              facts: const {'Рейтинг': '4.8', 'Автор': 'Редакция библиотеки'})
+        ],
+      MeshFeed.gameProfile => const [
+          SectionRecord('Баланс кристаллов', facts: {'Кристаллы': '125'})
+        ],
+      MeshFeed.gameRank => const [
+          SectionRecord('Место в рейтинге', facts: {'Место': '4'})
+        ],
+      MeshFeed.challenges => [
+          SectionRecord('Пять задач за неделю',
+              until: next, facts: const {'Баллы': '25'})
+        ],
+      MeshFeed.prizes => const [
+          SectionRecord('Значок исследователя', facts: {'Баллы': '80'})
+        ],
       MeshFeed.help => meshHelpEntries,
     };
   }

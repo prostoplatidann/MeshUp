@@ -92,6 +92,19 @@ class _SectionReader {
     return jsonDecode(utf8.decode(r.bodyBytes));
   }
 
+  Future<List<Map<String, dynamic>>> dayItems() async =>
+      objects(await api._getJson(
+          Uri.https('uchebnik.mos.ru',
+              '/gateway/77/ej/plan/family/v1/schedule_items/by_date', {
+            'person_id': person,
+            'date': iso,
+            'with_course_calendar_info': 'true',
+            'with_group_class_subject_info': 'true'
+          }),
+          session,
+          subsystem: 'libw',
+          includeAuthToken: false));
+
   Future<Map> currentYear() async {
     final years = objects(await get('/api/ej/core/family/v1/academic_years'));
     final y = years.where((y) => y['current_year'] == true).firstOrNull ??
@@ -119,18 +132,33 @@ class _SectionReader {
                 displayValue(a['url'] ?? a['link'] ?? a['file_url'])
       };
   SectionRecord material(Map m) {
-    final url = displayValue(m['launch_url'] ?? m['player_url'] ?? m['url']);
+    final url = [
+          m['launch_url'],
+          m['player_url'],
+          m['url'],
+          m['card_url'],
+          m['details_url']
+        ].map(displayValue).where(SectionRecord.validLink).firstOrNull ??
+        '';
+    final subjectIds =
+        (m['subject_ids'] is List ? m['subject_ids'] as List : const [])
+            .map((id) => '$id')
+            .toSet();
+    final names = child.groups
+        .where((g) => subjectIds.contains('${g.subjectId}'))
+        .map((g) => g.name)
+        .toSet();
     final subjects = objects(m['material_subject_programs_attributes'])
         .map((s) => displayValue(s['subject_tree_title']))
         .where((s) => s.isNotEmpty);
     return SectionRecord(displayValue(m['name'] ?? m['title']),
         group: subjects.isEmpty
-            ? displayValue(m['subject_name'] ?? m['subject'])
+            ? displayValue(m['subject_name'] ?? m['subject'] ?? names.toList())
             : subjects.join(', '),
         description: displayValue(m['description']),
         facts: facts({
           'Автор': m['author_name'] ?? m['author'],
-          'Рейтинг': m['rating'],
+          'Рейтинг': m['rating'] ?? m['average_rating'],
           'Тип': m['business_type'] ?? m['type_name'],
           'Класс': m['class_level_ids']
         }),
@@ -250,6 +278,7 @@ class _SectionReader {
                       ? 'Олимпиады'
                       : displayValue(r['category']),
                   day: nativeDate(r['startDate'] ??
+                      r['actionDate'] ??
                       r['date'] ??
                       r['visitTime'] ??
                       r['creationDate']),
@@ -287,6 +316,25 @@ class _SectionReader {
                     'Конец': r['endTime']
                   }))
         ];
+      case MeshFeed.dayControls:
+        final items = await dayItems();
+        return [
+          for (final l in items)
+            if (l['cancelled'] != true &&
+                (objects(l['controllable_items']).isNotEmpty ||
+                    RegExp('TEST|CONTROL|DIAGNOST|LAB|EXAM|ATTEST',
+                            caseSensitive: false)
+                        .hasMatch(displayValue(l['course_lesson_type']))))
+              SectionRecord(
+                  displayValue(l['lesson_name'] ?? 'Проверочная работа'),
+                  group: displayValue(l['subject_name']),
+                  day: iso,
+                  kind: 'Аттестация',
+                  facts: facts({
+                    'Тема': l['topic_name'],
+                    'Вид работы': l['controllable_items']
+                  }))
+        ];
       case MeshFeed.tests:
         final raw = await get('/api/ej/plan/family/v1/test_lessons/period', {
           'student_profile_id': '${child.id}',
@@ -302,6 +350,7 @@ class _SectionReader {
                     t['title'] ??
                     t['course_lesson_type'] ??
                     'Контрольная работа'),
+                kind: 'Аттестация',
                 group: displayValue(t['subject_name']),
                 day: nativeDate(t['date'] ?? t['lesson_date']),
                 facts: facts({
@@ -345,8 +394,10 @@ class _SectionReader {
             'class_unit_ids': '${child.classUnitId}',
             'academic_year_id': '${y['id']}'
           })))
-            if (d['student_profile_id'] == null ||
-                d['student_profile_id'] == child.id)
+            if (d['student_profile_id'] == child.id ||
+                d['student_id'] == child.id ||
+                person.isNotEmpty &&
+                    (d['person_id'] == person || d['personId'] == person))
               SectionRecord(displayValue(d['subject_name'] ?? d['name']),
                   group: displayValue(d['subject_name']),
                   day: nativeDate(d['date']),
@@ -400,6 +451,72 @@ class _SectionReader {
                       'Дидактические единицы': l['didactic_units'],
                       'Учебные пособия': l['books']
                     }))
+        ];
+      case MeshFeed.planResources:
+        final g = child.groups.where((g) => g.id == groupId).firstOrNull;
+        if (g == null) return [];
+        final dated = objects(await get(
+            '/api/family/web/v1/programs/lesson_plan', {
+          ...student,
+          'group_id': '$groupId',
+          'school_id': '${child.schoolId}'
+        }));
+        final lessons = [
+          for (final module in dated)
+            for (final topic in objects(module['topics']))
+              ...objects(topic['lessons'])
+        ].where((l) => l['lesson_schedule_id'] is int).toList();
+        int distance(Map l) =>
+            DateTime.tryParse(nativeDate(l['date']))
+                ?.difference(date)
+                .inDays
+                .abs() ??
+            99999;
+        lessons.sort((a, b) => distance(a).compareTo(distance(b)));
+        if (lessons.isEmpty) return [];
+        final item = await api._getJson(
+            Uri.https(
+                'school.mos.ru',
+                '/api/family/web/v1/lesson_schedule_items/${lessons.first['lesson_schedule_id']}',
+                {...student, 'type': 'OO', 'person_id': person}),
+            session,
+            mesRole: session.normalizedRole,
+            includeAuthToken: false);
+        final planId = item['plan_id'];
+        if (planId is! int) return [];
+        final plans = objects(await get('/api/ej/plan/family/v1/lesson_plans', {
+          'plan_id': '$planId',
+          'school_id': '${child.schoolId}',
+          'ignore_owner': 'true',
+          'with_modules': 'true',
+          'with_topics': 'true',
+          'with_lessons': 'true',
+          'status': 'for_calendar_plan'
+        }));
+        return [
+          for (final p in plans)
+            for (final m in objects(p['modules']))
+              for (final t in objects(m['topics']))
+                for (final l in objects(t['lessons']))
+                  if (displayValue(l['books']).isNotEmpty ||
+                      displayValue(l['didactic_units']).isNotEmpty ||
+                      objects(l['scripts']).isNotEmpty ||
+                      objects(l['eom_urls']).isNotEmpty)
+                    SectionRecord(displayValue(l['name']),
+                        group: g.name,
+                        kind: 'Пособия и материалы',
+                        facts: facts({
+                          'Модуль': m['name'],
+                          'Тема': t['name'],
+                          'Учебные пособия': l['books'],
+                          'Дидактические единицы': l['didactic_units'],
+                          'Материалы': l['scripts']
+                        }),
+                        links: {
+                          ...links(l['books']),
+                          ...links(l['scripts']),
+                          ...links(l['eom_urls'])
+                        })
         ];
       case MeshFeed.books:
         final raw =
@@ -498,6 +615,11 @@ class _SectionReader {
                 day: nativeDate(e['date']),
                 until: nativeDate(e['date_end']),
                 description: displayValue(e['description']),
+                links: {
+                  ...links(e['s3attachments']),
+                  if (SectionRecord.validLink(displayValue(e['external_link'])))
+                    'Материалы мероприятия': displayValue(e['external_link'])
+                },
                 facts: facts({
                   'Место': e['address'],
                   'Начало': e['interval_start'],
@@ -506,17 +628,7 @@ class _SectionReader {
                 }))
         ];
       case MeshFeed.lessonMaterials:
-        final lessons = objects(await api._getJson(
-            Uri.https('uchebnik.mos.ru',
-                '/gateway/77/ej/plan/family/v1/schedule_items/by_date', {
-              'person_id': person,
-              'date': iso,
-              'with_course_calendar_info': 'true',
-              'with_group_class_subject_info': 'true'
-            }),
-            session,
-            subsystem: 'libw',
-            includeAuthToken: false));
+        final lessons = await dayItems();
         final lists = await Future.wait(lessons
             .where((l) =>
                 l['lesson_id'] is int &&
@@ -575,6 +687,11 @@ class _SectionReader {
               out.add(SectionRecord(displayValue(e['title']),
                   group: displayValue(b['title']),
                   description: displayValue(b['description']),
+                  links: {
+                    if (SectionRecord.validLink(
+                        displayValue(e['external_url'])))
+                      'Открыть подборку': displayValue(e['external_url'])
+                  },
                   facts: facts({'Класс': e['class_level_ids']})));
           }
         }
@@ -634,7 +751,7 @@ class _SectionReader {
                   description: displayValue(r['description']),
                   day: nativeDate(r['publishedAt']),
                   facts: facts({
-                    'Баллы': r['points'],
+                    'Баллы': r['points'] ?? r['spentPoints'],
                     'Статус': r['executionStatus'] ?? r['status'],
                     'Место': r['rating'],
                     'До': r['executionEndedAt']

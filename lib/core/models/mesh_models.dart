@@ -16,7 +16,7 @@ class StudentSectionInfo {
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
-        'subjectId':subjectId,
+        'subjectId': subjectId,
         'isFake': isFake,
       };
 
@@ -101,7 +101,7 @@ class ChildAccount {
       middleName: middleName,
       birthDate: birthDate,
       className: className,
-      classUid:classUid,
+      classUid: classUid,
       classUnitId: classUnitId,
       schoolId: schoolId,
       schoolName: schoolName,
@@ -123,7 +123,7 @@ class ChildAccount {
         'middleName': middleName,
         'birthDate': birthDate,
         'className': className,
-        'classUid':classUid,
+        'classUid': classUid,
         'classUnitId': classUnitId,
         'schoolId': schoolId,
         'schoolName': schoolName,
@@ -184,9 +184,12 @@ class ChildAccount {
       contingentGuid: guid.isNotEmpty ? guid : fallbackGuid,
       firstName: (json['first_name'] ?? json['firstName'] ?? '').toString().trim(),
       lastName: (json['last_name'] ?? json['lastName'] ?? '').toString().trim(),
-      middleName: (json['middle_name'] ?? json['middleName'] ?? '').toString().trim(),
-      birthDate: (json['birth_date'] ?? json['birthDate'] ?? '').toString().trim(),
-      className: (json['class_name'] ?? json['className'] ?? '').toString().trim(),
+      middleName:
+          (json['middle_name'] ?? json['middleName'] ?? '').toString().trim(),
+      birthDate:
+          (json['birth_date'] ?? json['birthDate'] ?? '').toString().trim(),
+      className:
+          (json['class_name'] ?? json['className'] ?? '').toString().trim(),
       classUid: (json['class_uid'] ?? json['classUid'] ?? '').toString(),
       classUnitId: (json['class_unit_id'] as num?)?.toInt() ??
           (json['classUnitId'] as num?)?.toInt() ??
@@ -356,17 +359,18 @@ class StudentProfile {
 
     final rawChildren =
         (json['children'] as List?) ?? (p['children'] as List?) ?? const [];
-    final children = rawChildren
-        .whereType<Map>()
-        .map((c) {
-          final parsed = ChildAccount.fromJson(Map<String, dynamic>.from(c));
-          return parsed.copyWith(
-            contingentGuid:
-                parsed.contingentGuid.isNotEmpty ? parsed.contingentGuid : profGuid,
-            contractId: parsed.contractId ?? contractId,
-          );
-        })
-        .toList();
+    final children = rawChildren.whereType<Map>().map((c) {
+      final parsed = ChildAccount.fromJson(Map<String, dynamic>.from(c));
+      return parsed.copyWith(
+        contingentGuid: parsed.contingentGuid.isNotEmpty
+            ? parsed.contingentGuid
+            : role == 'student'
+                ? profGuid
+                : '',
+        contractId:
+            parsed.contractId ?? (role == 'student' ? contractId : null),
+      );
+    }).toList();
 
     // If a student account response omits children[], synthesize the student entry from profile.
     if (children.isEmpty && profileId > 0 && role == 'student') {

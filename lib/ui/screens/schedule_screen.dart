@@ -186,27 +186,28 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     padding: const EdgeInsets.fromLTRB(14, 8, 8, 6),
                     child: Row(
                       children: [
-                        if (ctrl.settings.showScheduleProfileHeader) InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: _handleAvatarTap,
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: cs.primaryContainer,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              initials,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                color: cs.primary,
+                        if (ctrl.settings.showScheduleProfileHeader)
+                          InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: _handleAvatarTap,
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: cs.primaryContainer,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Text(
+                                initials,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: cs.primary,
+                                ),
                               ),
                             ),
                           ),
-                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: InkWell(
@@ -223,7 +224,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                     children: [
                                       Flexible(
                                         child: Text(
-                                          ctrl.settings.showScheduleProfileHeader ? headerTitle : 'Расписание',
+                                          ctrl.settings
+                                                  .showScheduleProfileHeader
+                                              ? headerTitle
+                                              : 'Расписание',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
@@ -242,7 +246,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                       ],
                                     ],
                                   ),
-                                  if (ctrl.settings.showScheduleProfileHeader && headerClass.isNotEmpty)
+                                  if (ctrl.settings.showScheduleProfileHeader &&
+                                      headerClass.isNotEmpty)
                                     Text(
                                       headerClass,
                                       maxLines: 1,
@@ -288,7 +293,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             tooltip: 'Календарь учебного года',
                             icon:
                                 const Icon(Icons.date_range_rounded, size: 20),
-                            onPressed: () => openNativeSection(context,ctrl,SchoolTileId.yearCalendar),
+                            onPressed: () => openNativeSection(
+                                context, ctrl, SchoolTileId.yearCalendar),
                           ),
                         InkWell(
                           borderRadius: BorderRadius.circular(10),
@@ -692,7 +698,8 @@ class _DayScheduleList extends StatelessWidget {
                 ),
               ),
             ],
-            NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/schedules/day/'),
+            NativeWebFallbackFooter(
+                ctrl: ctrl, url: 'https://school.mos.ru/diary/schedules/day/'),
           ],
         ),
       );
@@ -861,7 +868,11 @@ class _DayScheduleList extends StatelessWidget {
           14,
           28,
         ),
-        children: [...children, NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/schedules/day/'),],
+        children: [
+          ...children,
+          NativeWebFallbackFooter(
+              ctrl: ctrl, url: 'https://school.mos.ru/diary/schedules/day/'),
+        ],
       ),
     );
   }
@@ -954,8 +965,10 @@ class _LessonCard extends StatelessWidget {
     final AppSettings s = ctrl.settings;
     final tests = lesson.testMaterials;
     final secondaries = lesson.secondaryMaterials;
-    final controlLabel = lesson.controlBadgeLabel;
-    final sourceLabel = lesson.sourceBadgeLabel;
+    final controlLabel =
+        s.showsBadge(DiaryBadge.test) ? lesson.controlBadgeLabel : null;
+    final sourceLabel =
+        s.showsBadge(DiaryBadge.source) ? lesson.sourceBadgeLabel : null;
     final pad = s.compactCards ? 11.0 : 14.0;
     final radius = s.cardRadius.clamp(10.0, 26.0);
 
@@ -968,7 +981,8 @@ class _LessonCard extends StatelessWidget {
 
     final showCdzRow =
         s.showCdzButtons && (tests.isNotEmpty || secondaries.isNotEmpty);
-    final showCountersFallback = !showCdzRow &&
+    final showCountersFallback = s.showsBadge(DiaryBadge.cdzCounts) &&
+        !showCdzRow &&
         (lesson.hwCountExecute > 0 || lesson.hwCountLearn > 0);
     final hasPinnedForSubject = s.showPinnedFilesOnCard &&
         !lesson.isExtraEvent &&
@@ -1022,7 +1036,8 @@ class _LessonCard extends StatelessWidget {
                           ),
                         ),
                       ],
-                      if (lesson.linkToJoin.isNotEmpty) ...[
+                      if (s.showsBadge(DiaryBadge.remote) &&
+                          lesson.linkToJoin.isNotEmpty) ...[
                         const SizedBox(width: 6),
                         Icon(
                           Icons.videocam_outlined,
@@ -1031,14 +1046,17 @@ class _LessonCard extends StatelessWidget {
                         ),
                       ],
                       const Spacer(),
-                      if (lesson.isCanceled)
+                      if (s.showsBadge(DiaryBadge.canceled) &&
+                          lesson.isCanceled)
                         _MiniTag(label: 'Отменён', color: cs.error)
-                      else if (lesson.isMissed)
+                      else if (s.showsBadge(DiaryBadge.missed) &&
+                          lesson.isMissed)
                         const _MiniTag(
                           label: 'Пропуск',
                           color: MeshTheme.markThree,
                         )
-                      else if (lesson.room.isNotEmpty)
+                      else if (s.showsBadge(DiaryBadge.room) &&
+                          lesson.room.isNotEmpty)
                         Flexible(
                           child: Text(
                             lesson.room,
@@ -1101,7 +1119,8 @@ class _LessonCard extends StatelessWidget {
                             ],
                             if (s.showTeacher && teacherDisplay.isNotEmpty) ...[
                               const SizedBox(height: 5),
-                              if (lesson.isReplacement)
+                              if (s.showsBadge(DiaryBadge.replacement) &&
+                                  lesson.isReplacement)
                                 InkWell(
                                   borderRadius: BorderRadius.circular(8),
                                   onTap: () => _copyTeacher(context),
@@ -1162,7 +1181,8 @@ class _LessonCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (lesson.marks.isNotEmpty) ...[
+                      if (s.showsBadge(DiaryBadge.lessonMarks) &&
+                          lesson.marks.isNotEmpty) ...[
                         const SizedBox(width: 8),
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1215,7 +1235,8 @@ class _LessonCard extends StatelessWidget {
                             color: cs.onSurfaceVariant,
                           ),
                         ),
-                        if (lesson.homeworkDone) ...[
+                        if (s.showsBadge(DiaryBadge.homeworkDone) &&
+                            lesson.homeworkDone) ...[
                           const SizedBox(width: 6),
                           const Icon(
                             Icons.check_circle_rounded,

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Applies MEShUp Android customizations, biometrics, notifications & security onto ./android."""
+import os
 import pathlib
 import re
 import shutil
@@ -60,6 +61,12 @@ def patch_gradle() -> None:
         text, n = re.subn(r"(?m)^android\s*\{", block, text, count=1)
         if n != 1:
             raise ValueError("Android Gradle plugin block not found")
+    # Test APKs are release-mode (Dart AOT), but need not shrink Java bytecode
+    # and resources. Leave the template's production settings intact on tags.
+    if os.environ.get("GITHUB_REF", "").startswith("refs/heads/") and "// MEShUp: branch APK" not in text:
+        flags = ("isMinifyEnabled = false; isShrinkResources = false"
+                 if target.suffix == ".kts" else "minifyEnabled false; shrinkResources false")
+        text += '\n// MEShUp: branch APK\nandroid { buildTypes.getByName("release") { ' + flags + ' } }\n'
     target.write_text(text, encoding="utf-8")
     print("Patched Gradle (minSdk=24 + androidx.biometric) in", target.relative_to(ROOT))
 

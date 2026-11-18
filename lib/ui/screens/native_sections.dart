@@ -122,7 +122,10 @@ class TestsAndExamsScreen extends _SectionScreen {
             tile,
             Icons.assignment_outlined,
             const [
-              (label: 'Предстоящие', sources: [MeshFeed.tests]),
+              (
+                label: 'Предстоящие',
+                sources: [MeshFeed.tests, MeshFeed.dayControls]
+              ),
               (
                 label: 'Прошедшие',
                 sources: [MeshFeed.tests, MeshFeed.exams, MeshFeed.diagnostics]
@@ -145,7 +148,10 @@ class SubjectProgramsScreen extends _SectionScreen {
       : super(c, SchoolTileId.subjectPrograms, Icons.menu_book_outlined, const [
           (label: 'Темы уроков', sources: [MeshFeed.programs]),
           (label: 'ЕГЭ и ОГЭ', sources: [MeshFeed.programs]),
-          (label: 'Учебники', sources: [MeshFeed.books])
+          (
+            label: 'Пособия и учебники',
+            sources: [MeshFeed.planResources, MeshFeed.books]
+          )
         ]);
 }
 
@@ -240,8 +246,10 @@ class _SectionState extends State<_SectionScreen> {
   DateTime date = DateTime.now();
   AppController get ctrl => widget.ctrl;
   List<MeshFeed> get feeds => widget.tabs[tab].sources;
+  bool _byGroup(MeshFeed f) =>
+      f == MeshFeed.programs || f == MeshFeed.planResources;
   SectionSnapshot? snapshot(MeshFeed f, [int p = 1]) =>
-      ctrl.cachedFeed(f, date, f == MeshFeed.programs ? groupId : 0, p);
+      ctrl.cachedFeed(f, date, _byGroup(f) ? groupId : 0, p);
   @override
   void initState() {
     super.initState();
@@ -270,8 +278,7 @@ class _SectionState extends State<_SectionScreen> {
           DateTime.now().millisecondsSinceEpoch - cached.savedAt < 60000)
         return;
       try {
-        await ctrl.refreshNativeFeed(
-            f, date, f == MeshFeed.programs ? groupId : 0, page);
+        await ctrl.refreshNativeFeed(f, date, _byGroup(f) ? groupId : 0, page);
       } catch (e) {
         if (mounted && run == generation)
           errors[f] = e is MeshApiException && e.statusCode == 403
@@ -408,7 +415,7 @@ class _SectionState extends State<_SectionScreen> {
         .where((r) =>
             (effectiveYear.isEmpty || r.academicYear == effectiveYear) &&
             (group.isEmpty || r.group == group) &&
-            '${r.title} ${r.group} ${r.description} ${r.facts.values.join(' ')}'
+            '${r.title} ${r.group} ${r.kind} ${r.description} ${r.facts.values.join(' ')}'
                 .toLowerCase()
                 .contains(query.trim().toLowerCase()) &&
             seen.add('${r.title}|${r.group}|${r.year}|${r.day}|${r.facts}'))
@@ -505,9 +512,7 @@ class _SectionState extends State<_SectionScreen> {
                       _Picker('Учебный год', effectiveYear, years,
                           (v) => setState(() => year = v),
                           allowAll: tile != SchoolTileId.finalMarks),
-                    if (!calendar &&
-                        groups.isNotEmpty &&
-                        !feeds.contains(MeshFeed.programs))
+                    if (!calendar && groups.isNotEmpty && !feeds.any(_byGroup))
                       _Picker(
                           feeds.contains(MeshFeed.news)
                               ? 'Канал'
@@ -515,7 +520,7 @@ class _SectionState extends State<_SectionScreen> {
                           group,
                           groups,
                           (v) => setState(() => group = v)),
-                    if (feeds.contains(MeshFeed.programs)) ...[
+                    if (feeds.any(_byGroup)) ...[
                       PopupMenuButton<int>(
                           tooltip: 'Учебная группа',
                           itemBuilder: (_) => [
@@ -535,11 +540,12 @@ class _SectionState extends State<_SectionScreen> {
                                   'Выберите предмет'),
                               avatar:
                                   const Icon(Icons.school_outlined, size: 15))),
-                      _Picker(
-                          'Период',
-                          phase,
-                          const ['Пройденные', 'Предстоящие'],
-                          (v) => setState(() => phase = v))
+                      if (feeds.contains(MeshFeed.programs))
+                        _Picker(
+                            'Период',
+                            phase,
+                            const ['Пройденные', 'Предстоящие'],
+                            (v) => setState(() => phase = v))
                     ],
                   ]),
                   if (busy) const LinearProgressIndicator(minHeight: 2),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/models/olympiad_models.dart';
+import '../../core/models/app_settings.dart';
 import '../../core/services/mesh_api_client.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
@@ -28,15 +29,25 @@ Future<void> openOlympiadUrl(
   }
 
   final uri = Uri.tryParse(safe);
-  if (uri?.scheme == 'https' && uri?.host == 'school.mos.ru' && uri!.pathSegments.firstOrNull == 'contests') {
+  if (uri?.scheme == 'https' &&
+      uri?.host == 'school.mos.ru' &&
+      uri!.pathSegments.firstOrNull == 'contests') {
     final path = uri.pathSegments.where((s) => s.isNotEmpty).toList();
     if (path.length == 1) {
-      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContestPortalScreen(ctrl: ctrl)));
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => ContestPortalScreen(ctrl: ctrl)));
       return;
     }
-    if (path.length == 3 && {'about','result'}.contains(path.last) && OlympiadParsing.isSafePathSegmentId(path[1])) {
-      final item = ctrl.olympiads.allMeshContests.where((c) => c.contestId == path[1]).firstOrNull;
-      await showOlympiadDetailSheet(context, ctrl, contest: item ?? OlympiadContestItem(contestId:path[1], contestName:title), resultPage:path.last=='result');
+    if (path.length == 3 &&
+        {'about', 'result'}.contains(path.last) &&
+        OlympiadParsing.isSafePathSegmentId(path[1])) {
+      final item = ctrl.olympiads.allMeshContests
+          .where((c) => c.contestId == path[1])
+          .firstOrNull;
+      await showOlympiadDetailSheet(context, ctrl,
+          contest: item ??
+              OlympiadContestItem(contestId: path[1], contestName: title),
+          resultPage: path.last == 'result');
       return;
     }
   }
@@ -96,7 +107,6 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
       unawaited(widget.ctrl.refreshOlympiads());
     }
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -254,7 +264,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             accent: cs.primary,
           ),
 
-        if (needNotifPerm)
+        if (needNotifPerm &&
+            ctrl.settings.showsBadge(DiaryBadge.olympiadNotifications))
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Container(
@@ -289,9 +300,15 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             ),
           ),
 
-        Card(child:ListTile(leading:Icon(Icons.emoji_events_rounded,color:cs.primary),
-          title:const Text('Портал олимпиад МЭШ'),subtitle:const Text('Каталог, регистрации, результаты и архив'),
-          trailing:const Icon(Icons.chevron_right), onTap:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ContestPortalScreen(ctrl:ctrl))))),
+        Card(
+            child: ListTile(
+                leading: Icon(Icons.emoji_events_rounded, color: cs.primary),
+                title: const Text('Портал олимпиад МЭШ'),
+                subtitle:
+                    const Text('Каталог, регистрации, результаты и архив'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => ContestPortalScreen(ctrl: ctrl))))),
         // 1. УЖЕ ИДЁТ
         if (ctrl.settings.showOlympiadLive && ongoing.isNotEmpty) ...[
           _SectionRow(
@@ -329,139 +346,88 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
         ],
 
         if (ctrl.settings.showOlympiadTracker) ...[
-        // 2. МОИ ОТСЛЕЖИВАЕМЫЕ (внешние и закреплённые МЭШ + напоминания)
-        _SectionRow(
-          title: activeTracked.isEmpty
-              ? 'МОИ ОТСЛЕЖИВАЕМЫЕ'
-              : 'МОИ ОТСЛЕЖИВАЕМЫЕ (${activeTracked.length})',
-          trailing: TextButton.icon(
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            ),
-            onPressed: () => showTrackedOlympiadEditorSheet(context, ctrl),
-            icon: const Icon(Icons.add_rounded, size: 17),
-            label: const Text(
-              'Добавить',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
-        if (activeTracked.isEmpty)
-          Card(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => showTrackedOlympiadEditorSheet(context, ctrl),
-              child: Padding(
-                padding: EdgeInsets.all(pad),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer,
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      child: Icon(
-                        Icons.notification_add_outlined,
-                        size: 19,
-                        color: cs.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Добавить олимпиаду с напоминанием',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Перечневые олимпиады («Физтех», «Ломоносов», «Высшая проба», МОШ) или этапы ВсОШ',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: cs.onSurfaceVariant,
-                              height: 1.3,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          )
-        else
-          ...activeTracked.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _TrackedOlympiadCard(
-                item: item,
-                now: now,
-                padding: pad,
-                onTap: () => showTrackedOlympiadEditorSheet(
-                  context,
-                  ctrl,
-                  existing: item,
-                ),
-                onToggleDone: (v) =>
-                    ctrl.toggleTrackedOlympiadCompleted(item.id, v),
-                onOpenLink: item.safeUrl.isNotEmpty
-                    ? () => openOlympiadUrl(
-                          context,
-                          ctrl,
-                          url: item.safeUrl,
-                          title: item.title,
-                        )
-                    : null,
-              ),
-            ),
-          ),
-
-        if (archivedTracked.isNotEmpty) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
+          // 2. МОИ ОТСЛЕЖИВАЕМЫЕ (внешние и закреплённые МЭШ + напоминания)
+          _SectionRow(
+            title: activeTracked.isEmpty
+                ? 'МОИ ОТСЛЕЖИВАЕМЫЕ'
+                : 'МОИ ОТСЛЕЖИВАЕМЫЕ (${activeTracked.length})',
+            trailing: TextButton.icon(
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               ),
-              onPressed: () => setState(
-                () => _showCompletedTracked = !_showCompletedTracked,
-              ),
-              icon: Icon(
-                _showCompletedTracked
-                    ? Icons.expand_less_rounded
-                    : Icons.expand_more_rounded,
-                size: 18,
-              ),
-              label: Text(
-                'Прошедшие и выполненные (${archivedTracked.length})',
-                style: const TextStyle(fontSize: 12),
+              onPressed: () => showTrackedOlympiadEditorSheet(context, ctrl),
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text(
+                'Добавить',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
               ),
             ),
           ),
-          if (_showCompletedTracked)
-            ...archivedTracked.map(
+          if (activeTracked.isEmpty)
+            Card(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => showTrackedOlympiadEditorSheet(context, ctrl),
+                child: Padding(
+                  padding: EdgeInsets.all(pad),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: cs.primaryContainer,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Icon(
+                          Icons.notification_add_outlined,
+                          size: 19,
+                          color: cs.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Добавить олимпиаду с напоминанием',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Перечневые олимпиады («Физтех», «Ломоносов», «Высшая проба», МОШ) или этапы ВсОШ',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: cs.onSurfaceVariant,
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else
+            ...activeTracked.map(
               (item) => Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: _TrackedOlympiadCard(
                   item: item,
                   now: now,
                   padding: pad,
-                  dimmed: true,
                   onTap: () => showTrackedOlympiadEditorSheet(
                     context,
                     ctrl,
@@ -480,8 +446,58 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                 ),
               ),
             ),
-        ],
 
+          if (archivedTracked.isNotEmpty) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                ),
+                onPressed: () => setState(
+                  () => _showCompletedTracked = !_showCompletedTracked,
+                ),
+                icon: Icon(
+                  _showCompletedTracked
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  'Прошедшие и выполненные (${archivedTracked.length})',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+            if (_showCompletedTracked)
+              ...archivedTracked.map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _TrackedOlympiadCard(
+                    item: item,
+                    now: now,
+                    padding: pad,
+                    dimmed: true,
+                    onTap: () => showTrackedOlympiadEditorSheet(
+                      context,
+                      ctrl,
+                      existing: item,
+                    ),
+                    onToggleDone: (v) =>
+                        ctrl.toggleTrackedOlympiadCompleted(item.id, v),
+                    onOpenLink: item.safeUrl.isNotEmpty
+                        ? () => openOlympiadUrl(
+                              context,
+                              ctrl,
+                              url: item.safeUrl,
+                              title: item.title,
+                            )
+                        : null,
+                  ),
+                ),
+              ),
+          ],
         ],
         // 3. ПРЕДСТОЯЩИЕ В МЭШ
         if (ctrl.settings.showOlympiadUpcoming && upcoming.isNotEmpty) ...[
@@ -508,46 +524,47 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
         ],
 
         if (ctrl.settings.showOlympiadDocuments) ...[
-        // 5. ОФИЦИАЛЬНЫЕ ПОРТАЛЫ И ДОКУМЕНТЫ (ЦПМ / ВсОШ / МОШ)
-        const SizedBox(height: 18),
-        const _SectionRow(title: 'ПОРТАЛЫ И ДОКУМЕНТЫ ОЛИМПИАД'),
-        Card(
-          child: Column(
-            children: [
-              ...List.generate(snap.effectiveDocs.length, (i) {
-                final doc = snap.effectiveDocs[i];
-                return Column(
-                  children: [
-                    if (i > 0) Divider(height: 1, color: cs.outlineVariant),
-                    ListTile(
-                      dense: true,
-                      leading: Icon(
-                        Icons.description_outlined,
-                        size: 19,
-                        color: cs.primary,
-                      ),
-                      title: Text(
-                        doc.name,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+          // 5. ОФИЦИАЛЬНЫЕ ПОРТАЛЫ И ДОКУМЕНТЫ (ЦПМ / ВсОШ / МОШ)
+          const SizedBox(height: 18),
+          const _SectionRow(title: 'ПОРТАЛЫ И ДОКУМЕНТЫ ОЛИМПИАД'),
+          Card(
+            child: Column(
+              children: [
+                ...List.generate(snap.effectiveDocs.length, (i) {
+                  final doc = snap.effectiveDocs[i];
+                  return Column(
+                    children: [
+                      if (i > 0) Divider(height: 1, color: cs.outlineVariant),
+                      ListTile(
+                        dense: true,
+                        leading: Icon(
+                          Icons.description_outlined,
+                          size: 19,
+                          color: cs.primary,
                         ),
+                        title: Text(
+                          doc.name,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        trailing: Icon(
+                          Icons.open_in_new_rounded,
+                          size: 16,
+                          color: cs.onSurfaceVariant,
+                        ),
+                        onTap: () => launchExternalUrl(context, doc.link),
                       ),
-                      trailing: Icon(
-                        Icons.open_in_new_rounded,
-                        size: 16,
-                        color: cs.onSurfaceVariant,
-                      ),
-                      onTap: () => launchExternalUrl(context, doc.link),
-                    ),
-                  ],
-                );
-              }),
-            ],
+                    ],
+                  );
+                }),
+              ],
+            ),
           ),
-        ),
         ],
-        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/contests'),
+        NativeWebFallbackFooter(
+            ctrl: ctrl, url: 'https://school.mos.ru/contests'),
       ],
     );
   }
@@ -737,7 +754,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
               ),
             ),
           ),
-        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/contests'),
+        NativeWebFallbackFooter(
+            ctrl: ctrl, url: 'https://school.mos.ru/contests'),
       ],
     );
   }
@@ -832,7 +850,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
               ),
             ),
           ),
-        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/contests'),
+        NativeWebFallbackFooter(
+            ctrl: ctrl, url: 'https://school.mos.ru/contests'),
       ],
     );
   }
@@ -2001,10 +2020,18 @@ Future<void> showOlympiadDetailSheet(
   UnifiedOlympiadResult? unifiedResult,
   bool? resultPage,
 }) async {
-  final joined = unifiedResult ?? ctrl.olympiads.buildUnifiedResults().where((r)=>r.contestId == contest?.contestId).firstOrNull;
-  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _OlympiadDetailSheet(
-    ctrl:ctrl, contest:contest, unifiedResult:joined, resultPage: resultPage ?? unifiedResult != null,
-  )));
+  final joined = unifiedResult ??
+      ctrl.olympiads
+          .buildUnifiedResults()
+          .where((r) => r.contestId == contest?.contestId)
+          .firstOrNull;
+  await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _OlympiadDetailSheet(
+            ctrl: ctrl,
+            contest: contest,
+            unifiedResult: joined,
+            resultPage: resultPage ?? unifiedResult != null,
+          )));
 }
 
 class _OlympiadDetailSheet extends StatefulWidget {
@@ -2052,7 +2079,7 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
 
   Future<void> _fetchDetail(String cid, {bool force = false}) async {
     setState(() => _loadingDetail = true);
-    final loaded = await widget.ctrl.loadContestDetail(cid, force:force);
+    final loaded = await widget.ctrl.loadContestDetail(cid, force: force);
     if (!mounted) return;
     setState(() {
       if (loaded != null) _detail = loaded;
@@ -2173,576 +2200,675 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
         : (ur?.scoreLabel ?? '');
     final tours = pf?.tourBreakdown ?? const [];
 
-    final webUrl = _contestId.isNotEmpty ? 'https://school.mos.ru/contests/$_contestId/${resultPage ? 'result' : 'about'}' : '';
-    final organizer = [d?.organizer,pf?.organizators,c?.organizerLabel].whereType<String>().where((s)=>s.isNotEmpty).firstOrNull;
+    final webUrl = _contestId.isNotEmpty
+        ? 'https://school.mos.ru/contests/$_contestId/${resultPage ? 'result' : 'about'}'
+        : '';
+    final organizer = [d?.organizer, pf?.organizators, c?.organizerLabel]
+        .whereType<String>()
+        .where((s) => s.isNotEmpty)
+        .firstOrNull;
     final percent = res?.score?.scorePercent ?? ur?.scorePercent;
     final launchUri = Uri.tryParse(d?.launchUrl ?? '');
-    bool tourActive() => OlympiadParsing.isTourActive(startAt:startAt,finishAt:finishAt,statusCode:statusCode,passingState:part?.passingState??'');
+    bool tourActive() => OlympiadParsing.isTourActive(
+        startAt: startAt,
+        finishAt: finishAt,
+        statusCode: statusCode,
+        passingState: part?.passingState ?? '');
     final canTrack = liveState != OlympiadLiveState.finished;
     final trackedExisting =
         _contestId.isNotEmpty ? ctrl.trackedForMeshContest(_contestId) : null;
 
-    return Scaffold(appBar: AppBar(title: Text(resultPage ? 'Результат олимпиады' : 'Об олимпиаде')),
-      body: RefreshIndicator(onRefresh: () => _fetchDetail(_contestId, force:true), child:ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(18, 2, 18, 28),
-          children: [
-            if (_loadingDetail)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 10),
-                child: LinearProgressIndicator(minHeight: 2),
-              ),
-
-            Wrap(spacing:8,children:[for(final (value,label) in const [(false,'Об олимпиаде'),(true,'Результаты')]) ChoiceChip(label:Text(label),selected:resultPage==value,onSelected:(_)=>setState(()=>resultPage=value))]),
-            if (!_loadingDetail && d == null && c?.isMeshContest == true && !ctrl.isDemo)
-              const Text('Подробности не получены. Потяните вниз, чтобы повторить.'),
-            // Status & award badges
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+    return Scaffold(
+        appBar: AppBar(
+            title: Text(resultPage ? 'Результат олимпиады' : 'Об олимпиаде')),
+        body: RefreshIndicator(
+            onRefresh: () => _fetchDetail(_contestId, force: true),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(18, 2, 18, 28),
               children: [
-                _SmallBadge(text: statusText, color: statusColor),
-                if (rewardText.isNotEmpty)
-                  _SmallBadge(
-                    text: rewardText,
-                    icon: rewardKind == RewardRankKind.winner ||
-                            rewardKind == RewardRankKind.awardee
-                        ? Icons.emoji_events_rounded
-                        : null,
-                    color: _rewardAccent(rewardKind, cs),
+                if (_loadingDetail)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: LinearProgressIndicator(minHeight: 2),
                   ),
-                if (d?.teamContest == true)
-                  _SmallBadge(text: 'Командная', color: cs.primary),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 17.5,
-                fontWeight: FontWeight.w800,
-                height: 1.28,
-              ),
-            ),
 
-            // Metadata chips
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              children: [
-                if (subject.isNotEmpty) _MetaPill(Icons.book_outlined, subject),
-                if (stage.isNotEmpty) _MetaPill(Icons.flag_outlined, stage),
-                if (level.isNotEmpty && level != 'Вне перечня')
-                  _MetaPill(Icons.military_tech_outlined, level),
-                if (parallels.isNotEmpty)
-                  _MetaPill(Icons.groups_outlined, parallels),
-                if (dateRange.isNotEmpty)
-                  _MetaPill(Icons.event_outlined, dateRange),
-              ],
-            ),
-
-            if (!resultPage && (address.isNotEmpty || organizer != null)) ...[
-              const SizedBox(height: 10),
-              if (address.isNotEmpty)
-                Text(
-                  'Место проведения: $address',
-                  style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
-                ),
-              if (organizer != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: Text(
-                    'Организатор: $organizer',
-                    style:
-                        TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
-                  ),
-                ),
-            ],
-
-            if (!resultPage && d != null) ...[
-              if(d.coverage.isNotEmpty) Text('Территория участия: ${d.coverage}'),
-              if(d.registrationFrom.isNotEmpty || d.registrationTo.isNotEmpty) Text('Регистрация: ${MeshDateUtils.formatDateRangeRu(d.registrationFrom,d.registrationTo)}'),
-              if(part?.registeredAt.isNotEmpty==true) Text('Вы зарегистрировались: ${MeshDateUtils.formatDateRangeRu(part!.registeredAt)}'),
-              if(d.duration.isNotEmpty) Text('Длительность тура: ${d.duration} мин'),
-              if(d.entryCode.isNotEmpty) SelectableText('Код участия: ${d.entryCode}'),
-            ],
-            if (resultPage && !_loadingDetail && res == null && scoreLabel.isEmpty) const ListTile(leading:Icon(Icons.hourglass_empty),title:Text('Результат пока не опубликован')),
-            // Score & task breakdown block
-            if (resultPage && (scoreLabel.isNotEmpty || res != null)) ...[
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainer,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: cs.outline),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                Wrap(spacing: 8, children: [
+                  for (final (value, label) in const [
+                    (false, 'Об олимпиаде'),
+                    (true, 'Результаты')
+                  ])
+                    ChoiceChip(
+                        label: Text(label),
+                        selected: resultPage == value,
+                        onSelected: (_) => setState(() => resultPage = value))
+                ]),
+                if (!_loadingDetail &&
+                    d == null &&
+                    c?.isMeshContest == true &&
+                    !ctrl.isDemo)
+                  const Text(
+                      'Подробности не получены. Потяните вниз, чтобы повторить.'),
+                // Status & award badges
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                res?.finalResult == false
-                                    ? 'ПРЕДВАРИТЕЛЬНЫЙ РЕЗУЛЬТАТ'
-                                    : 'РЕЗУЛЬТАТ',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  letterSpacing: 0.6,
-                                  fontWeight: FontWeight.w800,
-                                  color: cs.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                scoreLabel.isNotEmpty
-                                    ? '$scoreLabel баллов'
-                                    : 'Баллы уточняются',
-                                style: TextStyle(
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w800,
-                                  color: cs.primary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (res?.rank != null && res!.rank! > 0)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: cs.primaryContainer,
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                            child: Text(
-                              'Место #${res.rank}',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: cs.primary,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    if (res != null &&
-                        (res.participationLabel(dict).isNotEmpty ||
-                            res.durationMinutes != null)) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        [
-                          if (res.participationLabel(dict).isNotEmpty)
-                            res.participationLabel(dict),
-                          if (res.durationMinutes != null)
-                            'Время выполнения: ${MeshDateUtils.pluralMinutes(res.durationMinutes!)}',
-                        ].join(' · '),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
-                        ),
+                    _SmallBadge(text: statusText, color: statusColor),
+                    if (rewardText.isNotEmpty)
+                      _SmallBadge(
+                        text: rewardText,
+                        icon: rewardKind == RewardRankKind.winner ||
+                                rewardKind == RewardRankKind.awardee
+                            ? Icons.emoji_events_rounded
+                            : null,
+                        color: _rewardAccent(rewardKind, cs),
                       ),
-                    ],
-                    if (res != null &&
-                        res.participationJustification.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        res.participationJustification,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    if(percent != null) Text('${(percent * 100).toStringAsFixed(1)} % от максимума'),
-                    for(final t in res?.tasks ?? const <OlympiadTaskScore>[]) ListTile(dense:true,title:Text(t.title),subtitle:Text([t.status, if(t.points!=null) '${t.points}${t.maximum==null?'':' / ${t.maximum}'} б.'].where((s)=>s.isNotEmpty).join(' · '))),
-                    if (res?.score != null &&
-                        res!.score!.hasTaskBreakdown) ...[
-                      const SizedBox(height: 12),
-                      _TaskSegmentedBar(breakdown: res.score!),
-                    ],
-                    if (res != null &&
-                        (res.detailsUrl.isNotEmpty ||
-                            res.resultId.isNotEmpty)) ...[
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.tonalIcon(
-                          onPressed: _openingDetailsUrl
-                              ? null
-                              : () => _openGradedWork(res),
-                          icon: _openingDetailsUrl
-                              ? const SizedBox(
-                                  width: 15,
-                                  height: 15,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.fact_check_outlined, size: 18),
-                          label: const Text('Посмотреть разбор и ответы'),
-                        ),
-                      ),
-                    ],
+                    if (d?.teamContest == true)
+                      _SmallBadge(text: 'Командная', color: cs.primary),
                   ],
                 ),
-              ),
-            ],
-
-            // Multi-tour scores from portfolio
-            if (resultPage && tours.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainer,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: cs.outline),
+                const SizedBox(height: 10),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 17.5,
+                    fontWeight: FontWeight.w800,
+                    height: 1.28,
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+
+                // Metadata chips
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
                   children: [
+                    if (subject.isNotEmpty)
+                      _MetaPill(Icons.book_outlined, subject),
+                    if (stage.isNotEmpty) _MetaPill(Icons.flag_outlined, stage),
+                    if (level.isNotEmpty && level != 'Вне перечня')
+                      _MetaPill(Icons.military_tech_outlined, level),
+                    if (parallels.isNotEmpty)
+                      _MetaPill(Icons.groups_outlined, parallels),
+                    if (dateRange.isNotEmpty)
+                      _MetaPill(Icons.event_outlined, dateRange),
+                  ],
+                ),
+
+                if (!resultPage &&
+                    (address.isNotEmpty || organizer != null)) ...[
+                  const SizedBox(height: 10),
+                  if (address.isNotEmpty)
                     Text(
-                      'БАЛЛЫ ПО ТУРАМ',
-                      style: TextStyle(
-                        fontSize: 11,
-                        letterSpacing: 0.6,
-                        fontWeight: FontWeight.w800,
-                        color: cs.onSurfaceVariant,
+                      'Место проведения: $address',
+                      style:
+                          TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                    ),
+                  if (organizer != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        'Организатор: $organizer',
+                        style: TextStyle(
+                            fontSize: 12.5, color: cs.onSurfaceVariant),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    ...tours.map((t) {
-                      final pct = (t.contestScore != null &&
-                              t.maxContestScore != null &&
-                              t.maxContestScore! > 0)
-                          ? (t.contestScore! / t.maxContestScore!)
-                              .clamp(0.0, 1.0)
-                          : null;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                ],
+
+                if (!resultPage && d != null) ...[
+                  if (d.recommendation.isNotEmpty)
+                    SelectableText(
+                        'Рекомендация: ${DraftJsContent.parse(d.recommendation).plainText}'),
+                  if (d.coverage.isNotEmpty)
+                    Text('Территория участия: ${d.coverage}'),
+                  if (d.registrationFrom.isNotEmpty ||
+                      d.registrationTo.isNotEmpty)
+                    Text(
+                        'Регистрация: ${MeshDateUtils.formatDateRangeRu(d.registrationFrom, d.registrationTo)}'),
+                  if (part?.registeredAt.isNotEmpty == true)
+                    Text(
+                        'Вы зарегистрировались: ${MeshDateUtils.formatDateRangeRu(part!.registeredAt)}'),
+                  if (d.duration.isNotEmpty)
+                    Text('Длительность тура: ${d.duration} мин'),
+                  if (d.entryCode.isNotEmpty)
+                    SelectableText('Код участия: ${d.entryCode}'),
+                ],
+                if (resultPage &&
+                    !_loadingDetail &&
+                    res == null &&
+                    scoreLabel.isEmpty)
+                  const ListTile(
+                      leading: Icon(Icons.hourglass_empty),
+                      title: Text('Результат пока не опубликован')),
+                // Score & task breakdown block
+                if (resultPage && (scoreLabel.isNotEmpty || res != null)) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainer,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: cs.outline),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    t.tourLabel,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    res?.finalResult == false
+                                        ? 'ПРЕДВАРИТЕЛЬНЫЙ РЕЗУЛЬТАТ'
+                                        : 'РЕЗУЛЬТАТ',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      letterSpacing: 0.6,
+                                      fontWeight: FontWeight.w800,
+                                      color: cs.onSurfaceVariant,
                                     ),
                                   ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    scoreLabel.isNotEmpty
+                                        ? '$scoreLabel баллов'
+                                        : 'Баллы уточняются',
+                                    style: TextStyle(
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.w800,
+                                      color: cs.primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (res?.rank != null && res!.rank! > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 7,
                                 ),
-                                Text(
-                                  t.scoreLabel,
+                                decoration: BoxDecoration(
+                                  color: cs.primaryContainer,
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: Text(
+                                  'Место #${res.rank}',
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w800,
                                     color: cs.primary,
                                   ),
                                 ),
-                              ],
-                            ),
-                            if (pct != null) ...[
-                              const SizedBox(height: 4),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  value: pct,
-                                  minHeight: 5,
-                                ),
                               ),
-                            ],
                           ],
                         ),
-                      );
-                    }),
-                  ],
-                ),
-              ),
-            ],
-
-            // Participant registration state (when no result yet)
-            if (part != null &&
-                (!resultPage || res == null) &&
-                part.passingStateLabel.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainer,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: cs.outline),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.person_outline_rounded,
-                          size: 18,
-                          color: cs.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            part.passingStateLabel,
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
+                        if (res != null &&
+                            (res.participationLabel(dict).isNotEmpty ||
+                                res.durationMinutes != null)) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            [
+                              if (res.participationLabel(dict).isNotEmpty)
+                                res.participationLabel(dict),
+                              if (res.durationMinutes != null)
+                                'Время выполнения: ${MeshDateUtils.pluralMinutes(res.durationMinutes!)}',
+                            ].join(' · '),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurfaceVariant,
                             ),
                           ),
-                        ),
+                        ],
+                        if (res != null &&
+                            res.participationJustification.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            res.participationJustification,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        if (percent != null)
+                          Text(
+                              '${(percent * 100).toStringAsFixed(1)} % от максимума'),
+                        for (final t
+                            in res?.tasks ?? const <OlympiadTaskScore>[])
+                          ListTile(
+                              dense: true,
+                              title: Text(t.title),
+                              subtitle: Text([
+                                t.status,
+                                if (t.points != null)
+                                  '${t.points}${t.maximum == null ? '' : ' / ${t.maximum}'} б.'
+                              ].where((s) => s.isNotEmpty).join(' · '))),
+                        if (res?.score != null &&
+                            res!.score!.hasTaskBreakdown) ...[
+                          const SizedBox(height: 12),
+                          _TaskSegmentedBar(breakdown: res.score!),
+                        ],
+                        if (res != null &&
+                            (res.detailsUrl.isNotEmpty ||
+                                res.resultId.isNotEmpty)) ...[
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.tonalIcon(
+                              onPressed: _openingDetailsUrl
+                                  ? null
+                                  : () => _openGradedWork(res),
+                              icon: _openingDetailsUrl
+                                  ? const SizedBox(
+                                      width: 15,
+                                      height: 15,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.fact_check_outlined,
+                                      size: 18),
+                              label: const Text('Посмотреть разбор и ответы'),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
-                    if (part.checkResultsLink.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      TextButton.icon(
+                  ),
+                ],
+
+                // Multi-tour scores from portfolio
+                if (resultPage && tours.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainer,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: cs.outline),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'БАЛЛЫ ПО ТУРАМ',
+                          style: TextStyle(
+                            fontSize: 11,
+                            letterSpacing: 0.6,
+                            fontWeight: FontWeight.w800,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        ...tours.map((t) {
+                          final pct = (t.contestScore != null &&
+                                  t.maxContestScore != null &&
+                                  t.maxContestScore! > 0)
+                              ? (t.contestScore! / t.maxContestScore!)
+                                  .clamp(0.0, 1.0)
+                              : null;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        t.tourLabel,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      t.scoreLabel,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: cs.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (pct != null) ...[
+                                  const SizedBox(height: 4),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(4),
+                                    child: LinearProgressIndicator(
+                                      value: pct,
+                                      minHeight: 5,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                ],
+
+                // Participant registration state (when no result yet)
+                if (part != null &&
+                    (!resultPage || res == null) &&
+                    part.passingStateLabel.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainer,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: cs.outline),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.person_outline_rounded,
+                              size: 18,
+                              color: cs.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                part.passingStateLabel,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (part.checkResultsLink.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          TextButton.icon(
+                            onPressed: () => openOlympiadUrl(
+                              context,
+                              ctrl,
+                              url: part.checkResultsLink,
+                              title: 'Проверить результаты',
+                            ),
+                            icon:
+                                const Icon(Icons.open_in_new_rounded, size: 16),
+                            label: const Text('Проверить результаты'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+
+                if (resultPage && ur?.linkedReward != null)
+                  _RewardCard(
+                      linked: LinkedOlympiadReward(
+                          reward: ur!.linkedReward!, event: pf),
+                      padding: 12,
+                      cs: cs,
+                      onOpenFile: (f) => openOlympiadUrl(context, ctrl,
+                          url: f.url, title: f.name)),
+                // Appeal info
+                if (resultPage && appeal != null && appeal.hasAnyInfo) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainer,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: cs.outline),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.gavel_rounded,
+                              size: 17,
+                              color: appeal.isAppealWindowOpen(now: now)
+                                  ? MeshTheme.markThree
+                                  : cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'Апелляция',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (appeal.effectiveDeadline.isNotEmpty)
+                              _SmallBadge(
+                                text: appeal.isAppealWindowOpen(now: now)
+                                    ? 'Приём открыт'
+                                    : 'Приём завершён',
+                                color: appeal.isAppealWindowOpen(now: now)
+                                    ? MeshTheme.markThree
+                                    : cs.onSurfaceVariant,
+                              ),
+                          ],
+                        ),
+                        if (appeal.effectiveDeadline.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            OlympiadParsing.tryParseTimestamp(
+                                      appeal.effectiveDeadline,
+                                    ) !=
+                                    null
+                                ? 'Подача до: ${MeshDateUtils.formatActualAsOf(OlympiadParsing.tryParseTimestamp(appeal.effectiveDeadline)!)}'
+                                : 'Срок подачи: ${appeal.effectiveDeadline}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        if (appeal.conclusionDeadline.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            'Рассмотрение: ${appeal.conclusionDeadline}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        if (appeal.statement.isNotEmpty)
+                          Text('Обращение: ${appeal.statement}'),
+                        if (appeal.conclusion.isNotEmpty)
+                          Text('Решение: ${appeal.conclusion}'),
+                        if (appeal.appealStatus.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Статус обращения: ${appeal.appealStatus}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: cs.primary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+
+                // Draft.js rich description + entityMap links
+                if (!resultPage && !parsedDesc.isEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'О МЕРОПРИЯТИИ',
+                    style: TextStyle(
+                      fontSize: 11,
+                      letterSpacing: 0.6,
+                      fontWeight: FontWeight.w800,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  if (parsedDesc.plainText.isNotEmpty)
+                    SelectableText(
+                      parsedDesc.plainText,
+                      style: TextStyle(
+                        fontSize: 13.3,
+                        height: 1.44,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  if (parsedDesc.links.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      children: parsedDesc.links
+                          .map(
+                            (lnk) => ActionChip(
+                              visualDensity: VisualDensity.compact,
+                              avatar: const Icon(Icons.link_rounded, size: 16),
+                              label: Text(
+                                lnk.label,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              onPressed: () => openOlympiadUrl(
+                                context,
+                                ctrl,
+                                url: lnk.url,
+                                title: lnk.label,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                ],
+
+                if (!resultPage && d != null && d.regulation.isNotEmpty) ...[
+                  const Text('Регламент'),
+                  SelectableText(DraftJsContent.parse(d.regulation).plainText),
+                  for (final link in DraftJsContent.parse(d.regulation).links)
+                    TextButton(
+                        onPressed: () => openOlympiadUrl(context, ctrl,
+                            url: link.url, title: link.label),
+                        child: Text(link.label))
+                ],
+                // Practice / trial tasks
+                if (!resultPage &&
+                    d != null &&
+                    d.testContestUrls.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'ПРОБНЫЕ ЗАДАНИЯ И ПОДГОТОВКА',
+                    style: TextStyle(
+                      fontSize: 11,
+                      letterSpacing: 0.6,
+                      fontWeight: FontWeight.w800,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: List.generate(d.testContestUrls.length, (i) {
+                      final url = d.testContestUrls[i];
+                      final label = d.testContestUrls.length == 1
+                          ? 'Открыть пробный тур'
+                          : 'Пробный вариант ${i + 1}';
+                      return OutlinedButton.icon(
                         onPressed: () => openOlympiadUrl(
                           context,
                           ctrl,
-                          url: part.checkResultsLink,
-                          title: 'Проверить результаты',
+                          url: url,
+                          title: label,
                         ),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                        label: const Text('Проверить результаты'),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-
-            if(resultPage && ur?.linkedReward != null) _RewardCard(linked:LinkedOlympiadReward(reward:ur!.linkedReward!,event:pf),padding:12,cs:cs,onOpenFile:(f)=>openOlympiadUrl(context,ctrl,url:f.url,title:f.name)),
-            // Appeal info
-            if (resultPage && appeal != null && appeal.hasAnyInfo) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(13),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainer,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: cs.outline),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.gavel_rounded,
-                          size: 17,
-                          color: appeal.isAppealWindowOpen(now: now)
-                              ? MeshTheme.markThree
-                              : cs.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 8),
-                        const Expanded(
-                          child: Text(
-                            'Апелляция',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        if (appeal.effectiveDeadline.isNotEmpty)
-                          _SmallBadge(
-                            text: appeal.isAppealWindowOpen(now: now)
-                                ? 'Приём открыт'
-                                : 'Приём завершён',
-                            color: appeal.isAppealWindowOpen(now: now)
-                                ? MeshTheme.markThree
-                                : cs.onSurfaceVariant,
-                          ),
-                      ],
-                    ),
-                    if (appeal.effectiveDeadline.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        OlympiadParsing.tryParseTimestamp(
-                                  appeal.effectiveDeadline,
-                                ) !=
-                                null
-                            ? 'Подача до: ${MeshDateUtils.formatActualAsOf(OlympiadParsing.tryParseTimestamp(appeal.effectiveDeadline)!)}'
-                            : 'Срок подачи: ${appeal.effectiveDeadline}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    if (appeal.conclusionDeadline.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        'Рассмотрение: ${appeal.conclusionDeadline}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    if(appeal.statement.isNotEmpty) Text('Обращение: ${appeal.statement}'),
-                    if(appeal.conclusion.isNotEmpty) Text('Решение: ${appeal.conclusion}'),
-                    if (appeal.appealStatus.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'Статус обращения: ${appeal.appealStatus}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: cs.primary,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-
-            // Draft.js rich description + entityMap links
-            if (!resultPage && !parsedDesc.isEmpty) ...[
-              const SizedBox(height: 16),
-              Text(
-                'О МЕРОПРИЯТИИ',
-                style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: 0.6,
-                  fontWeight: FontWeight.w800,
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 6),
-              if (parsedDesc.plainText.isNotEmpty)
-                SelectableText(
-                  parsedDesc.plainText,
-                  style: TextStyle(
-                    fontSize: 13.3,
-                    height: 1.44,
-                    color: cs.onSurface,
+                        icon: const Icon(Icons.quiz_outlined, size: 17),
+                        label: Text(label),
+                      );
+                    }),
                   ),
-                ),
-              if (parsedDesc.links.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 7,
-                  children: parsedDesc.links
-                      .map(
-                        (lnk) => ActionChip(
-                          visualDensity: VisualDensity.compact,
-                          avatar: const Icon(Icons.link_rounded, size: 16),
-                          label: Text(
-                            lnk.label,
-                            style: const TextStyle(fontSize: 12),
+                ],
+
+                // Bottom action buttons
+                if (!resultPage && canTrack) ...[
+                  const SizedBox(height: 18),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      if (canTrack)
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            final sourceContest = c ??
+                                OlympiadContestItem(
+                                  contestId: _contestId,
+                                  contestName: title,
+                                  startAt: startAt,
+                                  finishAt: finishAt,
+                                  subjectIds: d?.subjectIds ?? const [],
+                                  stageCode: d?.stageCode ?? '',
+                                  place: address,
+                                );
+                            if (trackedExisting == null) {
+                              ctrl
+                                  .saveTrackedOlympiad(
+                                      TrackedOlympiad.fromMeshContest(
+                                          sourceContest, dict))
+                                  .then((_) {
+                                if (mounted) setState(() {});
+                              });
+                            } else {
+                              showTrackedOlympiadEditorSheet(context, ctrl,
+                                  existing: trackedExisting);
+                            }
+                          },
+                          icon: Icon(
+                            trackedExisting != null
+                                ? Icons.notifications_active_rounded
+                                : Icons.notification_add_outlined,
+                            size: 18,
                           ),
-                          onPressed: () => openOlympiadUrl(
-                            context,
-                            ctrl,
-                            url: lnk.url,
-                            title: lnk.label,
+                          label: Text(
+                            trackedExisting != null
+                                ? 'Настроить напоминание'
+                                : 'Отслеживать и напомнить',
                           ),
                         ),
-                      )
-                      .toList(),
-                ),
-              ],
-            ],
-
-            if (!resultPage && d != null && d.regulation.isNotEmpty) ...[
-              const Text('Регламент'), SelectableText(DraftJsContent.parse(d.regulation).plainText),
-              for(final link in DraftJsContent.parse(d.regulation).links) TextButton(onPressed:()=>openOlympiadUrl(context,ctrl,url:link.url,title:link.label),child:Text(link.label))],
-            // Practice / trial tasks
-            if (!resultPage && d != null && d.testContestUrls.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              Text(
-                'ПРОБНЫЕ ЗАДАНИЯ И ПОДГОТОВКА',
-                style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: 0.6,
-                  fontWeight: FontWeight.w800,
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 7,
-                runSpacing: 7,
-                children: List.generate(d.testContestUrls.length, (i) {
-                  final url = d.testContestUrls[i];
-                  final label = d.testContestUrls.length == 1
-                      ? 'Открыть пробный тур'
-                      : 'Пробный вариант ${i + 1}';
-                  return OutlinedButton.icon(
-                    onPressed: () => openOlympiadUrl(
-                      context,
-                      ctrl,
-                      url: url,
-                      title: label,
-                    ),
-                    icon: const Icon(Icons.quiz_outlined, size: 17),
-                    label: Text(label),
-                  );
-                }),
-              ),
-            ],
-
-            // Bottom action buttons
-            if (!resultPage && canTrack) ...[
-              const SizedBox(height: 18),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: [
-                  if (canTrack)
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        final sourceContest = c ??
-                            OlympiadContestItem(
-                              contestId: _contestId,
-                              contestName: title,
-                              startAt: startAt,
-                              finishAt: finishAt,
-                              subjectIds: d?.subjectIds ?? const [],
-                              stageCode: d?.stageCode ?? '',
-                              place: address,
-                            );
-                        if (trackedExisting == null) {
-                          ctrl.saveTrackedOlympiad(TrackedOlympiad.fromMeshContest(sourceContest,dict)).then((_) { if(mounted) setState((){}); });
-                        } else {showTrackedOlympiadEditorSheet(context,ctrl,existing:trackedExisting);}
-                      },
-                      icon: Icon(
-                        trackedExisting != null
-                            ? Icons.notifications_active_rounded
-                            : Icons.notification_add_outlined,
-                        size: 18,
-                      ),
-                      label: Text(
-                        trackedExisting != null
-                            ? 'Настроить напоминание'
-                            : 'Отслеживать и напомнить',
-                      ),
-                    ),
-                  if(tourActive() && launchUri!=null && MeshApiClient.isTrustedMeshUri(launchUri) && !ctrl.isDemo)
-                    FilledButton.icon(onPressed:() {
-                      if(!tourActive()) {setState((){}); return;}
-                      openMeshSectionUrl(context,ctrl,title:'Онлайн-тур',url:launchUri.toString());
-                    },icon:const Icon(Icons.play_arrow),label:const Text('Перейти к выполнению тура')),
+                      if (tourActive() &&
+                          launchUri != null &&
+                          MeshApiClient.isTrustedMeshUri(launchUri) &&
+                          !ctrl.isDemo)
+                        FilledButton.icon(
+                            onPressed: () {
+                              if (!tourActive()) {
+                                setState(() {});
+                                return;
+                              }
+                              openMeshSectionUrl(context, ctrl,
+                                  title: 'Онлайн-тур',
+                                  url: launchUri.toString());
+                            },
+                            icon: const Icon(Icons.play_arrow),
+                            label: const Text('Перейти к выполнению тура')),
+                    ],
+                  ),
                 ],
-              ),
-            ],
-            NativeWebFallbackFooter(ctrl:ctrl,url:webUrl,label:'Открыть на портале МЭШ (веб-версия)'),
-          ],
-        )));
+                NativeWebFallbackFooter(
+                    ctrl: ctrl,
+                    url: webUrl,
+                    label: 'Открыть на портале МЭШ (веб-версия)'),
+              ],
+            )));
   }
 }
 

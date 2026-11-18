@@ -157,8 +157,13 @@ class MeshApiClient {
         'Заблокирован запрос с токеном на недоверенный домен',
       );
     }
-    final request = http.Request('GET', uri)..followRedirects = false..headers.addAll(headers);
-    final resp = await _http.send(request).then(http.Response.fromStream).timeout(timeout);
+    final request = http.Request('GET', uri)
+      ..followRedirects = false
+      ..headers.addAll(headers);
+    final resp = await _http
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(timeout);
     if (resp.statusCode == 401) {
       throw const MeshApiException(
         'Сессия истекла, выполните вход заново',
@@ -1822,9 +1827,13 @@ class MeshApiClient {
       'X-Mes-Subsystem': 'constuweb',
       // Scope the portal's current-role cookie to this request only. The
       // diary/portfolio cookie jar and the user's actual grants do not change.
-      'Cookie': [...session.cookieHeader.split(';').map((c) => c.trim())
-          .where((c) => c.isNotEmpty && !c.startsWith('aupd_current_role=')),
-        'aupd_current_role=19:1'].join('; '),
+      'Cookie': [
+        ...session.cookieHeader
+            .split(';')
+            .map((c) => c.trim())
+            .where((c) => c.isNotEmpty && !c.startsWith('aupd_current_role=')),
+        'aupd_current_role=19:1'
+      ].join('; '),
       if (jsonBody) 'Content-Type': 'application/json',
     };
   }
@@ -1852,8 +1861,12 @@ class MeshApiClient {
         'Заблокирован запрос с токеном на недоверенный домен',
       );
     }
-    final req = http.Request('POST',uri)..followRedirects=false..headers.addAll(_contestsHeaders(session,jsonBody:true))..body=jsonEncode(body);
-    final resp = await _http.send(req).then(http.Response.fromStream).timeout(timeout);
+    final req = http.Request('POST', uri)
+      ..followRedirects = false
+      ..headers.addAll(_contestsHeaders(session, jsonBody: true))
+      ..body = jsonEncode(body);
+    final resp =
+        await _http.send(req).then(http.Response.fromStream).timeout(timeout);
     if (resp.statusCode == 401) {
       throw const MeshApiException(
         'Сессия истекла, выполните вход заново',
@@ -1951,7 +1964,7 @@ class MeshApiClient {
       fetchContestsOverview(
     AuthSession session, {
     int pageNumber = 0,
-    int pageSize = 50,
+    int pageSize = 10,
     String? yearId,
     String? parallelId,
   }) async {
@@ -1975,7 +1988,7 @@ class MeshApiClient {
         'page': {'number': pageNumber, 'size': 20},
         'sort': sortSpec,
       },
-      <String, dynamic>{},
+      if (pageNumber == 0) <String, dynamic>{},
       if ((yearId != null && yearId.isNotEmpty) ||
           (parallelId != null && parallelId.isNotEmpty))
         {
@@ -2036,6 +2049,8 @@ class MeshApiClient {
       })> fetchPortfolioOlympiads(
     AuthSession session, {
     required String personGuid,
+    List<PortfolioOlympiadEvent> previousEvents = const [],
+    List<PortfolioOlympiadReward> previousRewards = const [],
   }) async {
     final cleanGuid = personGuid.trim();
     if (!isValidPersonUuid(cleanGuid)) {
@@ -2055,8 +2070,8 @@ class MeshApiClient {
     ).replace(queryParameters: const {'size': '9999'});
 
     var anyOk = false;
-    var events = const <PortfolioOlympiadEvent>[];
-    var rewards = const <PortfolioOlympiadReward>[];
+    var events = previousEvents;
+    var rewards = previousRewards;
 
     await Future.wait<void>([
       () async {
@@ -2066,7 +2081,7 @@ class MeshApiClient {
             hdrs,
             timeout: const Duration(seconds: 22),
           );
-          if (decoded != null) {
+          if (decoded is List || decoded is Map && decoded['data'] is List) {
             events = PortfolioOlympiadEvent.parsePortfolioResponse(decoded);
             anyOk = true;
           }
@@ -2079,7 +2094,7 @@ class MeshApiClient {
             hdrs,
             timeout: const Duration(seconds: 22),
           );
-          if (decoded != null) {
+          if (decoded is List || decoded is Map && decoded['data'] is List) {
             rewards = PortfolioOlympiadReward.parsePortfolioResponse(decoded);
             anyOk = true;
           }
@@ -2154,6 +2169,25 @@ class MeshApiClient {
     }
   }
 
+  /// Resolve membership for a loaded catalog page without downloading rich
+  /// descriptions, scores or personalInfo. 403 is not an empty registration.
+  Future<bool> isContestRegistered(AuthSession session, String cid) async {
+    if (!OlympiadParsing.isSafePathSegmentId(cid)) return false;
+    final raw = await _getJsonWithHeaders(
+        Uri.parse('$_contestsBase/contests/$cid/participant'),
+        _contestsHeaders(session));
+    if (raw == null) return false;
+    if (raw is! Map) throw const MeshApiException('Неизвестный ответ портала');
+    if (!_matchesPortalPerson(session, raw)) return false;
+    return OlympiadParticipantInfo.fromJson(Map<String, dynamic>.from(raw))
+        .didParticipate;
+  }
+
+  bool _matchesPortalPerson(AuthSession session, Map participant) {
+    final id = OlympiadParsing.cleanStr(participant['personId']);
+    return id.isEmpty || session.personGuid.isEmpty || id == session.personGuid;
+  }
+
   /// Fetches full detail card for a single MESH olympiad (`constuweb`), joining
   /// `/contests/{id}`, `/participant`, `/result`, and `/appeal`.
   Future<OlympiadContestDetail> fetchContestDetail(
@@ -2172,6 +2206,7 @@ class MeshApiClient {
     final partFuture = _tryContestsGet(session, '/contests/$cid/participant');
     final resFuture = _tryContestsGet(session, '/contests/$cid/result');
     final appealFuture = _tryContestsGet(session, '/contests/$cid/appeal');
+    final recFuture = _tryContestsGet(session, '/contests/$cid/recommendation');
 
     final mainDecoded = await mainFuture;
     if (mainDecoded is! Map) {
@@ -2182,15 +2217,20 @@ class MeshApiClient {
       partFuture,
       resFuture,
       appealFuture,
+      recFuture,
     ]);
+    final mine =
+        extras[0] is Map && _matchesPortalPerson(session, extras[0] as Map);
 
-    final participant = extras[0] is Map
+    final participant = mine
         ? OlympiadParticipantInfo.fromJson(
             Map<String, dynamic>.from(extras[0] as Map),
           )
         : null;
-    final result = OlympiadResultModel.fromApiPayload(extras[1], contestId: cid);
-    final appealMap = extras[2] is Map
+    final result = mine
+        ? OlympiadResultModel.fromApiPayload(extras[1], contestId: cid)
+        : null;
+    final appealMap = mine && extras[2] is Map
         ? Map<String, dynamic>.from(extras[2] as Map)
         : null;
 
@@ -2201,22 +2241,47 @@ class MeshApiClient {
       final ids = coverage is Map ? coverage[key] : null;
       if (ids is! List || ids.isEmpty) return [];
       try {
-        final raw = await _postContestsJson(Uri.parse('$_contestsBase/$endpoint'), session, ids);
-        return OlympiadDictEntry.parseList(raw).map((e) => e.displayName).toList();
-      } catch (_) { return []; }
+        final raw = await _postContestsJson(
+            Uri.parse('$_contestsBase/$endpoint'), session, ids);
+        return OlympiadDictEntry.parseList(raw)
+            .map((e) => e.displayName)
+            .toList();
+      } catch (_) {
+        return [];
+      }
     }
+
     final lookups = await Future.wait<dynamic>([
-      if (groupId != null) _tryContestsGet(session, '/contest-groups/$groupId/contests-current-registered') else Future.value(null),
-      lookup('districts', 'districtIds'), lookup('organizations', 'organizationIds'),
+      if (mine && groupId != null)
+        _tryContestsGet(
+            session, '/contest-groups/$groupId/contests-current-registered')
+      else
+        Future.value(null),
+      lookup('districts', 'districtIds'),
+      lookup('organizations', 'organizationIds'),
     ]);
     final group = lookups.first;
-    final registrations = group is Map ? group['contestsCurrentParticipantIn'] : null;
-    return OlympiadContestDetail.fromApiJson({
+    final registrations =
+        group is Map ? group['contestsCurrentParticipantIn'] : null;
+    return OlympiadContestDetail.fromApiJson(
+      {
         ...Map<String, dynamic>.from(mainDecoded),
-        if (registrations is List) 'registrations': [for (final r in registrations.whereType<Map>())
-          {'contestId':r['contestId'], 'contestName':r['contestName'], 'startAt':r['contestStartedAt']}],
-        'coverageLabel': [...lookups[1] as List, ...lookups[2] as List].join(', '),
-        if (extras[0] is Map) 'entryCode': extras[0]['participationCode'],
+        if (registrations is List)
+          'registrations': [
+            for (final r in registrations.whereType<Map>())
+              {
+                'contestId': r['contestId'],
+                'contestName': r['contestName'],
+                'startAt': r['contestStartedAt']
+              }
+          ],
+        'coverageLabel':
+            [...lookups[1] as List, ...lookups[2] as List].join(', '),
+        if (mine) 'entryCode': extras[0]['participationCode'],
+        if (mine) 'launchUrl': extras[0]['launchUrl'],
+        if (mine && extras[3] is Map)
+          'recommendation': extras[3]['text'] ?? extras[3]['description'],
+        if (mine && extras[3] is String) 'recommendation': extras[3],
       },
       participant: participant,
       result: result,
@@ -2341,12 +2406,14 @@ class MeshApiClient {
         docs = await fetchOlympiadRegulatoryDocs(session);
       }(),
       () async {
-        overview = await fetchContestsOverview(session, pageSize: 50);
+        overview = await fetchContestsOverview(session);
       }(),
       () async {
         portfolio = await fetchPortfolioOlympiads(
           session,
           personGuid: personGuid,
+          previousEvents: prev.portfolioEvents,
+          previousRewards: prev.portfolioRewards,
         );
       }(),
       () async {
@@ -2390,6 +2457,9 @@ class MeshApiClient {
     };
 
     final myList = <OlympiadContestItem>[
+      ...prev.myContests.where((c) => !effectiveCatalog.any((v) =>
+          v.contestId == c.contestId &&
+          (v.isMyContest || portfolioContestIds.contains(v.contestId)))),
       for (final c in effectiveCatalog)
         if (c.isMyContest || portfolioContestIds.contains(c.contestId))
           c.copyWith(isMyContest: true),

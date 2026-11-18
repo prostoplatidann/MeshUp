@@ -20,12 +20,42 @@ class _ContestPortalState extends State<ContestPortalScreen> {
   int view = 4;
   final search = TextEditingController();
   final filters = <String, String>{};
+  bool checking = false, incomplete = false;
+  final checked = <String>{};
+  Future<void> checkRegistrations({bool force = false}) async {
+    final ctrl = widget.ctrl;
+    if (view != 1 || checking || ctrl.isDemo) return;
+    if (force) checked.clear();
+    final rows = ctrl.olympiads.catalogContests
+        .where((c) => !checked.contains(c.contestId))
+        .toList();
+    if (rows.isEmpty) return;
+    setState(() => checking = true);
+    final ok = await ctrl.refreshContestRegistrations(rows);
+    if (!mounted) return;
+    setState(() {
+      if (ok) checked.addAll(rows.map((r) => r.contestId));
+      incomplete = !ok;
+      checking = false;
+    });
+  }
+
+  Future<void> refresh() async {
+    await widget.ctrl.refreshOlympiads();
+    if (mounted) await checkRegistrations(force: true);
+  }
+
+  Future<void> more() async {
+    await widget.ctrl.loadMoreOlympiadCatalog();
+    if (mounted) await checkRegistrations();
+  }
+
   @override
   void initState() {
     super.initState();
     if (widget.ctrl.olympiads.syncedAtMs == 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.ctrl.refreshOlympiads();
+        if (mounted) refresh();
       });
     }
   }
@@ -114,7 +144,14 @@ class _ContestPortalState extends State<ContestPortalScreen> {
             options[e.key]!.addAll(e.value.where((s) => s.isNotEmpty));
           }
           final state = c.liveState();
-          if (view == 0 && state != OlympiadLiveState.ongoing ||
+          if (view == 0 &&
+                  !OlympiadParsing.isTourActive(
+                      startAt: c.startAt,
+                      finishAt: c.finishAt,
+                      statusCode: c.statusCode,
+                      passingState: snap.cachedDetails[c.contestId]?.participant
+                              ?.passingState ??
+                          '') ||
               view == 1 &&
                   !registered.contains(c.contestId) &&
                   !c.isMyContest ||
@@ -137,7 +174,7 @@ class _ContestPortalState extends State<ContestPortalScreen> {
         return Scaffold(
             appBar: AppBar(title: const Text('Портал олимпиад МЭШ')),
             body: RefreshIndicator(
-                onRefresh: ctrl.refreshOlympiads,
+                onRefresh: refresh,
                 child: ListView.builder(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -157,8 +194,10 @@ class _ContestPortalState extends State<ContestPortalScreen> {
                                   ChoiceChip(
                                       label: Text(label),
                                       selected: j == view,
-                                      onSelected: (_) =>
-                                          setState(() => view = j))
+                                      onSelected: (_) {
+                                        setState(() => view = j);
+                                        checkRegistrations();
+                                      })
                               ]),
                               const SizedBox(height: 10),
                               TextField(
@@ -198,13 +237,22 @@ class _ContestPortalState extends State<ContestPortalScreen> {
                                           }),
                                       child: const Text('Сбросить'))
                               ]),
-                              if (ctrl.isOlympiadsLoading)
+                              if (view == 1 && incomplete)
+                                TextButton(
+                                    onPressed: checking
+                                        ? null
+                                        : () => checkRegistrations(force: true),
+                                    child: const Text(
+                                        'Не все регистрации получены · повторить')),
+                              if (ctrl.isOlympiadsLoading || checking)
                                 const LinearProgressIndicator(),
                               if (ctrl.isOfflineBanner ||
                                   ctrl.olympiadsError != null)
                                 Text(ctrl.olympiadsError ??
                                     'Без сети · сохранённый каталог'),
-                              if (shown.isEmpty && !ctrl.isOlympiadsLoading)
+                              if (shown.isEmpty &&
+                                  !ctrl.isOlympiadsLoading &&
+                                  !checking)
                                 const Padding(
                                     padding: EdgeInsets.symmetric(vertical: 24),
                                     child: Text(
@@ -214,9 +262,9 @@ class _ContestPortalState extends State<ContestPortalScreen> {
                         return Column(children: [
                           if (ctrl.canLoadMoreOlympiadCatalog)
                             OutlinedButton(
-                                onPressed: ctrl.isLoadingMoreCatalog
+                                onPressed: checking || ctrl.isLoadingMoreCatalog
                                     ? null
-                                    : ctrl.loadMoreOlympiadCatalog,
+                                    : more,
                                 child: Text(
                                     'Загрузить ещё · ${snap.catalogContests.length} из ${snap.catalogTotal}')),
                           NativeWebFallbackFooter(

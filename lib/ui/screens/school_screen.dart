@@ -411,32 +411,38 @@ class SchoolScreen extends StatelessWidget {
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
-          children: [if (tileWidgets.isEmpty) ...[
-                  const SizedBox(height: 56),
-                  Icon(
-                    Icons.dashboard_customize_outlined,
-                    size: 48,
-                    color: cs.onSurfaceVariant.withValues(alpha: 0.6),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Во вкладке «Школа» нет активных плиток',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Center(
-                    child: FilledButton.tonalIcon(
-                      onPressed: () =>
-                          showSchoolTilesCustomizerSheet(context, ctrl),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Добавить плитки'),
-                    ),
-                  ),
-                ] else ...tileWidgets, NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/school/about-school')],
+          children: [
+            if (tileWidgets.isEmpty) ...[
+              const SizedBox(height: 56),
+              Icon(
+                Icons.dashboard_customize_outlined,
+                size: 48,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.6),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Во вкладке «Школа» нет активных плиток',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Center(
+                child: FilledButton.tonalIcon(
+                  onPressed: () =>
+                      showSchoolTilesCustomizerSheet(context, ctrl),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Добавить плитки'),
+                ),
+              ),
+            ] else
+              ...tileWidgets,
+            NativeWebFallbackFooter(
+                ctrl: ctrl,
+                url: 'https://school.mos.ru/diary/school/about-school')
+          ],
         ),
       ),
     );
@@ -792,7 +798,7 @@ class SchoolScreen extends StatelessWidget {
             ),
             trailing:
                 Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-            onTap: () => openNativeSection(context,ctrl,tile),
+            onTap: () => openNativeSection(context, ctrl, tile),
           ),
         );
 
@@ -827,7 +833,7 @@ class SchoolScreen extends StatelessWidget {
             ),
             trailing:
                 Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-            onTap: () => openNativeSection(context,ctrl,tile),
+            onTap: () => openNativeSection(context, ctrl, tile),
           ),
         );
     }

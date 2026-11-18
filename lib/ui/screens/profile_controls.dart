@@ -127,6 +127,15 @@ List<_Toggle> _visibility(AppController c) {
       value: s.showOlympiadDocuments,
       set: (v) => c.updateSettings(s.copyWith(showOlympiadDocuments: v))
     ),
+    for (final b in DiaryBadge.values)
+      (
+        label: b.label,
+        value: s.showsBadge(b),
+        set: (v) => c.updateSettings(c.settings.copyWith(hiddenBadges: [
+              ...c.settings.hiddenBadges.where((old) => old != b),
+              if (!v) b
+            ]))
+      ),
   ];
 }
 
@@ -274,6 +283,33 @@ List<_Toggle> _searchToggles(AppController c) {
       value: s.attestationAutoByWorkload,
       set: (v) => c.updateSettings(s.copyWith(attestationAutoByWorkload: v))
     ),
+    (
+      label: 'Включить питание МЭШ Еда',
+      value: s.food.enabled,
+      set: (v) =>
+          c.updateSettings(s.copyWith(food: s.food.copyWith(enabled: v)))
+    ),
+    (
+      label: 'Локальные уведомления и напоминания',
+      value: s.notificationsEnabled,
+      set: (v) => c.updateSettings(s.copyWith(notificationsEnabled: v))
+    ),
+    (
+      label: 'Скрывать экран в недавних приложениях',
+      value: s.hideInRecents,
+      set: (v) => c.updateSettings(s.copyWith(hideInRecents: v))
+    ),
+    (
+      label: 'Автоматически проверять обновления',
+      value: s.autoCheckUpdates,
+      set: (v) => c.updateSettings(s.copyWith(autoCheckUpdates: v))
+    ),
+    for (final n in NavTabId.values.where((n) => n != NavTabId.profile))
+      (
+        label: 'Нижняя панель · ${navTabMeta(n).label}',
+        value: s.navTabs.contains(n),
+        set: (v) => c.setNavTabEnabled(n, v)
+      ),
     for (final tile in SchoolTileId.values)
       (
         label: 'Школа · ${tile.title}',

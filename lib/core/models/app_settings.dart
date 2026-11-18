@@ -167,6 +167,27 @@ enum NavTabId {
   profile,
 }
 
+/// Small decorative blocks have independent switches; hiding a badge does not
+/// hide the underlying mark, lesson, homework or error from its detail page.
+enum DiaryBadge {
+  homeworkCount('Задания · число невыполненных в нижней панели'),
+  offline('Баннер офлайн-режима в дневнике'),
+  lessonMarks('Расписание · оценки на карточке урока'),
+  test('Расписание · вид проверочной работы'),
+  source('Расписание · тип события'),
+  room('Расписание · кабинет'),
+  missed('Расписание · пропуск'),
+  canceled('Расписание · отмена урока'),
+  replacement('Расписание · замена учителя'),
+  remote('Расписание · значок видеоурока'),
+  homeworkDone('Расписание · отметка выполнения ДЗ'),
+  cdzCounts('Расписание · счётчики ЦДЗ'),
+  olympiadNotifications('Олимпиады · подсказка о разрешении уведомлений');
+
+  final String label;
+  const DiaryBadge(this.label);
+}
+
 /// All tiles available for the «Школа» tab (reorderable, hideable, extensible).
 /// Core tiles are shown by default; secondary captured MESH subsystems are
 /// strictly disabled by default and opt-in only.
@@ -542,6 +563,8 @@ class AppSettings {
   final bool showOlympiadUpcoming;
   final bool showOlympiadDocuments;
   final bool showProfileHiddenTabs;
+  final List<DiaryBadge> hiddenBadges;
+  bool showsBadge(DiaryBadge id) => !hiddenBadges.contains(id);
   final bool showBreaks;
   final bool showLessonTimer;
   final bool showLessonTopicOnCard;
@@ -626,6 +649,7 @@ class AppSettings {
     this.showOlympiadUpcoming = true,
     this.showOlympiadDocuments = true,
     this.showProfileHiddenTabs = true,
+    this.hiddenBadges = const [],
     this.showBreaks = true,
     this.showLessonTimer = true,
     this.showLessonTopicOnCard = false,
@@ -782,6 +806,7 @@ class AppSettings {
     bool? showOlympiadUpcoming,
     bool? showOlympiadDocuments,
     bool? showProfileHiddenTabs,
+    List<DiaryBadge>? hiddenBadges,
     bool? showBreaks,
     bool? showLessonTimer,
     bool? showLessonTopicOnCard,
@@ -855,18 +880,25 @@ class AppSettings {
           : this.schoolTiles,
       enabledMeshExtras: enabledMeshExtras ?? this.enabledMeshExtras,
       showProfileSyncPill: showProfileSyncPill ?? this.showProfileSyncPill,
-      showProfileSchoolPassPill: showProfileSchoolPassPill ?? this.showProfileSchoolPassPill,
-      hideSchoolPassWhenEmpty: hideSchoolPassWhenEmpty ?? this.hideSchoolPassWhenEmpty,
+      showProfileSchoolPassPill:
+          showProfileSchoolPassPill ?? this.showProfileSchoolPassPill,
+      hideSchoolPassWhenEmpty:
+          hideSchoolPassWhenEmpty ?? this.hideSchoolPassWhenEmpty,
       showProfileRolePill: showProfileRolePill ?? this.showProfileRolePill,
       showProfileClassPill: showProfileClassPill ?? this.showProfileClassPill,
-      showProfileSchoolName: showProfileSchoolName ?? this.showProfileSchoolName,
-      showScheduleProfileHeader: showScheduleProfileHeader ?? this.showScheduleProfileHeader,
+      showProfileSchoolName:
+          showProfileSchoolName ?? this.showProfileSchoolName,
+      showScheduleProfileHeader:
+          showScheduleProfileHeader ?? this.showScheduleProfileHeader,
       showWebFallbackLink: showWebFallbackLink ?? this.showWebFallbackLink,
       showOlympiadTracker: showOlympiadTracker ?? this.showOlympiadTracker,
       showOlympiadLive: showOlympiadLive ?? this.showOlympiadLive,
       showOlympiadUpcoming: showOlympiadUpcoming ?? this.showOlympiadUpcoming,
-      showOlympiadDocuments: showOlympiadDocuments ?? this.showOlympiadDocuments,
-      showProfileHiddenTabs: showProfileHiddenTabs ?? this.showProfileHiddenTabs,
+      showOlympiadDocuments:
+          showOlympiadDocuments ?? this.showOlympiadDocuments,
+      hiddenBadges: hiddenBadges ?? this.hiddenBadges,
+      showProfileHiddenTabs:
+          showProfileHiddenTabs ?? this.showProfileHiddenTabs,
       showBreaks: showBreaks ?? this.showBreaks,
       showLessonTimer: showLessonTimer ?? this.showLessonTimer,
       showLessonTopicOnCard:
@@ -990,6 +1022,7 @@ class AppSettings {
         'showOlympiadUpcoming': showOlympiadUpcoming,
         'showOlympiadDocuments': showOlympiadDocuments,
         'showProfileHiddenTabs': showProfileHiddenTabs,
+        'hiddenBadges': hiddenBadges.map((b) => b.name).toList(),
         'showBreaks': showBreaks,
         'showLessonTimer': showLessonTimer,
         'showLessonTopicOnCard': showLessonTopicOnCard,
@@ -1192,6 +1225,11 @@ class AppSettings {
       showOlympiadUpcoming: readBool('showOlympiadUpcoming', true),
       showOlympiadDocuments: readBool('showOlympiadDocuments', true),
       showProfileHiddenTabs: readBool('showProfileHiddenTabs', true),
+      hiddenBadges: [
+        if (json['hiddenBadges'] is List)
+          for (final b in DiaryBadge.values)
+            if ((json['hiddenBadges'] as List).contains(b.name)) b
+      ],
       showBreaks: readBool('showBreaks', true),
       showLessonTimer: readBool('showLessonTimer', true),
       showLessonTopicOnCard: readBool('showLessonTopicOnCard', false),

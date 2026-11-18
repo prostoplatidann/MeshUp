@@ -12,7 +12,9 @@ import 'package:meshup_app/core/services/mesh_api_client.dart';
 import 'package:meshup_app/state/app_controller.dart';
 import 'package:meshup_app/ui/widgets/cdz_browser_sheet.dart';
 import 'package:meshup_app/ui/screens/olympiads_screen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:meshup_app/core/services/settings_service.dart';
+import 'package:meshup_app/core/services/demo_data.dart';
+import 'package:meshup_app/ui/screens/native_sections.dart';
 
 const session = AuthSession(
     token: 'fixture',
@@ -23,6 +25,15 @@ const child =
     ChildAccount(id: 5, contingentGuid: guid, firstName: '', lastName: '');
 http.Response jsonResponse(Object v) =>
     http.Response.bytes(utf8.encode(jsonEncode(v)), 200);
+
+/// No platform channels or file I/O inside widget-test fake time.
+class _MemoryStorage extends SettingsService {
+  @override
+  Future<void> saveSession(AuthSession? session) async {}
+  @override
+  Future<void> saveSettings(AppSettings settings) async {}
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('legacy attendance IDs are discarded without restoring hidden tiles',
@@ -169,17 +180,78 @@ void main() {
     expect(r.kind, 'ООО');
     expect(r.facts['Год'], '5');
   });
-  test('a registration, submitted work or stale end date cannot launch a tour',(){
-    final now=DateTime.utc(2026,11,18,10);
-    bool active(String status, {String end='2026-11-18T11:00:00Z',String state=''}) =>
-      OlympiadParsing.isTourActive(startAt:'2026-11-18T09:00:00Z',finishAt:end,statusCode:status,passingState:state,now:now);
-    expect(active('STARTED'),true);expect(active('REGISTRATION_OPEN'),false);expect(active('STARTED',end:'2026-11-18T10:00:00Z'),false);expect(active('STARTED',state:'FINISHED_TEST'),false);
-    expect(active('REVIEW_STARTED'),false);
+  test('a registration, submitted work or stale end date cannot launch a tour',
+      () {
+    final now = DateTime.utc(2026, 11, 18, 10);
+    bool active(String status,
+            {String end = '2026-11-18T11:00:00Z', String state = ''}) =>
+        OlympiadParsing.isTourActive(
+            startAt: '2026-11-18T09:00:00Z',
+            finishAt: end,
+            statusCode: status,
+            passingState: state,
+            now: now);
+    expect(active('STARTED'), true);
+    expect(active('REGISTRATION_OPEN'), false);
+    expect(active('STARTED', end: '2026-11-18T10:00:00Z'), false);
+    expect(active('STARTED', state: 'FINISHED_TEST'), false);
+    expect(active('REVIEW_STARTED'), false);
+  });
+  test('offline snapshot cannot be restored by a different parent or child',
+      () {
+    final p = DemoData.profile();
+    final own = session.copyWith(
+        profileId: p.profileId,
+        studentId: p.effectiveStudentId,
+        personGuid: p.effectiveGuid);
+    final cache = CachedDiarySnapshot(profile: p);
+    expect(cache.matchesSession(own), true);
+    expect(cache.matchesSession(own.copyWith(studentId: 42)), false);
+    expect(cache.matchesSession(own.copyWith(profileId: 4)), false);
+    expect(cache.matchesSession(own.copyWith(personGuid: guid)), false);
+  });
+  test(
+      'service controls membership; a different student does not become registered',
+      () async {
+    final api = MeshApiClient(httpClient: MockClient((r) async {
+      expect(r.method, 'GET');
+      expect(r.url.path.endsWith('/participant'), true);
+      return jsonResponse({
+        'personId': guid,
+        'registeredAt': '2026-11-16T12:00:00Z',
+        'passingState': 'REGISTERED'
+      });
+    }));
+    expect(
+        await api.isContestRegistered(
+            session.copyWith(personGuid: guid), 'contest_a'),
+        true);
+    expect(
+        await api.isContestRegistered(
+            session.copyWith(personGuid: 'not-the-selected-child'),
+            'contest_a'),
+        false);
+  });
+  testWidgets('each optional School tile opens native content in demo',
+      (tester) async {
+    final c = AppController(storage: _MemoryStorage());
+    await c.enterDemoMode();
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+        navigatorKey: key, home: const Scaffold(body: Text('Дневник'))));
+    for (final tile in SchoolTileId.values.where((t) => t.meshWebUrl != null)) {
+      openNativeSection(tester.element(find.text('Дневник')), c, tile);
+      await tester.pumpAndSettle();
+      expect(find.byType(CdzBrowserPage), findsNothing);
+      expect(find.byType(RefreshIndicator), findsOneWidget, reason: tile.name);
+      expect(tester.takeException(), null, reason: tile.name);
+      key.currentState!.pop();
+      await tester.pumpAndSettle();
+    }
   });
   testWidgets('web fallback can be turned off without hiding native content',
       (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final c = AppController();
+    final c = AppController(storage: _MemoryStorage());
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
             body: NativeWebFallbackFooter(
@@ -191,8 +263,7 @@ void main() {
   });
   testWidgets('portal works in demo, including native result deep links',
       (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final c = AppController();
+    final c = AppController(storage: _MemoryStorage());
     await c.enterDemoMode();
     await tester.pumpWidget(MaterialApp(home: ContestPortalScreen(ctrl: c)));
     await tester.pumpAndSettle();

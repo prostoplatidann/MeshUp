@@ -292,7 +292,10 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                             ),
                           ),
                         ],
-                        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/homeworks/homeworks'),
+                        NativeWebFallbackFooter(
+                            ctrl: ctrl,
+                            url:
+                                'https://school.mos.ru/diary/homeworks/homeworks'),
                       ],
                     )
                   : ListView(
@@ -321,7 +324,10 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                           ),
                           const SizedBox(height: 12),
                         ],
-                        NativeWebFallbackFooter(ctrl:ctrl,url:'https://school.mos.ru/diary/homeworks/homeworks'),
+                        NativeWebFallbackFooter(
+                            ctrl: ctrl,
+                            url:
+                                'https://school.mos.ru/diary/homeworks/homeworks'),
                       ],
                     ),
             ),
@@ -383,7 +389,8 @@ class _ProjectsBannerCard extends StatelessWidget {
           style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
         ),
         trailing: Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-        onTap: () => openNativeSection(context,ctrl,SchoolTileId.projectWorks),
+        onTap: () =>
+            openNativeSection(context, ctrl, SchoolTileId.projectWorks),
       ),
     );
   }

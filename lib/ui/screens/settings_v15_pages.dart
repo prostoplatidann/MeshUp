@@ -1093,9 +1093,9 @@ class OptionalMeshExtrasPage extends StatelessWidget {
                   ),
                 ),
               ),
-
-              WebFallbackSwitch(ctrl:ctrl),
-              const _SectionCap('БЫСТРЫЕ ПЛАШКИ В ОЦЕНКАХ, ЗАДАНИЯХ И РАСПИСАНИИ'),
+              WebFallbackSwitch(ctrl: ctrl),
+              const _SectionCap(
+                  'БЫСТРЫЕ ПЛАШКИ В ОЦЕНКАХ, ЗАДАНИЯХ И РАСПИСАНИИ'),
               Card(
                 clipBehavior: Clip.antiAlias,
                 child: Column(
@@ -1183,7 +1183,7 @@ class OptionalMeshExtrasPage extends StatelessWidget {
                         size: 17,
                         color: cs.onSurfaceVariant,
                       ),
-                      onPressed: () => openNativeSection(context,ctrl,tile),
+                      onPressed: () => openNativeSection(context, ctrl, tile),
                     ),
                     Switch(
                       value: on,
