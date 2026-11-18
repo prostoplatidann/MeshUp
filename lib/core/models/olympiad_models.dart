@@ -1634,6 +1634,7 @@ class OlympiadContestDetail {
   final List<String> subjectIds;
   final String stageCode;
   final String levelCode;
+  final bool resultUnavailable;
   final List<OlympiadContestItem> registrations;
   final String organizer;
   final String registrationFrom;
@@ -1664,6 +1665,7 @@ class OlympiadContestDetail {
     this.subjectIds = const [],
     this.stageCode = '',
     this.levelCode = '',
+    this.resultUnavailable = false,
     this.registrations = const [],
     this.organizer = '',
     this.registrationFrom = '',
@@ -1788,6 +1790,7 @@ class OlympiadContestDetail {
           commonInfo['stageCode'] ?? json['stageCode']),
       levelCode: OlympiadParsing.cleanStr(
           commonInfo['levelCode'] ?? json['levelCode']),
+      resultUnavailable: json['resultUnavailable'] == true,
       registrations: [
         if (json['registrations'] is List)
           for (final r in (json['registrations'] as List).whereType<Map>())
@@ -1838,6 +1841,7 @@ class OlympiadContestDetail {
         'subjectIds': subjectIds,
         'stageCode': stageCode,
         'levelCode': levelCode,
+        'resultUnavailable': resultUnavailable,
         'registrations': registrations.map((r) => r.toJson()).toList(),
         'organizer': organizer,
         'registrationFrom': registrationFrom,

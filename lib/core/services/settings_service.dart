@@ -44,10 +44,11 @@ class CachedDiarySnapshot {
     final p = profile;
     if (p == null ||
         s.isDemo ||
+        s.profileId <= 0 ||
         p.profileId != s.profileId ||
         s.studentId <= 0 ||
         p.effectiveStudentId != s.studentId) return false;
-    return s.personGuid.isEmpty || p.effectiveGuid == s.personGuid;
+    return s.personGuid.isNotEmpty && p.effectiveGuid == s.personGuid;
   }
 
   DateTime? get updatedAt =>

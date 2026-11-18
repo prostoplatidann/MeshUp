@@ -15,6 +15,7 @@ import 'package:meshup_app/ui/screens/olympiads_screen.dart';
 import 'package:meshup_app/core/services/settings_service.dart';
 import 'package:meshup_app/core/services/demo_data.dart';
 import 'package:meshup_app/ui/screens/native_sections.dart';
+import 'package:meshup_app/ui/screens/settings_screen.dart';
 
 const session = AuthSession(
     token: 'fixture',
@@ -231,6 +232,114 @@ void main() {
             session.copyWith(personGuid: 'not-the-selected-child'),
             'contest_a'),
         false);
+  });
+  test(
+      'a parent GUID or sibling from another profile gateway is never a fallback',
+      () async {
+    final api = MeshApiClient(httpClient: MockClient((r) async {
+      expect(r.url.path, endsWith('/profile'));
+      final records = [
+        {'id': 4},
+        {'id': 5, 'contingent_guid': guid},
+      ];
+      return jsonResponse({
+        'profile': {
+          'id': 3,
+          'type': 'parent',
+          'contingent_guid': 'parent-fixture-guid'
+        },
+        'children': r.url.path.contains('/mobile/')
+            ? records.reversed.toList()
+            : records,
+      });
+    }));
+    final p = await api
+        .fetchProfile(session.copyWith(role: 'parent', personGuid: guid));
+    expect(p.effectiveStudentId, 4);
+    expect(p.effectiveGuid, isEmpty);
+    expect(p.copyWith(selectedChildIndex: 1).effectiveGuid, guid);
+    expect(
+        CachedDiarySnapshot(profile: p)
+            .matchesSession(session.copyWith(studentId: 4)),
+        false);
+  });
+  test('pass compatibility uses the child contract, not a 403 as an empty day',
+      () async {
+    var status = 404, compatibilityCalls = 0;
+    final api = MeshApiClient(httpClient: MockClient((r) async {
+      if (r.url.path.endsWith('/visit_durations'))
+        return http.Response('', status);
+      compatibilityCalls++;
+      expect(r.url.queryParameters['profile_id'], '5');
+      expect(r.url.queryParameters['contract_id'], '12');
+      return jsonResponse({'payload': []});
+    }));
+    final c = child.copyWith(contractId: 12);
+    expect(await api.fetchSchoolVisits(session, c, DateTime(2026, 11, 18)),
+        isEmpty);
+    status = 403;
+    await expectLater(api.fetchSchoolVisits(session, c, DateTime(2026, 11, 18)),
+        throwsA(isA<MeshApiException>()));
+    expect(compatibilityCalls, 1);
+  });
+  test('contest results require a matched pupil and participant ID', () async {
+    var resultId = 9;
+    final api = MeshApiClient(httpClient: MockClient((r) async {
+      final last = r.url.pathSegments.last;
+      return jsonResponse(switch (last) {
+        'participant' => {
+            'personId': guid,
+            'id': 9,
+            'passingState': 'FINISHED_TEST'
+          },
+        'result' => {
+            'hasResult': true,
+            'resultModel': {
+              'participantId': resultId,
+              'resultId': 42,
+              'score': {'mark': 6, 'markScale': 10}
+            }
+          },
+        'abc' => {
+            'contestId': 'abc',
+            'contestName': 'Тур',
+            'participationInfo': {'participationCode': 'fixture-only'}
+          },
+        _ => <String, dynamic>{},
+      });
+    }));
+    final mine = session.copyWith(personGuid: guid);
+    final d = await api.fetchContestDetail(mine, 'abc');
+    expect(d.result!.score!.mark, 6);
+    expect(jsonEncode(d.toJson()), isNot(contains('fixture-only')));
+    resultId = 10;
+    final mismatch = await api.fetchContestDetail(mine, 'abc');
+    expect(mismatch.result, isNull);
+    expect(mismatch.resultUnavailable, true);
+    final other = await api.fetchContestDetail(session, 'abc');
+    expect(other.result, isNull);
+    expect(other.entryCode, isEmpty);
+    expect(other.participant, isNull);
+  });
+  testWidgets(
+      'narrow profile wraps sync and lets the passage remain visible independently',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final c = AppController(storage: _MemoryStorage());
+    await c.enterDemoMode();
+    await tester.pumpWidget(MaterialApp(
+        home: ListenableBuilder(
+            listenable: c, builder: (context, _) => SettingsScreen(ctrl: c))));
+    expect(find.textContaining('Данные обновлены:'), findsOneWidget);
+    expect(find.textContaining('вышел в 15:12'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await c.updateSettings(c.settings.copyWith(showProfileSyncPill: false));
+    await tester.pump();
+    expect(find.textContaining('Данные обновлены:'), findsNothing);
+    expect(find.textContaining('вышел в 15:12'), findsOneWidget);
   });
   testWidgets('each optional School tile opens native content in demo',
       (tester) async {

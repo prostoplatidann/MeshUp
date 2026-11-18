@@ -37,11 +37,6 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Cache Gradle wrapper, dependencies and build outputs
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-
       - name: Generate Android wrapper & apply MEShUp overlay
         run: |
           rm -rf /tmp/fc
@@ -73,6 +68,12 @@ jobs:
             echo "::error title=flutter test::${msg}"
             exit 1
           }
+
+      # Don't save a nearly empty Gradle home if Dart analysis/tests fail.
+      - name: Cache Gradle wrapper, dependencies and build outputs
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - name: Build release APK for Android phones
         run: |

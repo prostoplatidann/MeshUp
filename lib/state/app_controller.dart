@@ -391,17 +391,15 @@ class AppController extends ChangeNotifier {
       _virtualMarks.values.any((list) => list.isNotEmpty);
 
   int get _effectiveStudentId {
-    final fromProf = _profile?.effectiveStudentId ?? 0;
-    if (fromProf > 0) return fromProf;
+    final p = _profile;
+    if (p != null) return p.effectiveStudentId;
     final s = _session;
     if (s == null) return 0;
     return s.studentId > 0 ? s.studentId : s.profileId;
   }
 
   String get _effectiveGuid {
-    final fromProf = _profile?.effectiveGuid ?? '';
-    if (fromProf.isNotEmpty) return fromProf;
-    return _session?.personGuid ?? '';
+    return _profile?.effectiveGuid ?? _session?.personGuid ?? '';
   }
 
   Future<void> init() async {
@@ -1197,9 +1195,7 @@ class AppController extends ChangeNotifier {
         profileId: prof.profileId > 0 ? prof.profileId : newSession.profileId,
         role: prof.role,
         studentId: prof.effectiveStudentId,
-        personGuid: prof.effectiveGuid.isNotEmpty
-            ? prof.effectiveGuid
-            : newSession.personGuid,
+        personGuid: prof.effectiveGuid,
       );
       _clearChildDiary();
       _session = enriched;
@@ -1564,8 +1560,16 @@ class AppController extends ChangeNotifier {
     try {
       var guid = _effectiveGuid;
       if (guid.isEmpty) {
-        final fresh = await _api.fetchProfile(s);
+        final profile = await _api.fetchProfile(s);
         if (epoch != _nativeEpoch) return;
+        final selected =
+            profile.children.indexWhere((c) => c.id == s.studentId);
+        if (s.studentId > 0 && selected < 0) {
+          _scheduleError = 'Состав профиля изменился. Обновите дневник.';
+          return;
+        }
+        final fresh =
+            profile.copyWith(selectedChildIndex: selected < 0 ? 0 : selected);
         _profile = fresh;
         guid = _effectiveGuid;
         if (guid.isNotEmpty) {
@@ -2405,10 +2409,10 @@ class AppController extends ChangeNotifier {
     final bytes = await _storage.saveCache(
       CachedDiarySnapshot(
         profile: _profile,
-        lessonsByDate: _lessonsByDate,
+        lessonsByDate: Map.of(_lessonsByDate),
         homeworks: _homeworks,
         subjects: _subjects,
-        mealsByDate: _mealsByDate,
+        mealsByDate: Map.of(_mealsByDate),
         mealBalance: _mealBalance,
         olympiads: _olympiads,
         nativeFeeds: Map.of(_nativeFeeds),

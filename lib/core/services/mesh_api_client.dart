@@ -272,9 +272,21 @@ class MeshApiClient {
         if (parsed != null) {
           if (best == null) {
             best = parsed;
-          } else if (best.effectiveGuid.isEmpty &&
-              parsed.effectiveGuid.isNotEmpty) {
-            best = _injectGuid(best, parsed.effectiveGuid);
+          } else if (best.profileId == parsed.profileId &&
+              best.role == parsed.role) {
+            // The mobile and web endpoints need not order children identically.
+            // Only fill a missing identifier from the *same* child's record.
+            final byId = {
+              for (final c in parsed.children)
+                if (c.id > 0) c.id: c.contingentGuid
+            };
+            best = best.copyWith(children: [
+              for (final c in best.children)
+                if (c.contingentGuid.isEmpty && byId[c.id]?.isNotEmpty == true)
+                  c.copyWith(contingentGuid: byId[c.id])
+                else
+                  c
+            ]);
           }
           if (best.effectiveGuid.isNotEmpty && best.effectiveStudentId > 0) {
             return best;
@@ -286,8 +298,12 @@ class MeshApiClient {
     }
 
     // Fallback to OAuth userinfo or session.personGuid if profile omitted contingent_guid
-    if (best != null && best.effectiveGuid.isEmpty) {
-      var fallbackGuid = session.personGuid;
+    if (best != null && best.role == 'student' && best.effectiveGuid.isEmpty) {
+      var fallbackGuid = session.normalizedRole == 'student' &&
+              (session.studentId == 0 ||
+                  session.studentId == best.effectiveStudentId)
+          ? session.personGuid
+          : '';
       if (fallbackGuid.isEmpty) {
         fallbackGuid = await _fetchUserInfoGuid(session);
       }
@@ -304,7 +320,9 @@ class MeshApiClient {
 
   StudentProfile _injectGuid(StudentProfile prof, String guid) {
     final updatedChildren = prof.children
-        .map((c) => c.contingentGuid.isEmpty ? c.copyWith(contingentGuid: guid) : c)
+        .map((c) => c.id == prof.effectiveStudentId && c.contingentGuid.isEmpty
+            ? c.copyWith(contingentGuid: guid)
+            : c)
         .toList();
     return prof.copyWith(profileGuid: guid, children: updatedChildren);
   }
@@ -1984,10 +2002,6 @@ class MeshApiClient {
         'page': {'number': pageNumber, 'size': pageSize},
         'sort': sortSpec,
       },
-      {
-        'page': {'number': pageNumber, 'size': 20},
-        'sort': sortSpec,
-      },
       if (pageNumber == 0) <String, dynamic>{},
       if ((yearId != null && yearId.isNotEmpty) ||
           (parallelId != null && parallelId.isNotEmpty))
@@ -1997,7 +2011,7 @@ class MeshApiClient {
             if (parallelId != null && parallelId.isNotEmpty)
               'parallelIds': [parallelId],
           },
-          'page': {'number': pageNumber, 'size': 20},
+          'page': {'number': pageNumber, 'size': pageSize},
           'sort': sortSpec,
         },
     ];
@@ -2185,7 +2199,7 @@ class MeshApiClient {
 
   bool _matchesPortalPerson(AuthSession session, Map participant) {
     final id = OlympiadParsing.cleanStr(participant['personId']);
-    return id.isEmpty || session.personGuid.isEmpty || id == session.personGuid;
+    return id.isNotEmpty && id == session.personGuid;
   }
 
   /// Fetches full detail card for a single MESH olympiad (`constuweb`), joining
@@ -2204,7 +2218,18 @@ class MeshApiClient {
 
     final mainFuture = _getJsonWithHeaders(mainUri, hdrs);
     final partFuture = _tryContestsGet(session, '/contests/$cid/participant');
-    final resFuture = _tryContestsGet(session, '/contests/$cid/result');
+    var resultUnavailable = false;
+    Future<dynamic> readResult() async {
+      try {
+        return await _getJsonWithHeaders(
+            Uri.parse('$_contestsBase/contests/$cid/result'), hdrs);
+      } catch (_) {
+        resultUnavailable = true;
+        return null;
+      }
+    }
+
+    final resFuture = readResult();
     final appealFuture = _tryContestsGet(session, '/contests/$cid/appeal');
     final recFuture = _tryContestsGet(session, '/contests/$cid/recommendation');
 
@@ -2227,9 +2252,15 @@ class MeshApiClient {
             Map<String, dynamic>.from(extras[0] as Map),
           )
         : null;
-    final result = mine
+    var result = mine
         ? OlympiadResultModel.fromApiPayload(extras[1], contestId: cid)
         : null;
+    if (result != null &&
+        result.participantId.isNotEmpty &&
+        result.participantId != participant?.id) {
+      result = null;
+      resultUnavailable = true;
+    }
     final appealMap = mine && extras[2] is Map
         ? Map<String, dynamic>.from(extras[2] as Map)
         : null;
@@ -2263,9 +2294,24 @@ class MeshApiClient {
     final group = lookups.first;
     final registrations =
         group is Map ? group['contestsCurrentParticipantIn'] : null;
+    final participation = mainDecoded['participationInfo'];
     return OlympiadContestDetail.fromApiJson(
       {
         ...Map<String, dynamic>.from(mainDecoded),
+        // Private fields come from the authenticated, matched participant, not
+        // an unverified overview, a cached sibling or a failed role lookup.
+        'participant': null, 'result': null,
+        'resultUnavailable': resultUnavailable || !mine,
+        if (!mine) ...{
+          'entryCode': '',
+          'launchUrl': '',
+          'participationInfo': {
+            if (participation is Map)
+              ...Map<String, dynamic>.from(participation),
+            'participationCode': '',
+            'launchUrl': ''
+          },
+        },
         if (registrations is List)
           'registrations': [
             for (final r in registrations.whereType<Map>())
@@ -2287,17 +2333,6 @@ class MeshApiClient {
       result: result,
       appealResponse: appealMap,
     );
-  }
-
-  /// Fetches only `GET /contests/{id}/result` for lightweight score enrichment.
-  Future<OlympiadResultModel?> fetchContestResultOnly(
-    AuthSession session,
-    String contestId,
-  ) async {
-    final cid = contestId.trim();
-    if (!OlympiadParsing.isSafePathSegmentId(cid)) return null;
-    final decoded = await _tryContestsGet(session, '/contests/$cid/result');
-    return OlympiadResultModel.fromApiPayload(decoded, contestId: cid);
   }
 
   /// Resolves `GET .../contests/{contestId}/result/{resultId}/url-details/link`
@@ -2429,7 +2464,7 @@ class MeshApiClient {
         (dicts.studentParallelId.isNotEmpty || dicts.years.isNotEmpty)) {
       overview = await fetchContestsOverview(
         session,
-        pageSize: 20,
+        pageSize: 10,
         yearId: dicts.years.isNotEmpty ? dicts.years.first.id : null,
         parallelId:
             dicts.studentParallelId.isNotEmpty ? dicts.studentParallelId : null,

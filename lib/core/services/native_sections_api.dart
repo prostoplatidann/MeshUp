@@ -7,27 +7,27 @@ extension NativeMeshApi on MeshApiClient {
       'from': MeshDateUtils.toIsoDate(today.subtract(const Duration(days: 6))),
       'to': MeshDateUtils.toIsoDate(today)
     };
-    if (child.contractId != null && child.contractId! > 0) {
+    // Prefer the captured person-scoped entrances endpoint. A 403 is not
+    // evidence of an empty day and must not be retried with another identity.
+    if (MeshApiClient.isValidPersonUuid(child.contingentGuid)) {
       try {
-        final response = await _getJson(
-            Uri.https('school.mos.ru', '/api/family/web/v1/visits', {
-              ...range,
-              'contract_id': '${child.contractId}',
-              'profile_id': '${child.id}'
-            }),
-            session);
-        return SchoolVisit.parse(response);
+        return SchoolVisit.parse(await _getJson(
+            Uri.https('school.mos.ru', '/api/pass/entrances/v1/visit_durations',
+                {...range, 'personId': child.contingentGuid}),
+            session,
+            includeAuthToken: false));
       } on MeshApiException catch (e) {
-        if (![400, 404, 405].contains(e.statusCode)) rethrow;
-      } on FormatException {
-        /* Old family gateway; use the captured entrances API. */
+        if (![404, 405].contains(e.statusCode)) rethrow;
       }
     }
-    if (!MeshApiClient.isValidPersonUuid(child.contingentGuid))
-      throw const MeshApiException('Не указан идентификатор ученика');
+    if ((child.contractId ?? 0) <= 0 || child.id <= 0)
+      throw const MeshApiException('Не удалось получить проходы этого ученика');
     return SchoolVisit.parse(await _getJson(
-        Uri.https('school.mos.ru', '/api/pass/entrances/v1/visit_durations',
-            {...range, 'personId': child.contingentGuid}),
+        Uri.https('school.mos.ru', '/api/family/web/v1/visits', {
+          ...range,
+          'contract_id': '${child.contractId}',
+          'profile_id': '${child.id}'
+        }),
         session,
         includeAuthToken: false));
   }

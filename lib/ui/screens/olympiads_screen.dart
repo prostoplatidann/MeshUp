@@ -2338,9 +2338,14 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
                     !_loadingDetail &&
                     res == null &&
                     scoreLabel.isEmpty)
-                  const ListTile(
-                      leading: Icon(Icons.hourglass_empty),
-                      title: Text('Результат пока не опубликован')),
+                  ListTile(
+                      leading: const Icon(Icons.hourglass_empty),
+                      title: Text(d?.resultUnavailable == true ||
+                              d == null &&
+                                  c?.isMeshContest == true &&
+                                  !ctrl.isDemo
+                          ? 'Не удалось получить результат для выбранного ученика'
+                          : 'Результат пока не опубликован')),
                 // Score & task breakdown block
                 if (resultPage && (scoreLabel.isNotEmpty || res != null)) ...[
                   const SizedBox(height: 16),

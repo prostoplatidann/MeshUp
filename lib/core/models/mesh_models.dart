@@ -255,12 +255,13 @@ class StudentProfile {
     return children[idx];
   }
 
-  int get effectiveStudentId => activeChild?.id ?? profileId;
+  int get effectiveStudentId =>
+      activeChild?.id ?? (role == 'student' ? profileId : 0);
 
   String get effectiveGuid {
     final cg = activeChild?.contingentGuid ?? '';
     if (cg.isNotEmpty) return cg;
-    return profileGuid;
+    return role == 'student' ? profileGuid : '';
   }
 
   String get displayName {
