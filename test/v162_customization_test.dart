@@ -262,6 +262,42 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+      'long-press opens a prefilled one-off exception; edit it in place and delete',
+      (t) async {
+    final c = _Diary();
+    await c.updateSettings(c.settings.copyWith(
+        homeworkFilterLayout: HomeworkFilterLayout.hidden,
+        blockFrameRules: []));
+    await t.pumpWidget(MaterialApp(home: HomeworksScreen(ctrl: c)));
+    Future<void> open() async {
+      await t.longPress(find.text('Алгебра'));
+      await t.pumpAndSettle();
+    }
+
+    await open();
+    expect(find.text(MeshDateUtils.formatRuDate(c.today)), findsOneWidget);
+    await t.enterText(
+        find.widgetWithText(TextFormField, 'Цвет рамки'), '#08559A');
+    final save = find.text('Сохранить правило');
+    await t.ensureVisible(save);
+    await t.tap(save);
+    await t.pumpAndSettle();
+    final r = c.settings.blockFrameRules.single;
+    expect(r.target, FrameTarget.homework);
+    expect(r.when, FrameWhen.once);
+    expect(r.dateIso, c.today);
+    expect(_cardBorder(t, 'Алгебра'), const Color(0xff08559a));
+    expect(_cardBorder(t, 'Чтение'), isNot(const Color(0xff08559a)));
+    await open();
+    await t.tap(find.byTooltip('Удалить правило'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Удалить'));
+    await t.pumpAndSettle();
+    expect(c.settings.blockFrameRules, isEmpty);
+    expect(_cardBorder(t, 'Алгебра'), isNot(const Color(0xff08559a)));
+  });
+
   testWidgets('editor creates a weekly custom RGB rule and rejects a duplicate',
       (t) async {
     t.view.devicePixelRatio = 1;

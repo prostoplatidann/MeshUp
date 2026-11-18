@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'native_sections.dart';
+import 'frame_rules_editor.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
@@ -210,17 +211,16 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                                         : 'Нет заданий в этом разделе',
                             textAlign: TextAlign.center)),
                   for (final entry in grouped.entries) ...[
-                    _HomeworkDayBlock(
+                    FrameCell(ctrl: ctrl, target: FrameTarget.homework, day: MeshDateUtils.strictIsoDay(entry.key), now: now,
+                    builder: (frame) => _HomeworkDayBlock(
                       ctrl: ctrl,
                       header: _dayBlockHeader(
                           entry.key, view.today, view.tomorrow, yesterdayIso),
-                      frame: MeshTheme.frameFor(s, FrameTarget.homework,
-                          MeshDateUtils.strictIsoDay(entry.key),
-                          now: now),
+                      frame: frame,
                       items: entry.value,
                       downloadingKey: _downloadingKey,
                       onDownload: _downloadAttachment,
-                    ),
+                    )),
                     const SizedBox(height: 12),
                   ],
                   if (!ctrl.isDemo &&

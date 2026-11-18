@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'native_sections.dart';
+import 'frame_rules_editor.dart';
 import 'package:flutter/services.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/custom_event.dart';
@@ -710,25 +711,39 @@ class _DayScheduleList extends StatelessWidget {
       }
       final lesson = entry.lesson;
       if (lesson == null) {
-        children.add(_CustomEventScheduleCard(
+        children.add(FrameCell(
             ctrl: ctrl,
-            event: entry.personal!,
-            dateIso: iso,
-            frame: MeshTheme.frameFor(s, FrameTarget.personalEvent, date,
-                now: now, title: entry.title)));
+            target: FrameTarget.personalEvent,
+            day: date,
+            now: now,
+            title: entry.title,
+            startTime: entry.start,
+            builder: (frame) => _CustomEventScheduleCard(
+                ctrl: ctrl,
+                event: entry.personal!,
+                dateIso: iso,
+                frame: frame)));
         continue;
       }
       final number = day.lessonNumbers[entry.key] ?? 0;
       final prev = number > 1 ? official[number - 2].lesson : null;
       final live = number > 0 ? _liveTimerFor(lesson, prev, now) : null;
-      children.add(_LessonCard(
+      children.add(FrameCell(
+          ctrl: ctrl,
+          target: entry.isLesson ? FrameTarget.lesson : FrameTarget.meshEvent,
+          day: date,
+          now: now,
+          number: entry.isLesson ? number : null,
+          title: entry.title,
+          startTime: entry.start,
+          active: live != null,
+          builder: (frame) => _LessonCard(
           ctrl: ctrl,
           lesson: lesson,
           indexNumber: number,
           emphasizeTime: day.movedLessons.contains(entry.key),
           liveStatus: s.showLessonTimer ? live : null,
-          frame: MeshTheme.frameFor(s, entry.isLesson ? FrameTarget.lesson : FrameTarget.meshEvent,
-            date, now: now, number: number, title: entry.title, active: live != null),
+          frame: frame,
           onHideExtra: !lesson.isExtraEvent ? null : () async {
                 final prevHidden = List<String>.from(
                   ctrl.settings.hiddenAfterSchoolKeys,
@@ -748,7 +763,7 @@ class _DayScheduleList extends StatelessWidget {
                     ),
                   ),
                 );
-              }));
+              })));
       // Breaks and meals belong to the real consecutive lessons, not to an
       // arbitrary pair created by dragging. Keep their real numbers and times.
       if (number > 0 &&
@@ -765,33 +780,34 @@ class _DayScheduleList extends StatelessWidget {
                 : null;
         final breakMeals = _mealsForBreak(breakNumber, dayMeals);
 
-        final frame = MeshTheme.frameFor(s, FrameTarget.recess, date,
-            now: now, number: breakNumber);
-        final border = frame == null
-            ? null
-            : Border.all(color: frame, width: s.blockBorderWidth);
-        if (breakMeals.isNotEmpty) {
-          children.add(
-            _FoodBreakCard(
-              border: border,
-              breakNumber: breakNumber,
-              startTime: lesson.endTime,
-              endTime: next.startTime,
-              minutes: diffMin,
-              complexes: breakMeals,
-              onOpenFullMenu: onOpenSchoolFood,
-            ),
-          );
-        } else if (s.showBreaks && diffMin != null && diffMin > 0) {
-          children.add(
-            _BreakDividerRow(
-              border: border,
-              minutes: diffMin,
-              startTime: lesson.endTime,
-              endTime: next.startTime,
-              compact: s.compactCards,
-            ),
-          );
+        if (breakMeals.isNotEmpty ||
+            (s.showBreaks && diffMin != null && diffMin > 0)) {
+          children.add(FrameCell(
+              ctrl: ctrl,
+              target: FrameTarget.recess,
+              day: date,
+              now: now,
+              number: breakNumber,
+              builder: (frame) {
+                final border = frame == null
+                    ? null
+                    : Border.all(color: frame, width: s.blockBorderWidth);
+                if (breakMeals.isNotEmpty)
+                  return _FoodBreakCard(
+                      border: border,
+                      breakNumber: breakNumber,
+                      startTime: lesson.endTime,
+                      endTime: next.startTime,
+                      minutes: diffMin,
+                      complexes: breakMeals,
+                      onOpenFullMenu: onOpenSchoolFood);
+                return _BreakDividerRow(
+                    border: border,
+                    minutes: diffMin!,
+                    startTime: lesson.endTime,
+                    endTime: next.startTime,
+                    compact: s.compactCards);
+              }));
         }
       }
     }

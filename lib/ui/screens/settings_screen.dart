@@ -1479,7 +1479,7 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
                           DropdownButtonFormField<HomeworkFilterLayout>(
                             decoration: const InputDecoration(
                                 labelText: 'Фильтры заданий'),
-                            value: s.homeworkFilterLayout,
+                            initialValue: s.homeworkFilterLayout,
                             isExpanded: true,
                             items: [
                               for (final layout in HomeworkFilterLayout.values)

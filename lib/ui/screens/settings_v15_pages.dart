@@ -47,7 +47,6 @@ class BlockStylingSettingsPage extends StatelessWidget {
     return ListenableBuilder(
       listenable: ctrl,
       builder: (context, _) {
-        final cs = Theme.of(context).colorScheme;
         final s = ctrl.settings;
         final palette = MeshTheme.paletteFor(s);
         final isDark = palette.brightness == Brightness.dark;

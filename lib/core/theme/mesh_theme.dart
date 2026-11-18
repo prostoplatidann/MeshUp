@@ -242,11 +242,16 @@ class MeshTheme {
           {required DateTime now,
           int? number,
           String title = '',
+          String startTime = '',
           bool active = false}) =>
       frameColor(
           settings,
           BlockFrameRule.match(settings.blockFrameRules, target, day,
-              now: now, number: number, title: title, active: active));
+              now: now,
+              number: number,
+              title: title,
+              startTime: startTime,
+              active: active));
 
   static RoundedRectangleBorder blockShape(AppSettings settings,
       {Color? frame, double? radiusOverride}) {

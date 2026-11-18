@@ -35,7 +35,7 @@ class BlockFrameRule {
   final FrameWhen when;
   final String? dateIso;
   final int? weekday, number, color;
-  final String title;
+  final String title, startTime;
   final bool enabled;
 
   const BlockFrameRule(this.target, this.when,
@@ -43,6 +43,7 @@ class BlockFrameRule {
       this.weekday,
       this.number,
       this.title = '',
+      this.startTime = '',
       this.color,
       this.enabled = true});
 
@@ -63,18 +64,20 @@ class BlockFrameRule {
         },
         if (number != null) '№ $number',
         if (title.isNotEmpty) title,
+        if (startTime.isNotEmpty) startTime,
       ].join(' · ');
 
   static String _norm(String title) => title.trim().toLowerCase();
   // Only conditions identify a rule, not its color, position or enabled flag.
-  (FrameTarget, FrameWhen, String?, int?, int?, String) get condition =>
-      (target, when, dateIso, weekday, number, _norm(title));
+  (FrameTarget, FrameWhen, String?, int?, int?, String, String) get condition =>
+      (target, when, dateIso, weekday, number, _norm(title), startTime);
 
   BlockFrameRule withEnabled(bool value) => BlockFrameRule(target, when,
       dateIso: dateIso,
       weekday: weekday,
       number: number,
       title: title,
+      startTime: startTime,
       color: color,
       enabled: value);
 
@@ -83,6 +86,7 @@ class BlockFrameRule {
       {required DateTime now,
       int? number,
       String title = '',
+      String startTime = '',
       bool active = false}) {
     if (day == null) return null;
     final date = MeshDateUtils.toIsoDate(day);
@@ -95,6 +99,8 @@ class BlockFrameRule {
       if (!r.enabled ||
           r.target != target ||
           (r.number != null && r.number != number) ||
+          (r.startTime.isNotEmpty &&
+              r.startTime != startTime.padLeft(5, '0')) ||
           (r.title.isNotEmpty && _norm(r.title) != _norm(title))) continue;
       final fits = switch (r.when) {
         FrameWhen.once => r.dateIso == date,
@@ -107,7 +113,8 @@ class BlockFrameRule {
       };
       final score = r.when.priority * 4 +
           (r.number != null ? 1 : 0) +
-          (r.title.isNotEmpty ? 1 : 0);
+          (r.title.isNotEmpty ? 1 : 0) +
+          (r.startTime.isNotEmpty ? 1 : 0);
       if (fits && score >= bestScore) {
         best = r;
         bestScore = score;
@@ -123,9 +130,13 @@ class BlockFrameRule {
         if (weekday != null) 'weekday': weekday,
         if (number != null) 'number': number,
         if (title.isNotEmpty) 'title': title,
+        if (startTime.isNotEmpty) 'startTime': startTime,
         if (color != null) 'color': color,
         'enabled': enabled
       };
+
+  static bool validTime(String s) =>
+      RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(s);
 
   static BlockFrameRule? _parse(Object? raw) {
     if (raw is! Map) return null;
@@ -139,6 +150,7 @@ class BlockFrameRule {
         dow = raw['weekday'],
         n = raw['number'],
         title = raw['title'] ?? '',
+        start = raw['startTime'] ?? '',
         color = raw['color'],
         on = raw['enabled'] ?? true;
     if ((w == FrameWhen.once
@@ -148,6 +160,8 @@ class BlockFrameRule {
             ? (dow is! int || dow < 1 || dow > 7)
             : dow != null) ||
         (n != null && (!t.hasNumber || n is! int || n < 1 || n > 99)) ||
+        start is! String ||
+        (start.isNotEmpty && (!t.hasTitle || !validTime(start))) ||
         title is! String ||
         title.length > 160 ||
         (!t.hasTitle && title.isNotEmpty) ||
@@ -158,6 +172,7 @@ class BlockFrameRule {
         weekday: dow as int?,
         number: n as int?,
         title: title.trim(),
+        startTime: start,
         color: color == null ? null : (color as int) | 0xff000000,
         enabled: on);
   }

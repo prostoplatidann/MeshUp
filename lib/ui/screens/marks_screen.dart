@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'native_sections.dart';
+import 'frame_rules_editor.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/theme/mesh_theme.dart';
@@ -146,7 +147,6 @@ class _MarksScreenState extends State<MarksScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final ctrl = widget.ctrl;
-    final s = ctrl.settings;
     final subjects = List<SubjectMarksSummary>.from(ctrl.subjects)
       ..sort((a, b) => a.subjectName.compareTo(b.subjectName));
 
@@ -999,9 +999,6 @@ class _MarksScreenState extends State<MarksScreen> {
             final isToday = dayIso == todayIso;
             final isYesterday = dayIso == yesterdayIso;
             final dt = MeshDateUtils.strictIsoDay(dayIso);
-            final frame =
-                MeshTheme.frameFor(s, FrameTarget.marks, dt, now: now);
-            final isFramed = frame != null;
             final leftTitle = dt != null
                 ? MeshDateUtils.dayMonthGenitive(dt).toUpperCase()
                 : dayIso.toUpperCase();
@@ -1015,7 +1012,7 @@ class _MarksScreenState extends State<MarksScreen> {
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Card(
+              child: FrameCell(ctrl: ctrl, target: FrameTarget.marks, day: dt, now: now, builder: (frame) => Card(
                 clipBehavior: Clip.antiAlias,
                 shape: MeshTheme.blockShape(s, frame: frame),
                 child: Column(
@@ -1032,7 +1029,7 @@ class _MarksScreenState extends State<MarksScreen> {
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.5,
                               color:
-                                  isFramed ? cs.onSurface : cs.onSurfaceVariant,
+                                  frame != null ? cs.onSurface : cs.onSurfaceVariant,
                             ),
                           ),
                           const Spacer(),
@@ -1041,10 +1038,10 @@ class _MarksScreenState extends State<MarksScreen> {
                               rightTitle,
                               style: TextStyle(
                                 fontSize: 12.5,
-                                fontWeight: isFramed
+                                fontWeight: frame != null
                                     ? FontWeight.w700
                                     : FontWeight.w500,
-                                color: isFramed
+                                color: frame != null
                                     ? cs.onSurface
                                     : cs.onSurfaceVariant,
                               ),
@@ -1106,7 +1103,7 @@ class _MarksScreenState extends State<MarksScreen> {
                     }),
                   ],
                 ),
-              ),
+              )),
             );
           }),
         NativeWebFallbackFooter(
