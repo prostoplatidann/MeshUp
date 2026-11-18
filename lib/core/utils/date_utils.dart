@@ -67,6 +67,13 @@ class MeshDateUtils {
     return '$y-$m-$day';
   }
 
+  /// An ISO calendar day, rejecting DateTime's silent overflow (e.g. Feb 31).
+  static DateTime? strictIsoDay(String iso) {
+    if (iso.length != 10) return null;
+    final day = DateTime.tryParse(iso);
+    return day != null && toIsoDate(day) == iso ? day : null;
+  }
+
   /// Normalizes `YYYY-MM-DD`, `YYYY-MM-DDTHH:mm...`, or `DD.MM.YYYY` into `YYYY-MM-DD`.
   static String normalizeIsoDate(String raw) {
     final s = raw.trim();

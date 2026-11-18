@@ -128,15 +128,19 @@ void main() {
         isNotNull);
   });
   test('status filters do not remove older or completed homework', () {
-    expect(homeworkByStatus(work, HomeworkStatus.all), work);
-    expect(homeworkByStatus(work, HomeworkStatus.unfinished), [work.last]);
-    expect(homeworkByStatus(work, HomeworkStatus.done), [work.first]);
-    final cfg = AppSettings.fromJson(const AppSettings()
-        .copyWith(
-            showHomeworkPresets: false, homeworkStatus: HomeworkStatus.done)
-        .toJson());
-    expect(cfg.showHomeworkPresets, false);
-    expect(cfg.homeworkStatus, HomeworkStatus.done);
+    final view = HomeworkView(day);
+    expect(view.select(work, HomeworkFilterLayout.panel, HomeworkFilter.all),
+        work);
+    expect(
+        view.select(
+            work, HomeworkFilterLayout.panel, HomeworkFilter.unfinished),
+        [work.last]);
+    expect(view.select(work, HomeworkFilterLayout.menu, HomeworkFilter.done),
+        [work.first]);
+    final cfg = AppSettings.fromJson(
+        {'showHomeworkPresets': false, 'homeworkStatus': 'done'});
+    expect(cfg.homeworkFilterLayout, HomeworkFilterLayout.hidden);
+    expect(cfg.homeworkFilter, HomeworkFilter.done);
     final migrated = AppSettings.fromJson({
       'schoolTiles': ['meshLibrary', 'bookFund'],
       'enabledMeshExtras': ['marks_workbooks']
@@ -380,18 +384,22 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('МЭШ пока не вернула записей'), findsOneWidget);
   });
-  testWidgets(
-      'disabling date presets really shows completed and pending rows together',
+  testWidgets('compact menu can show history and completed or pending rows',
       (t) async {
     final c = _Feeds();
-    await c.updateSettings(c.settings.copyWith(showHomeworkPresets: false));
+    await c.updateSettings(c.settings.copyWith(
+        homeworkFilterLayout: HomeworkFilterLayout.menu,
+        homeworkFilter: HomeworkFilter.all));
     await t.pumpWidget(MaterialApp(home: HomeworksScreen(ctrl: c)));
     await t.pumpAndSettle();
     expect(find.text('На завтра'), findsNothing);
     expect(find.text('Старое'), findsOneWidget);
     expect(find.text('Новое'), findsOneWidget);
+    await t.tap(find.byTooltip('Фильтр заданий: Все задания'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Выполненные'));
     await t.pumpAndSettle();
+    expect(find.text('Старое'), findsOneWidget);
     expect(find.text('Новое'), findsNothing);
   });
   testWidgets('partial resources failure is not a false empty state',

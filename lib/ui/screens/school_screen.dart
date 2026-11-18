@@ -119,7 +119,7 @@ Future<void> showSchoolTilesCustomizerSheet(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
                   children: [
                     Text(
-                      'АКТИВНЫЕ ПЛИТКИ (УДЕРЖИВАЙТЕ ДЛЯ ПЕРЕСТАНОВКИ)',
+                      'АКТИВНЫЕ ПЛИТКИ (ПЕРЕТАЩИТЕ ЗА ЗНАЧОК ≡)',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
@@ -146,6 +146,7 @@ Future<void> showSchoolTilesCustomizerSheet(
                         clipBehavior: Clip.antiAlias,
                         child: ReorderableListView.builder(
                           shrinkWrap: true,
+                          buildDefaultDragHandles: false,
                           physics: const NeverScrollableScrollPhysics(),
                           itemCount: active.length,
                           onReorder: ctrl.reorderSchoolTiles,
@@ -288,6 +289,8 @@ Future<void> showSchoolTilesCustomizerSheet(
                                 if (i > 0)
                                   Divider(height: 1, color: cs.outlineVariant),
                                 ListTile(
+                                  onTap: () =>
+                                      openNativeSection(ctx, ctrl, tile),
                                   dense: true,
                                   leading: Icon(
                                     iconForSchoolTile(tile),
@@ -392,7 +395,7 @@ class SchoolScreen extends StatelessWidget {
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
         ),
         actions: [
-          IconButton(
+          if (tileWidgets.isNotEmpty) IconButton(
             tooltip: 'Настроить плитки',
             icon: const Icon(Icons.dashboard_customize_outlined),
             onPressed: () => showSchoolTilesCustomizerSheet(context, ctrl),

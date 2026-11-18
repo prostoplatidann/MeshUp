@@ -331,14 +331,6 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                   contest: c,
                 ),
                 onToggleTrack: () => _handlePinContest(context, c, dict),
-                onOpenMesh: c.aboutWebUrl.isNotEmpty
-                    ? () => openOlympiadUrl(
-                          context,
-                          ctrl,
-                          url: c.aboutWebUrl,
-                          title: c.contestName,
-                        )
-                    : null,
               ),
             ),
           ),
@@ -351,75 +343,13 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             title: activeTracked.isEmpty
                 ? 'МОИ ОТСЛЕЖИВАЕМЫЕ'
                 : 'МОИ ОТСЛЕЖИВАЕМЫЕ (${activeTracked.length})',
-            trailing: TextButton.icon(
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              ),
-              onPressed: () => showTrackedOlympiadEditorSheet(context, ctrl),
-              icon: const Icon(Icons.add_rounded, size: 17),
-              label: const Text(
-                'Добавить',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-              ),
-            ),
           ),
           if (activeTracked.isEmpty)
-            Card(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => showTrackedOlympiadEditorSheet(context, ctrl),
-                child: Padding(
-                  padding: EdgeInsets.all(pad),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: cs.primaryContainer,
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                        child: Icon(
-                          Icons.notification_add_outlined,
-                          size: 19,
-                          color: cs.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Добавить олимпиаду с напоминанием',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Перечневые олимпиады («Физтех», «Ломоносов», «Высшая проба», МОШ) или этапы ВсОШ',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: cs.onSurfaceVariant,
-                                height: 1.3,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            )
+            const Card(
+                child: ListTile(
+                    title: Text('Пока нет отслеживаемых олимпиад'),
+                    subtitle: Text(
+                        'Добавьте олимпиаду кнопкой вверху или включите напоминание в карточке тура.')))
           else
             ...activeTracked.map(
               (item) => Padding(
@@ -1002,12 +932,10 @@ class _TopTabChip extends StatelessWidget {
 
 class _SectionRow extends StatelessWidget {
   final String title;
-  final Widget? trailing;
   final Color? accentColor;
 
   const _SectionRow({
     required this.title,
-    this.trailing,
     this.accentColor,
   });
 
@@ -1040,7 +968,6 @@ class _SectionRow extends StatelessWidget {
               ),
             ),
           ),
-          if (trailing != null) trailing!,
         ],
       ),
     );
@@ -1319,7 +1246,6 @@ class _ContestCard extends StatelessWidget {
   final bool isTracked;
   final VoidCallback onTap;
   final VoidCallback? onToggleTrack;
-  final VoidCallback? onOpenMesh;
 
   const _ContestCard({
     required this.contest,
@@ -1330,7 +1256,6 @@ class _ContestCard extends StatelessWidget {
     this.isTracked = false,
     required this.onTap,
     this.onToggleTrack,
-    this.onOpenMesh,
   });
 
   @override
@@ -1424,42 +1349,6 @@ class _ContestCard extends StatelessWidget {
                     fontSize: 12,
                     color: cs.onSurfaceVariant,
                   ),
-                ),
-              ],
-              if (highlightLive && onOpenMesh != null) ...[
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                      ),
-                      onPressed: onOpenMesh,
-                      icon: const Icon(Icons.play_arrow_rounded, size: 17),
-                      label: const Text(
-                        'Перейти к олимпиаде',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      onPressed: onTap,
-                      child: const Text(
-                        'Подробнее',
-                        style: TextStyle(fontSize: 12.5),
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ],

@@ -29,18 +29,6 @@ class CustomEventsScreen extends StatelessWidget {
               'Мои события',
               style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
             ),
-            actions: [
-              IconButton(
-                tooltip: 'Добавить событие',
-                icon: const Icon(Icons.add_rounded, size: 24),
-                onPressed: () => showCustomEventEditorSheet(
-                  context,
-                  ctrl,
-                  initialDate: ctrl.selectedDate,
-                ),
-              ),
-              const SizedBox(width: 4),
-            ],
           ),
           floatingActionButton: FloatingActionButton.extended(
             onPressed: () => showCustomEventEditorSheet(
@@ -50,7 +38,7 @@ class CustomEventsScreen extends StatelessWidget {
             ),
             icon: const Icon(Icons.add_rounded),
             label: const Text(
-              'Событие',
+              'Добавить событие',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
           ),

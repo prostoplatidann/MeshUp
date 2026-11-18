@@ -54,8 +54,8 @@ class MeshTheme {
 
   /// Soft periwinkle frame used to outline «today / tomorrow» day blocks
   /// (matches official dark MESH diary aesthetic).
-  static const Color defaultDarkTodayBorder = Color(0xFF7B8BF5);
-  static const Color defaultLightTodayBorder = Color(0xFF4F6EF7);
+  static const Color defaultDarkFrame = Color(0xFF7B8BF5);
+  static const Color defaultLightFrame = Color(0xFF4F6EF7);
 
   static const Map<ThemePresetId, MeshPalette> presets = {
     ThemePresetId.coal: MeshPalette(
@@ -187,7 +187,7 @@ class MeshTheme {
   ];
 
   /// Curated highlight frame swatches for today's marks / assignments blocks.
-  static const List<Color> todayBorderSwatches = [
+  static const List<Color> frameSwatches = [
     Color(0xFF7B8BF5), // MESH calm periwinkle
     Color(0xFF3B6EF6), // Classic blue
     Color(0xFF38BDF8), // Sky
@@ -229,29 +229,33 @@ class MeshTheme {
     return p.border;
   }
 
-  /// Effective highlight frame color for «Сегодня» / «Завтра» day blocks.
-  static Color todayBorderFor(AppSettings settings) {
-    if (settings.todayBlockBorderColor != null) {
-      return Color(settings.todayBlockBorderColor!);
-    }
-    final isDark = paletteFor(settings).brightness == Brightness.dark;
-    return isDark ? defaultDarkTodayBorder : defaultLightTodayBorder;
+  static Color? frameColor(AppSettings settings, BlockFrameRule? rule) {
+    if (rule == null) return null;
+    if (rule.color != null) return Color(rule.color!);
+    return paletteFor(settings).brightness == Brightness.dark
+        ? defaultDarkFrame
+        : defaultLightFrame;
   }
 
-  /// Builds a rounded [ShapeBorder] for a day block or card, applying either
-  /// the active «Today» highlight frame or the regular block border.
-  static RoundedRectangleBorder blockShape(
-    AppSettings settings, {
-    bool highlighted = false,
-    double? radiusOverride,
-  }) {
+  static Color? frameFor(
+          AppSettings settings, FrameTarget target, DateTime? day,
+          {required DateTime now,
+          int? number,
+          String title = '',
+          bool active = false}) =>
+      frameColor(
+          settings,
+          BlockFrameRule.match(settings.blockFrameRules, target, day,
+              now: now, number: number, title: title, active: active));
+
+  static RoundedRectangleBorder blockShape(AppSettings settings,
+      {Color? frame, double? radiusOverride}) {
     final radius = (radiusOverride ?? settings.cardRadius).clamp(10.0, 26.0);
     final w = settings.blockBorderWidth.clamp(0.8, 3.0);
-    if (highlighted && settings.highlightTodayBlocks) {
+    if (frame != null) {
       return RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-        side: BorderSide(color: todayBorderFor(settings), width: w),
-      );
+          borderRadius: BorderRadius.circular(radius),
+          side: BorderSide(color: frame, width: w));
     }
     final borderColor = blockBorderFor(settings);
     if (borderColor.a == 0) {

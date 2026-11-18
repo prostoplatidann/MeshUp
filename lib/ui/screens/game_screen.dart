@@ -220,10 +220,7 @@ class _GameState extends State<GamificationScreen> with WidgetsBindingObserver {
                             '${e.key == MeshFeed.gameProfile ? 'Баланс' : e.key == MeshFeed.gameRank ? 'Рейтинг' : tab.label}: ${e.value}'),
                         subtitle: snapshot(e.key) == null
                             ? null
-                            : const Text('Показаны сохранённые данные'),
-                        trailing: IconButton(
-                            icon: const Icon(Icons.refresh),
-                            onPressed: () => refresh())),
+                            : const Text('Показаны сохранённые данные')),
                   if (tab == _GameTab.earn) ...[
                     const ListTile(
                         title: Text('За что дают звёзды'),

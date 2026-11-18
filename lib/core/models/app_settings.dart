@@ -1,7 +1,12 @@
 import 'dart:convert';
+import 'block_frame_rule.dart';
+import 'homework_filters.dart';
 import 'custom_event.dart';
 import 'olympiad_models.dart';
 import 'pinned_material.dart';
+
+export 'block_frame_rule.dart';
+export 'homework_filters.dart';
 
 class FoodSettings {
   final bool enabled;
@@ -158,8 +163,6 @@ enum ThemePresetId {
 }
 
 /// All available bottom navigation bar items (user can add, remove, and reorder).
-enum HomeworkStatus { all, unfinished, done }
-
 enum NavTabId {
   schedule,
   homeworks,
@@ -520,9 +523,7 @@ class AppSettings {
   final int? customAccentColor;
   final int? customBlockColor; // null = theme surface1
   final int? customBlockBorderColor; // null = theme border; 0 = borderless
-  final bool highlightTodayBlocks; // frame today's marks & homework blocks
-  final bool highlightTomorrowHomework; // also frame tomorrow's homework block
-  final int? todayBlockBorderColor; // null = calm periwinkle #7B8BF5 / theme
+  final List<BlockFrameRule> blockFrameRules;
   final double blockBorderWidth; // 1.0 | 1.5 | 2.0
   final bool colorizeMarks;
   final bool colorizeAverages;
@@ -553,8 +554,8 @@ class AppSettings {
   final bool showProfileHiddenTabs;
   final List<DiaryBadge> hiddenBadges;
   bool showsBadge(DiaryBadge id) => !hiddenBadges.contains(id);
-  final bool showHomeworkPresets;
-  final HomeworkStatus homeworkStatus;
+  final HomeworkFilterLayout homeworkFilterLayout;
+  final HomeworkFilter homeworkFilter;
   final bool showBreaks;
   final bool showLessonTimer;
   final bool showLessonTopicOnCard;
@@ -612,9 +613,7 @@ class AppSettings {
     this.customAccentColor,
     this.customBlockColor,
     this.customBlockBorderColor,
-    this.highlightTodayBlocks = true,
-    this.highlightTomorrowHomework = true,
-    this.todayBlockBorderColor,
+    this.blockFrameRules = BlockFrameRule.defaults,
     this.blockBorderWidth = 1.5,
     this.colorizeMarks = true,
     this.colorizeAverages = true,
@@ -640,8 +639,8 @@ class AppSettings {
     this.showOlympiadDocuments = true,
     this.showProfileHiddenTabs = true,
     this.hiddenBadges = const [],
-    this.showHomeworkPresets = true,
-    this.homeworkStatus = HomeworkStatus.all,
+    this.homeworkFilterLayout = HomeworkFilterLayout.panel,
+    this.homeworkFilter = HomeworkFilter.upcoming,
     this.showBreaks = true,
     this.showLessonTimer = true,
     this.showLessonTopicOnCard = false,
@@ -770,10 +769,7 @@ class AppSettings {
     bool clearCustomBlockColor = false,
     int? customBlockBorderColor,
     bool clearCustomBlockBorderColor = false,
-    bool? highlightTodayBlocks,
-    bool? highlightTomorrowHomework,
-    int? todayBlockBorderColor,
-    bool clearTodayBlockBorderColor = false,
+    List<BlockFrameRule>? blockFrameRules,
     double? blockBorderWidth,
     bool? colorizeMarks,
     bool? colorizeAverages,
@@ -799,8 +795,8 @@ class AppSettings {
     bool? showOlympiadDocuments,
     bool? showProfileHiddenTabs,
     List<DiaryBadge>? hiddenBadges,
-    bool? showHomeworkPresets,
-    HomeworkStatus? homeworkStatus,
+    HomeworkFilterLayout? homeworkFilterLayout,
+    HomeworkFilter? homeworkFilter,
     bool? showBreaks,
     bool? showLessonTimer,
     bool? showLessonTopicOnCard,
@@ -854,12 +850,9 @@ class AppSettings {
       customBlockBorderColor: clearCustomBlockBorderColor
           ? null
           : (customBlockBorderColor ?? this.customBlockBorderColor),
-      highlightTodayBlocks: highlightTodayBlocks ?? this.highlightTodayBlocks,
-      highlightTomorrowHomework:
-          highlightTomorrowHomework ?? this.highlightTomorrowHomework,
-      todayBlockBorderColor: clearTodayBlockBorderColor
-          ? null
-          : (todayBlockBorderColor ?? this.todayBlockBorderColor),
+      blockFrameRules: blockFrameRules == null
+          ? this.blockFrameRules
+          : List.unmodifiable(blockFrameRules),
       blockBorderWidth: blockBorderWidth ?? this.blockBorderWidth,
       colorizeMarks: colorizeMarks ?? this.colorizeMarks,
       colorizeAverages: colorizeAverages ?? this.colorizeAverages,
@@ -893,8 +886,8 @@ class AppSettings {
       hiddenBadges: hiddenBadges ?? this.hiddenBadges,
       showProfileHiddenTabs:
           showProfileHiddenTabs ?? this.showProfileHiddenTabs,
-      showHomeworkPresets: showHomeworkPresets ?? this.showHomeworkPresets,
-      homeworkStatus: homeworkStatus ?? this.homeworkStatus,
+      homeworkFilterLayout: homeworkFilterLayout ?? this.homeworkFilterLayout,
+      homeworkFilter: homeworkFilter ?? this.homeworkFilter,
       showBreaks: showBreaks ?? this.showBreaks,
       showLessonTimer: showLessonTimer ?? this.showLessonTimer,
       showLessonTopicOnCard:
@@ -979,9 +972,7 @@ class AppSettings {
     return copyWith(
       clearCustomBlockColor: true,
       clearCustomBlockBorderColor: true,
-      clearTodayBlockBorderColor: true,
-      highlightTodayBlocks: true,
-      highlightTomorrowHomework: true,
+      blockFrameRules: BlockFrameRule.defaults,
       blockBorderWidth: 1.5,
     );
   }
@@ -991,9 +982,7 @@ class AppSettings {
         'customAccentColor': customAccentColor,
         'customBlockColor': customBlockColor,
         'customBlockBorderColor': customBlockBorderColor,
-        'highlightTodayBlocks': highlightTodayBlocks,
-        'highlightTomorrowHomework': highlightTomorrowHomework,
-        'todayBlockBorderColor': todayBlockBorderColor,
+        'blockFrameRules': blockFrameRules.map((r) => r.toJson()).toList(),
         'blockBorderWidth': blockBorderWidth,
         'colorizeMarks': colorizeMarks,
         'colorizeAverages': colorizeAverages,
@@ -1019,8 +1008,8 @@ class AppSettings {
         'showOlympiadDocuments': showOlympiadDocuments,
         'showProfileHiddenTabs': showProfileHiddenTabs,
         'hiddenBadges': hiddenBadges.map((b) => b.name).toList(),
-        'showHomeworkPresets': showHomeworkPresets,
-        'homeworkStatus': homeworkStatus.name,
+        'homeworkFilterLayout': homeworkFilterLayout.name,
+        'homeworkFilter': homeworkFilter.name,
         'showBreaks': showBreaks,
         'showLessonTimer': showLessonTimer,
         'showLessonTopicOnCard': showLessonTopicOnCard,
@@ -1196,9 +1185,7 @@ class AppSettings {
         json['customBlockBorderColor'],
         allowZeroSentinel: true,
       ),
-      highlightTodayBlocks: readBool('highlightTodayBlocks', true),
-      highlightTomorrowHomework: readBool('highlightTomorrowHomework', true),
-      todayBlockBorderColor: readOpaqueColor(json['todayBlockBorderColor']),
+      blockFrameRules: BlockFrameRule.fromSettings(json),
       blockBorderWidth: readDouble(json['blockBorderWidth'], 1.5, 0.8, 3.0),
       colorizeMarks: readBool('colorizeMarks', true),
       colorizeAverages: readBool('colorizeAverages', true),
@@ -1228,11 +1215,21 @@ class AppSettings {
           for (final b in DiaryBadge.values)
             if ((json['hiddenBadges'] as List).contains(b.name)) b
       ],
-      showHomeworkPresets: readBool('showHomeworkPresets', true),
-      homeworkStatus: HomeworkStatus.values
-              .where((s) => s.name == json['homeworkStatus'])
+      homeworkFilterLayout: HomeworkFilterLayout.values
+              .where((e) => e.name == json['homeworkFilterLayout'])
               .firstOrNull ??
-          HomeworkStatus.all,
+          (readBool('showHomeworkPresets', true)
+              ? HomeworkFilterLayout.panel
+              : HomeworkFilterLayout.hidden),
+      homeworkFilter: HomeworkFilter.values
+              .where((e) =>
+                  e.name ==
+                  (json['homeworkFilter'] ??
+                      (json['showHomeworkPresets'] == false
+                          ? json['homeworkStatus']
+                          : null)))
+              .firstOrNull ??
+          HomeworkFilter.upcoming,
       showBreaks: readBool('showBreaks', true),
       showLessonTimer: readBool('showLessonTimer', true),
       showLessonTopicOnCard: readBool('showLessonTopicOnCard', false),

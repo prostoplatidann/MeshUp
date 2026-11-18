@@ -11,38 +11,6 @@ import '../widgets/cdz_browser_sheet.dart';
 import '../widgets/clickable_homework_text.dart';
 import '../widgets/pinned_materials_widgets.dart';
 
-enum _HwFilter { upcoming, tomorrow, withCdz, all, unfinished, done }
-
-List<HomeworkItem> homeworkByStatus(
-        List<HomeworkItem> all, HomeworkStatus status) =>
-    all
-        .where((h) =>
-            status == HomeworkStatus.all ||
-            h.isDone == (status == HomeworkStatus.done))
-        .toList()
-      ..sort((a, b) {
-        final day = a.dueDate.compareTo(b.dueDate);
-        return day != 0 ? day : a.subjectName.compareTo(b.subjectName);
-      });
-
-/// Ensures default «Задания» view strictly shows current & upcoming assignments
-/// (`dueDate >= todayIso`) sorted today -> tomorrow -> upcoming, never surfacing
-/// stale past-week homework.
-List<HomeworkItem> filterUpcomingHomeworks(
-  List<HomeworkItem> all, {
-  required String todayIso,
-}) {
-  final list = all
-      .where((h) => !h.isDone && h.dueDate.compareTo(todayIso) >= 0)
-      .toList()
-    ..sort((a, b) {
-      final d = a.dueDate.compareTo(b.dueDate);
-      if (d != 0) return d;
-      return a.subjectName.compareTo(b.subjectName);
-    });
-  return list;
-}
-
 class HomeworksScreen extends StatefulWidget {
   final AppController ctrl;
 
@@ -53,10 +21,6 @@ class HomeworksScreen extends StatefulWidget {
 }
 
 class _HomeworksScreenState extends State<HomeworksScreen> {
-  _HwFilter _preset = _HwFilter.upcoming;
-  _HwFilter get _filter => widget.ctrl.settings.showHomeworkPresets
-      ? _preset
-      : _HwFilter.values.byName(widget.ctrl.settings.homeworkStatus.name);
   bool _historyBusy = false;
   bool _searchOpen = false;
   final TextEditingController _searchCtrl = TextEditingController();
@@ -67,49 +31,6 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
-  }
-
-  List<HomeworkItem> _filtered(
-    List<HomeworkItem> all, {
-    required String todayIso,
-    required String tomorrowIso,
-  }) {
-    List<HomeworkItem> base;
-    switch (_filter) {
-      case _HwFilter.upcoming:
-        base = filterUpcomingHomeworks(all, todayIso: todayIso);
-        break;
-      case _HwFilter.tomorrow:
-        base = all.where((h) => h.dueDate == tomorrowIso).toList()
-          ..sort((a, b) => a.subjectName.compareTo(b.subjectName));
-        break;
-      case _HwFilter.withCdz:
-        base = all
-            .where(
-              (h) =>
-                  (h.hasDigitalTest || h.materials.isNotEmpty) &&
-                  h.dueDate.compareTo(todayIso) >= 0,
-            )
-            .toList()
-          ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-        break;
-      case _HwFilter.all:
-      case _HwFilter.unfinished:
-      case _HwFilter.done:
-        base =
-            homeworkByStatus(all, HomeworkStatus.values.byName(_filter.name));
-        break;
-    }
-
-    final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return base;
-    return base
-        .where(
-          (h) =>
-              h.subjectName.toLowerCase().contains(q) ||
-              h.description.toLowerCase().contains(q),
-        )
-        .toList();
   }
 
   Future<void> _downloadAttachment(HomeworkItem hw, LessonAttachment att) async {
@@ -166,17 +87,19 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
     final ctrl = widget.ctrl;
     final s = ctrl.settings;
     final now = DateTime.now();
-    final todayIso = MeshDateUtils.toIsoDate(now);
-    final tomorrowIso =
-        MeshDateUtils.toIsoDate(now.add(const Duration(days: 1)));
+    final view = HomeworkView(now);
+    final filter = s.homeworkFilter;
+    final layout = s.homeworkFilterLayout;
+    final items = view.select(ctrl.homeworks, layout, filter, query: _query);
     final yesterdayIso =
-        MeshDateUtils.toIsoDate(now.subtract(const Duration(days: 1)));
-    final items = _filtered(
-      ctrl.homeworks,
-      todayIso: todayIso,
-      tomorrowIso: tomorrowIso,
-    );
-    final upcomingCount = ctrl.pendingHomeworksCount;
+        MeshDateUtils.toIsoDate(DateTime(now.year, now.month, now.day - 1));
+    final pending = ctrl.pendingHomeworksCount;
+    String label(HomeworkFilter f) =>
+        f == HomeworkFilter.upcoming && pending > 0
+            ? '${f.label} ($pending)'
+            : f.label;
+    void select(HomeworkFilter f) =>
+        ctrl.updateSettings(ctrl.settings.copyWith(homeworkFilter: f));
     final showProjectsCard =
         s.isMeshExtraEnabled(MeshExtraShortcut.homeworksProjects);
 
@@ -221,17 +144,19 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
               });
             },
           ),
-          PopupMenuButton<bool>(
-              tooltip: 'Настроить фильтры заданий',
-              icon: const Icon(Icons.filter_list),
+          if (layout == HomeworkFilterLayout.menu)
+            PopupMenuButton<HomeworkFilter>(
+              tooltip: 'Фильтр заданий: ${filter.label}',
+              icon: Icon(Icons.filter_list,
+                  color: filter == HomeworkFilter.upcoming ? null : cs.primary),
+              initialValue: filter,
               itemBuilder: (_) => [
-                    CheckedPopupMenuItem(
-                        value: !s.showHomeworkPresets,
-                        checked: s.showHomeworkPresets,
-                        child: const Text('Фильтры дат и ЦДЗ'))
-                  ],
-              onSelected: (enabled) => ctrl
-                  .updateSettings(s.copyWith(showHomeworkPresets: enabled))),
+                for (final f in HomeworkFilter.values)
+                  CheckedPopupMenuItem(
+                      value: f, checked: filter == f, child: Text(label(f)))
+              ],
+              onSelected: select,
+            ),
           IconButton(
             tooltip: 'Обновить',
             icon: ctrl.isLoading
@@ -251,119 +176,62 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
       ),
       body: Column(
         children: [
-          Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerLow,
-              border: Border(bottom: BorderSide(color: cs.outline, width: 1)),
-            ),
-            child: SingleChildScrollView(
+          if (layout == HomeworkFilterLayout.panel)
+            SizedBox(width: double.infinity, child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-              child: Row(
-                children: [
-                  if (s.showHomeworkPresets) ...[
-                  _chip(
-                    _HwFilter.upcoming,
-                    upcomingCount > 0
-                        ? 'Предстоящие ($upcomingCount)'
-                        : 'Предстоящие',
-                  ),
-                  const SizedBox(width: 8),
-                  _chip(_HwFilter.tomorrow, 'На завтра'),
-                  const SizedBox(width: 8),
-                  _chip(_HwFilter.withCdz, 'С ЦДЗ'),
-                  const SizedBox(width: 8),
-                  ],
-                  _chip(_HwFilter.all, 'Все задания'),
-                  const SizedBox(width: 8),
-                  _chip(_HwFilter.unfinished, 'Невыполненные'),
-                  const SizedBox(width: 8),
-                  _chip(_HwFilter.done, 'Выполненные'),
-                ],
-              ),
-            ),
-          ),
+              child: Row(children: [for (final f in HomeworkFilter.values)
+                Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
+                  label: Text(label(f)), selected: filter == f,
+                  onSelected: (_) => select(f),
+                ))]),
+            )),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => ctrl.refreshAll(),
-              child: items.isEmpty
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
-                      children: [
-                        if (showProjectsCard) ...[
-                          _ProjectsBannerCard(ctrl: ctrl),
-                          const SizedBox(height: 20),
-                        ],
-                        const SizedBox(height: 44),
-                        Icon(
-                          Icons.task_alt_rounded,
-                          size: 52,
-                          color: cs.onSurfaceVariant.withValues(alpha: 0.55),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          _filter == _HwFilter.upcoming
-                              ? 'Все предстоящие задания выполнены!'
-                              : 'Нет заданий в этом разделе',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        if (_filter == _HwFilter.upcoming) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            'Здесь показываются актуальные задания на сегодня и ближайшие дни',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                        _olderButton(),
-                        NativeWebFallbackFooter(
-                            ctrl: ctrl,
-                            url:
-                                'https://school.mos.ru/diary/homeworks/homeworks'),
-                      ],
-                    )
-                  : ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
-                      children: [
-                        if (showProjectsCard) ...[
-                          _ProjectsBannerCard(ctrl: ctrl),
-                          const SizedBox(height: 12),
-                        ],
-                        for (final entry in grouped.entries) ...[
-                          _HomeworkDayBlock(
-                            ctrl: ctrl,
-                            header: _dayBlockHeader(
-                              entry.key,
-                              todayIso,
-                              tomorrowIso,
-                              yesterdayIso,
-                            ),
-                            highlighted: entry.key == todayIso ||
-                                (entry.key == tomorrowIso &&
-                                    s.highlightTomorrowHomework),
-                            items: entry.value,
-                            downloadingKey: _downloadingKey,
-                            onDownload: _downloadAttachment,
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        _olderButton(),
-                        NativeWebFallbackFooter(
-                            ctrl: ctrl,
-                            url:
-                                'https://school.mos.ru/diary/homeworks/homeworks'),
-                      ],
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
+                children: [
+                  if (showProjectsCard) ...[
+                    _ProjectsBannerCard(ctrl: ctrl),
+                    const SizedBox(height: 12)
+                  ],
+                  if (items.isEmpty)
+                    Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 44),
+                        child: Text(
+                            _query.trim().isNotEmpty
+                                ? 'По запросу ничего не найдено'
+                                : layout == HomeworkFilterLayout.hidden
+                                    ? 'Нет заданий на сегодня и следующие дни'
+                                    : filter == HomeworkFilter.upcoming
+                                        ? 'Нет невыполненных заданий на сегодня и следующие дни'
+                                        : 'Нет заданий в этом разделе',
+                            textAlign: TextAlign.center)),
+                  for (final entry in grouped.entries) ...[
+                    _HomeworkDayBlock(
+                      ctrl: ctrl,
+                      header: _dayBlockHeader(
+                          entry.key, view.today, view.tomorrow, yesterdayIso),
+                      frame: MeshTheme.frameFor(s, FrameTarget.homework,
+                          MeshDateUtils.strictIsoDay(entry.key),
+                          now: now),
+                      items: entry.value,
+                      downloadingKey: _downloadingKey,
+                      onDownload: _downloadAttachment,
                     ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (!ctrl.isDemo &&
+                      layout != HomeworkFilterLayout.hidden &&
+                      filter.includesHistory)
+                    _olderButton(),
+                  NativeWebFallbackFooter(
+                      ctrl: ctrl,
+                      url: 'https://school.mos.ru/diary/homeworks/homeworks'),
+                ],
+              ),
             ),
           ),
         ],
@@ -373,11 +241,6 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
 
   Widget _olderButton() {
     final c = widget.ctrl;
-    if (c.isDemo ||
-        ![_HwFilter.all, _HwFilter.done, _HwFilter.unfinished]
-            .contains(_filter)) {
-      return const SizedBox.shrink();
-    }
     return TextButton.icon(
         icon: const Icon(Icons.history),
         label: Text(_historyBusy
@@ -398,34 +261,6 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                   if (mounted) setState(() => _historyBusy = false);
                 }
               });
-  }
-
-  Widget _chip(_HwFilter f, String label) {
-    final selected = _filter == f;
-    final cs = Theme.of(context).colorScheme;
-    return ChoiceChip(
-      selected: selected,
-      showCheckmark: false,
-      label: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-          color: selected ? Colors.white : cs.onSurface,
-        ),
-      ),
-      selectedColor: cs.primary,
-      backgroundColor: cs.surfaceContainerHigh,
-      side: BorderSide(color: selected ? cs.primary : cs.outline),
-      onSelected: (_) {
-        setState(() => _preset = f);
-        final status =
-            HomeworkStatus.values.where((s) => s.name == f.name).firstOrNull;
-        if (status != null)
-          widget.ctrl.updateSettings(
-              widget.ctrl.settings.copyWith(homeworkStatus: status));
-      },
-    );
   }
 }
 
@@ -472,7 +307,7 @@ class _ProjectsBannerCard extends StatelessWidget {
 class _HomeworkDayBlock extends StatelessWidget {
   final AppController ctrl;
   final ({String left, String right}) header;
-  final bool highlighted;
+  final Color? frame;
   final List<HomeworkItem> items;
   final String? downloadingKey;
   final void Function(HomeworkItem hw, LessonAttachment att) onDownload;
@@ -480,7 +315,7 @@ class _HomeworkDayBlock extends StatelessWidget {
   const _HomeworkDayBlock({
     required this.ctrl,
     required this.header,
-    required this.highlighted,
+    required this.frame,
     required this.items,
     required this.downloadingKey,
     required this.onDownload,
@@ -491,12 +326,11 @@ class _HomeworkDayBlock extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final s = ctrl.settings;
     final hPad = s.compactCards ? 13.0 : 16.0;
-    final frameColor = MeshTheme.todayBorderFor(s);
-    final isFramed = highlighted && s.highlightTodayBlocks;
+    final isFramed = frame != null;
 
     return Card(
       clipBehavior: Clip.antiAlias,
-      shape: MeshTheme.blockShape(s, highlighted: highlighted),
+      shape: MeshTheme.blockShape(s, frame: frame),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -510,7 +344,7 @@ class _HomeworkDayBlock extends StatelessWidget {
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.5,
-                    color: isFramed ? frameColor : cs.onSurfaceVariant,
+                    color: isFramed ? cs.onSurface : cs.onSurfaceVariant,
                   ),
                 ),
                 const Spacer(),
@@ -521,7 +355,7 @@ class _HomeworkDayBlock extends StatelessWidget {
                       fontSize: 12.5,
                       fontWeight:
                           isFramed ? FontWeight.w700 : FontWeight.w500,
-                      color: isFramed ? frameColor : cs.onSurfaceVariant,
+                      color: isFramed ? cs.onSurface : cs.onSurfaceVariant,
                     ),
                   ),
               ],
@@ -779,19 +613,19 @@ class _HomeworkSubjectSection extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Expanded(
-                          child: InkWell(
-                            onTap: busy ? null : () => onDownload(att),
-                            child: Text(
-                              att.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
+                            child: TextButton.icon(
+                          onPressed: busy ? null : () => onDownload(att),
+                          icon: busy
+                              ? const SizedBox.square(
+                                  dimension: 16,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.download_rounded, size: 18),
+                          label: Text(att.name,
+                              maxLines: 2, overflow: TextOverflow.ellipsis),
+                          style: TextButton.styleFrom(
+                              alignment: Alignment.centerLeft),
+                        )),
                         InkWell(
                           borderRadius: BorderRadius.circular(8),
                           onTap: () => handlePinAttachmentTap(
@@ -817,27 +651,6 @@ class _HomeworkSubjectSection extends StatelessWidget {
                                     pinned ? cs.primary : cs.onSurfaceVariant,
                               ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: busy ? null : () => onDownload(att),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: busy
-                                ? const SizedBox(
-                                    width: 15,
-                                    height: 15,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : Icon(
-                                    Icons.download_rounded,
-                                    size: 16,
-                                    color: cs.primary,
-                                  ),
                           ),
                         ),
                       ],

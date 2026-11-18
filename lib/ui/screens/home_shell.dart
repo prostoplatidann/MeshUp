@@ -246,7 +246,8 @@ class _HomeShellState extends State<HomeShell> {
                         height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    else
+                    else if (_activeTab == NavTabId.events)
+                      // The other tabs already expose refresh in their app bar.
                       TextButton(
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,

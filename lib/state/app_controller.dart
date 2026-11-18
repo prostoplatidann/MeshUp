@@ -387,10 +387,7 @@ class AppController extends ChangeNotifier {
   /// Counts ONLY current & upcoming incomplete assignments (today and forward) —
   /// never inflates the tab badge with old past-week homework.
   int get pendingHomeworksCount {
-    final todayIso = MeshDateUtils.toIsoDate(DateTime.now());
-    return _homeworks
-        .where((h) => !h.isDone && h.dueDate.compareTo(todayIso) >= 0)
-        .length;
+    return homeworks.where(HomeworkView(DateTime.now()).pending).length;
   }
 
   List<SubjectMarksSummary> get subjects => _subjects;

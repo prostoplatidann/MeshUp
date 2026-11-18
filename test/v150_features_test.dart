@@ -77,30 +77,35 @@ void main() {
 
   group('Item #2 — Block background & border / Today frame styling', () {
     test('persists block fill, borderless mode, and Today frame color', () {
-      const custom = AppSettings(
-        themePreset: ThemePresetId.coal,
-        customBlockColor: 0xFF1A2230,
-        customBlockBorderColor: AppSettings.borderlessSentinel,
-        todayBlockBorderColor: 0xFF34D399,
-        highlightTodayBlocks: true,
-        highlightTomorrowHomework: false,
-        blockBorderWidth: 2.0,
-      );
+      final custom = AppSettings.fromJson({
+        'customBlockColor': 0xFF1A2230,
+        'customBlockBorderColor': AppSettings.borderlessSentinel,
+        'todayBlockBorderColor': 0xFF34D399,
+        'highlightTodayBlocks': true,
+        'highlightTomorrowHomework': false,
+        'blockBorderWidth': 2.0,
+      });
 
       final restored = AppSettings.fromJson(custom.toJson());
       expect(restored.customBlockColor, 0xFF1A2230);
       expect(restored.customBlockBorderColor, AppSettings.borderlessSentinel);
-      expect(restored.todayBlockBorderColor, 0xFF34D399);
-      expect(restored.highlightTodayBlocks, isTrue);
-      expect(restored.highlightTomorrowHomework, isFalse);
+      final now = DateTime(2026, 11, 18);
+      final frame =
+          MeshTheme.frameFor(restored, FrameTarget.marks, now, now: now);
+      expect(frame, const Color(0xFF34D399));
+      expect(
+          MeshTheme.frameFor(
+              restored, FrameTarget.homework, DateTime(2026, 11, 19),
+              now: now),
+          isNull);
       expect(restored.blockBorderWidth, 2.0);
 
       // Regular block has BorderSide.none in borderless mode
-      final normalShape = MeshTheme.blockShape(restored, highlighted: false);
+      final normalShape = MeshTheme.blockShape(restored);
       expect(normalShape.side, BorderSide.none);
 
       // Today block gets highlighted custom border
-      final todayShape = MeshTheme.blockShape(restored, highlighted: true);
+      final todayShape = MeshTheme.blockShape(restored, frame: frame);
       expect(todayShape.side.color, const Color(0xFF34D399));
       expect(todayShape.side.width, 2.0);
 
@@ -108,8 +113,7 @@ void main() {
       final reset = restored.resetBlockStyleDefaults();
       expect(reset.customBlockColor, isNull);
       expect(reset.customBlockBorderColor, isNull);
-      expect(reset.todayBlockBorderColor, isNull);
-      expect(reset.highlightTodayBlocks, isTrue);
+      expect(reset.blockFrameRules, BlockFrameRule.defaults);
     });
   });
 
@@ -273,7 +277,11 @@ void main() {
         settings: AppSettings(
           themePreset: ThemePresetId.midnight,
           customBlockColor: 0xFF151C28,
-          todayBlockBorderColor: 0xFF7B8BF5,
+          blockFrameRules: const [
+            BlockFrameRule(FrameTarget.lesson, FrameWhen.weekly,
+                weekday: 1, number: 1, color: 0xFF123456)
+          ],
+          homeworkFilterLayout: HomeworkFilterLayout.menu,
           schoolTiles: const [
             SchoolTileId.olympiads,
             SchoolTileId.moskvenokBalance,
@@ -324,6 +332,9 @@ void main() {
 
       final parsed = SettingsBackupBundle.parse(jsonStr);
       expect(parsed.appVersion, AppUpdaterService.currentVersion);
+      expect(parsed.settings.blockFrameRules.single.toJson(),
+          original.settings.blockFrameRules.single.toJson());
+      expect(parsed.settings.homeworkFilterLayout, HomeworkFilterLayout.menu);
       expect(parsed.settings.themePreset, ThemePresetId.midnight);
       expect(parsed.settings.customBlockColor, 0xFF151C28);
       expect(parsed.settings.schoolTiles, [

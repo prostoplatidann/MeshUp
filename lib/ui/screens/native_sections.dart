@@ -585,11 +585,7 @@ class _SectionState extends State<_SectionScreen> {
                                 .join(': '),
                           if (stale.isNotEmpty)
                             'Сохранённые данные: ${MeshDateUtils.formatActualAsOf(DateTime.fromMillisecondsSinceEpoch(stale.first))}',
-                        ].toSet().join('\n')),
-                        trailing: IconButton(
-                            tooltip: 'Повторить',
-                            icon: const Icon(Icons.refresh),
-                            onPressed: () => load(force: true))),
+                        ].toSet().join('\n'))),
                   if (calendar && rows.any((r) => r.kind == 'Год'))
                     _YearView(rows)
                   else if (tile == SchoolTileId.finalMarks && rows.isNotEmpty)
