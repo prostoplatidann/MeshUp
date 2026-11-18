@@ -1852,13 +1852,8 @@ class MeshApiClient {
         'Заблокирован запрос с токеном на недоверенный домен',
       );
     }
-    final resp = await _http
-        .post(
-          uri,
-          headers: _contestsHeaders(session, jsonBody: true),
-          body: jsonEncode(body),
-        )
-        .timeout(timeout);
+    final req = http.Request('POST',uri)..followRedirects=false..headers.addAll(_contestsHeaders(session,jsonBody:true))..body=jsonEncode(body);
+    final resp = await _http.send(req).then(http.Response.fromStream).timeout(timeout);
     if (resp.statusCode == 401) {
       throw const MeshApiException(
         'Сессия истекла, выполните вход заново',

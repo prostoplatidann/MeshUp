@@ -9,7 +9,6 @@ import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
 import '../widgets/mark_badge.dart';
 import '../widgets/mark_detail_sheet.dart';
-import '../widgets/pinned_materials_widgets.dart';
 
 enum _MarksTabMode { bySubject, byDate }
 
@@ -410,7 +409,7 @@ class _MarksScreenState extends State<MarksScreen> {
             subtitle: subjects.any((x) => x.hasAnyFinalMark)
                 ? 'Выставленные триместровые и годовые оценки'
                 : 'Сводная таблица по учебным периодам',
-            onTap: () => showFinalMarksSummarySheet(context, ctrl),
+            onTap: () => openNativeSection(context, ctrl, SchoolTileId.finalMarks),
           ),
           const SizedBox(height: 10),
         ],

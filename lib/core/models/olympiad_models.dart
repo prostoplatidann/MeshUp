@@ -274,7 +274,6 @@ class OlympiadParsing {
     'IN_PROGRESS',
     'RUNNING',
     'ACTIVE',
-    'REGISTRATION_OPEN',
     'OPEN',
   };
 
@@ -287,6 +286,7 @@ class OlympiadParsing {
     'NOT_STARTED',
     'WAITING',
     'REGISTRATION_NOT_STARTED',
+    'REGISTRATION_OPEN',
   };
 
   static bool isPendingResultsCode(String statusCode) =>
@@ -334,6 +334,19 @@ class OlympiadParsing {
     if (_activeStatusCodes.contains(code)) return OlympiadLiveState.ongoing;
     if (_upcomingStatusCodes.contains(code)) return OlympiadLiveState.upcoming;
     return OlympiadLiveState.finished;
+  }
+
+  /// Calendar visibility is intentionally more permissive than starting a test.
+  /// Never treat an open registration, a submitted work or a future end date
+  /// alone as permission to start. Check the current time again on tap.
+  static bool isTourActive({required String startAt, required String finishAt,
+    required String statusCode, String passingState = '', DateTime? now}) {
+    final code = statusCode.trim().toUpperCase();
+    if (_terminalStatusCodes.contains(code) || code.startsWith('REGISTRATION') ||
+        {'FINISHED', 'FINISHED_TEST', 'UNREGISTERED'}.contains(passingState.toUpperCase())) return false;
+    final at = now ?? DateTime.now(), start = tryParseTimestamp(startAt), end = _parseFinishBound(finishAt);
+    if (start != null && at.isBefore(start) || end != null && !at.isBefore(end)) return false;
+    return start != null && end != null || _activeStatusCodes.contains(code);
   }
 
   static String formatStatusLabel(
@@ -1770,8 +1783,7 @@ class OlympiadContestDetail {
         'registrationTo': registrationTo,
         'duration': duration,
         'regulation': regulation,
-        'entryCode': entryCode,
-        'launchUrl': launchUrl,
+        // Entry codes and short-lived launch links are never written to disk.
         'coverage': coverage,
         'groupId': groupId,
         'descriptionRaw': descriptionRaw,

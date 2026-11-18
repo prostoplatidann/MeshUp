@@ -1724,7 +1724,7 @@ class _ResultCard extends StatelessWidget {
               ],
 
               // Multi-tour score chips (studentportfolioweb olympiadResult[])
-              if (resultPage && tours.isNotEmpty) ...[
+              if (tours.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
@@ -2176,6 +2176,8 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
     final webUrl = _contestId.isNotEmpty ? 'https://school.mos.ru/contests/$_contestId/${resultPage ? 'result' : 'about'}' : '';
     final organizer = [d?.organizer,pf?.organizators,c?.organizerLabel].whereType<String>().where((s)=>s.isNotEmpty).firstOrNull;
     final percent = res?.score?.scorePercent ?? ur?.scorePercent;
+    final launchUri = Uri.tryParse(d?.launchUrl ?? '');
+    bool tourActive() => OlympiadParsing.isTourActive(startAt:startAt,finishAt:finishAt,statusCode:statusCode,passingState:part?.passingState??'');
     final canTrack = liveState != OlympiadLiveState.finished;
     final trackedExisting =
         _contestId.isNotEmpty ? ctrl.trackedForMeshContest(_contestId) : null;
@@ -2261,6 +2263,7 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
             if (!resultPage && d != null) ...[
               if(d.coverage.isNotEmpty) Text('Территория участия: ${d.coverage}'),
               if(d.registrationFrom.isNotEmpty || d.registrationTo.isNotEmpty) Text('Регистрация: ${MeshDateUtils.formatDateRangeRu(d.registrationFrom,d.registrationTo)}'),
+              if(part?.registeredAt.isNotEmpty==true) Text('Вы зарегистрировались: ${MeshDateUtils.formatDateRangeRu(part!.registeredAt)}'),
               if(d.duration.isNotEmpty) Text('Длительность тура: ${d.duration} мин'),
               if(d.entryCode.isNotEmpty) SelectableText('Код участия: ${d.entryCode}'),
             ],
@@ -2469,7 +2472,7 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
 
             // Participant registration state (when no result yet)
             if (part != null &&
-                res == null &&
+                (!resultPage || res == null) &&
                 part.passingStateLabel.isNotEmpty) ...[
               const SizedBox(height: 12),
               Container(
@@ -2729,9 +2732,11 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
                             : 'Отслеживать и напомнить',
                       ),
                     ),
-                  if(liveState == OlympiadLiveState.ongoing && !ctrl.isDemo && webUrl.isNotEmpty)
-                    FilledButton.icon(onPressed:()=>openMeshSectionUrl(context,ctrl,title:'Онлайн-тур',
-                      url:d?.launchUrl.isNotEmpty==true ? d!.launchUrl : webUrl),icon:const Icon(Icons.play_arrow),label:const Text('Перейти к выполнению тура')),
+                  if(tourActive() && launchUri!=null && MeshApiClient.isTrustedMeshUri(launchUri) && !ctrl.isDemo)
+                    FilledButton.icon(onPressed:() {
+                      if(!tourActive()) {setState((){}); return;}
+                      openMeshSectionUrl(context,ctrl,title:'Онлайн-тур',url:launchUri.toString());
+                    },icon:const Icon(Icons.play_arrow),label:const Text('Перейти к выполнению тура')),
                 ],
               ),
             ],

@@ -169,6 +169,13 @@ void main() {
     expect(r.kind, 'ООО');
     expect(r.facts['Год'], '5');
   });
+  test('a registration, submitted work or stale end date cannot launch a tour',(){
+    final now=DateTime.utc(2026,11,18,10);
+    bool active(String status, {String end='2026-11-18T11:00:00Z',String state=''}) =>
+      OlympiadParsing.isTourActive(startAt:'2026-11-18T09:00:00Z',finishAt:end,statusCode:status,passingState:state,now:now);
+    expect(active('STARTED'),true);expect(active('REGISTRATION_OPEN'),false);expect(active('STARTED',end:'2026-11-18T10:00:00Z'),false);expect(active('STARTED',state:'FINISHED_TEST'),false);
+    expect(active('REVIEW_STARTED'),false);
+  });
   testWidgets('web fallback can be turned off without hiding native content',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
