@@ -49,8 +49,35 @@ def patch_gradle() -> None:
         if "androidx.biometric:biometric" not in text:
             text = text.rstrip() + "\n" + dep_block
 
+    # Both versions of the Flutter wrapper declare an android {} application block.
+    if "// MEShUp: fast release" not in text:
+        crunch = "isCrunchPngs" if target.suffix == ".kts" else "crunchPngs"
+        block = (
+            "android {\n    // MEShUp: fast release\n"
+            "    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n"
+            f'    buildTypes.getByName("release") {{ {crunch} = false }}'
+        )
+        text, n = re.subn(r"(?m)^android\s*\{", block, text, count=1)
+        if n != 1:
+            raise ValueError("Android Gradle plugin block not found")
     target.write_text(text, encoding="utf-8")
     print("Patched Gradle (minSdk=24 + androidx.biometric) in", target.relative_to(ROOT))
+
+
+def patch_gradle_properties() -> None:
+    path = ANDROID_DIR / "gradle.properties"
+    flags = {
+        "org.gradle.jvmargs": "-Xmx4g -XX:+UseParallelGC -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8",
+        "org.gradle.parallel": "true",
+        "org.gradle.caching": "true",
+        "org.gradle.configuration-cache": "false",
+        "kotlin.incremental": "true",
+        "android.enableJetifier": "false",
+    }
+    # Keep unrelated wrapper properties, replace (don't append duplicates).
+    lines = [line for line in path.read_text().splitlines()
+             if line.partition("=")[0].strip() not in flags]
+    path.write_text("\n".join(lines + [f"{k}={v}" for k, v in flags.items()]) + "\n")
 
 
 def _set_or_insert_app_attr(manifest_text: str, attr_name: str, attr_value: str) -> str:
@@ -177,6 +204,7 @@ def install_resources() -> None:
 
 def main() -> None:
     patch_gradle()
+    patch_gradle_properties()
     patch_manifest()
     install_kotlin_sources()
     install_resources()

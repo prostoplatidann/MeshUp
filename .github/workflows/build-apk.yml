@@ -2,15 +2,16 @@ name: Build MEShUp Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ '**' ]
     paths-ignore:
-      - 'README.md'
+      - '**.md'
+      - 'ИНСТРУКЦИЯ_СБОРКИ.txt'
     tags: [ 'v*' ]
-  pull_request:
-    branches: [ main, master ]
-    paths-ignore:
-      - 'README.md'
   workflow_dispatch:
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -36,13 +37,15 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Show Flutter & Dart versions
-        run: flutter --version
+      - name: Cache Gradle wrapper, dependencies and build outputs
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - name: Generate Android wrapper & apply MEShUp overlay
         run: |
           rm -rf /tmp/fc
-          flutter create --org ru.meshup --project-name meshup_app --platforms=android /tmp/fc
+          flutter create --no-pub --org ru.meshup --project-name meshup_app --platforms=android /tmp/fc
           rm -rf android
           cp -r /tmp/fc/android ./android
           python3 android_overlay/apply_overlay.py
@@ -54,7 +57,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          flutter analyze --no-fatal-infos 2>&1 | tee /tmp/analyze.log || {
+          flutter analyze --no-pub --no-fatal-infos 2>&1 | tee /tmp/analyze.log || {
             msg=$(grep -E 'error •|warning •' /tmp/analyze.log | head -n 20 | sed 's/%/%25/g; s/\r/%0D/g' | tr '\n' '|')
             echo "::error title=flutter analyze::${msg}"
             exit 1
@@ -64,21 +67,19 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          flutter test 2>&1 | tee /tmp/test.log || {
+          flutter test --no-pub 2>&1 | tee /tmp/test.log || {
             msg=$(tail -n 30 /tmp/test.log | sed 's/%/%25/g; s/\r/%0D/g' | tr '\n' '|')
             echo "::error title=flutter test::${msg}"
             exit 1
           }
 
-      - name: Build universal release APK
-        shell: bash
+      - name: Build release APK for Android phones
         run: |
-          set -o pipefail
-          flutter build apk --release 2>&1 | tee /tmp/build.log || {
-            msg=$(tail -n 40 /tmp/build.log | sed 's/%/%25/g; s/\r/%0D/g' | tr '\n' '|')
-            echo "::error title=flutter build apk::${msg}"
-            exit 1
-          }
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            flutter build apk --release --no-pub --target-platform android-arm64,android-arm
+          else
+            flutter build apk --release --no-pub --target-platform android-arm64 --no-tree-shake-icons
+          fi
 
       - name: Prepare APK artifact
         run: |
@@ -92,6 +93,7 @@ jobs:
           name: MEShUp-APK
           path: release_out/MEShUp-android-release.apk
           if-no-files-found: error
+          compression-level: 1
 
       - name: Publish GitHub Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
