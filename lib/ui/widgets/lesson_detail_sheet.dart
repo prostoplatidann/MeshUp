@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../features/homework_answer/answer_target.dart';
+import '../../features/homework_answer/answer_button.dart';
 import 'package:flutter/services.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/theme/mesh_theme.dart';
@@ -341,6 +343,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                       style: const TextStyle(fontSize: 14.5, height: 1.4),
                     ),
             ),
+            AnswerButton(widget.ctrl,AnswerTarget.forLesson(_lesson.scheduleItemId,source:_lesson.source,hasAssignment:_lesson.homeworkText.isNotEmpty || _lesson.homeworkEntryId!=null || _lesson.homeworkEntryStudentId!=null)),
             if (_lesson.attachments.isNotEmpty) ...[
               const SizedBox(height: 18),
               const _SheetLabel('ПРИКРЕПЛЁННЫЕ ФАЙЛЫ'),

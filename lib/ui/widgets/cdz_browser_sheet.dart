@@ -1,3 +1,5 @@
+import '../../features/homework_answer/answer_target.dart';
+import '../../features/homework_answer/form_file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -174,7 +176,10 @@ class CdzBrowserPage extends StatefulWidget {
   final String title;
   final String initialUrl;
 
+  final bool answerForm;
+
   const CdzBrowserPage({
+    this.answerForm = false,
     super.key,
     required this.title,
     required this.initialUrl,
@@ -202,7 +207,7 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
             final raw = req.url.trim();
             if (raw == 'about:blank') return NavigationDecision.navigate;
             final uri = Uri.tryParse(raw);
-            if (uri == null || uri.scheme.toLowerCase() != 'https') {
+            if (uri == null || uri.scheme.toLowerCase() != 'https' || widget.answerForm && !AnswerTarget.canNavigate(uri)) {
               return NavigationDecision.prevent;
             }
             return NavigationDecision.navigate;
@@ -219,6 +224,7 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
         ),
       )
       ..loadRequest(Uri.parse(widget.initialUrl));
+    if (widget.answerForm) enableAnswerPicker(_controller, context);
   }
 
   Future<void> _safeClose() async {

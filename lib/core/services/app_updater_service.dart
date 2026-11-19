@@ -86,8 +86,8 @@ class UpdateCheckResult {
 /// Once the public release repository is published, set [publicGitHubRepo]
 /// (e.g. `'owner/meshup-releases'`) to enable live update checks and APK downloads.
 class AppUpdaterService {
-  static const String currentVersion = '1.6.2';
-  static const int currentBuildNumber = 9;
+  static const String currentVersion = '1.6.3';
+  static const int currentBuildNumber = 10;
 
   /// Placeholder slug (`owner/repo`) for the future public GitHub releases repo.
   /// Kept empty until the public repository is created and connected.

@@ -196,7 +196,7 @@ def patch_manifest() -> None:
 def install_kotlin_sources() -> None:
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "ru" / "meshup" / "meshup_app"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
-    for kt_file in ("MainActivity.kt", "NotificationReceiver.kt"):
+    for kt_file in ("MainActivity.kt", "NotificationReceiver.kt", "AnswerDocuments.kt"):
         dst = kotlin_dir / kt_file
         shutil.copy2(OVERLAY_DIR / kt_file, dst)
         print("Installed", dst.relative_to(ROOT))

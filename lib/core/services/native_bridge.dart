@@ -328,6 +328,9 @@ class NativeBridge {
   }
 
   /// Opens the Android system document picker to read a UTF-8 JSON/text file.
+  static Future<List<String>> pickAnswerDocuments({required bool multiple, required List<String> types}) async =>
+    await _channel.invokeListMethod<String>('pickAnswerDocuments', {'multiple':multiple,'types':types}) ?? [];
+
   static Future<PickedTextFile?> pickTextFile() async {
     try {
       final raw =

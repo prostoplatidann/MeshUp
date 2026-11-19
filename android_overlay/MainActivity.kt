@@ -83,6 +83,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private var pendingNotifPermissionResult: MethodChannel.Result? = null
+    private val answerDocuments by lazy { AnswerDocuments(this) }
     private var pendingPickFileResult: MethodChannel.Result? = null
     private var biometricInFlight = false
 
@@ -399,6 +400,9 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(tryOpenSavedFile(rawUri, mimeType))
                 }
 
+                "pickAnswerDocuments" -> answerDocuments.open(
+                    call.argument<Boolean>("multiple") == true, call.argument<List<String>>("types") ?: emptyList(), result
+                )
                 "pickTextFile" -> {
                     try {
                         pendingPickFileResult?.success(null)
@@ -428,6 +432,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == AnswerDocuments.REQUEST) answerDocuments.finish(resultCode, data)
         if (requestCode == REQ_PICK_TEXT_FILE) {
             val pending = pendingPickFileResult
             pendingPickFileResult = null

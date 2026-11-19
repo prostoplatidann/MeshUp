@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../features/homework_answer/answer_target.dart';
+import '../../features/homework_answer/answer_button.dart';
 import 'native_sections.dart';
 import 'frame_rules_editor.dart';
 import 'package:share_plus/share_plus.dart';
@@ -540,6 +542,7 @@ class _HomeworkSubjectSection extends StatelessWidget {
               }).toList(),
             ),
           ],
+          AnswerButton(ctrl,AnswerTarget.forLesson('${hw.lessonId ?? ''}')),
           if (hw.attachments.isNotEmpty) ...[
             const SizedBox(height: 10),
             for (final att in hw.attachments)

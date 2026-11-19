@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../features/olympiad_library/library_screen.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/olympiad_models.dart';
 import '../../core/models/app_settings.dart';
@@ -136,7 +137,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             ),
             actions: [
               IconButton(
-                tooltip: 'Добавить свою олимпиаду',
+                tooltip: 'Добавить событие с напоминанием',
                 icon: const Icon(Icons.add_alert_outlined, size: 22),
                 onPressed: () => showTrackedOlympiadEditorSheet(context, ctrl),
               ),
@@ -300,6 +301,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             ),
           ),
 
+        Card(child: ListTile(leading: const Icon(Icons.public), title: const Text('Каталог олимпиад и подписки'), subtitle:const Text('Сайты организаторов, новости и задания прошлых лет'),trailing:const Icon(Icons.chevron_right),onTap:()=>openOlympiadLibrary(context, ctrl))),
         Card(
             child: ListTile(
                 leading: Icon(Icons.emoji_events_rounded, color: cs.primary),
