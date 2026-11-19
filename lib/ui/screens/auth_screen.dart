@@ -372,10 +372,6 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
     'https://school.mos.ru/api/',
     'https://school.mos.ru/portfolio/',
     'https://school.mos.ru/contests/',
-    'https://dnevnik.mos.ru/',
-    'https://uchebnik.mos.ru/',
-    'https://mos.ru/',
-    'https://login.mos.ru/',
   ];
 
   @override
@@ -506,11 +502,7 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
   bool _isStrictMeshDiaryUrl(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.scheme.toLowerCase() != 'https') return false;
-    final host = uri.host.toLowerCase();
-    return host == 'school.mos.ru' ||
-        host.endsWith('.school.mos.ru') ||
-        host == 'dnevnik.mos.ru' ||
-        host.endsWith('.dnevnik.mos.ru');
+    return uri.host == 'school.mos.ru' && uri.port == 443 && !uri.authority.contains('@');
   }
 
   bool _isPostAuthMeshUrl(String url) {

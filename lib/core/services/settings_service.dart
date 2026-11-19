@@ -191,16 +191,35 @@ class SettingsService {
     _sessionEncryptedInKeystore = saved;
   }
 
-  Future<CachedDiarySnapshot> loadCache() async {
+  /// Queue writes, migration and erasure in invocation order even when a
+  /// refresh wasn't awaited before logout. Never fall back to plaintext.
+  Future<void> _cacheQueue = Future.value();
+  Future<T> _ordered<T>(Future<T> Function() operation) {
+    final next = _cacheQueue.then((_) => operation());
+    _cacheQueue = next.then<void>((_) {},onError: (Object _, StackTrace __) {});
+    return next;
+  }
+  Future<void> _removeLegacyCache() async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final k in [_cacheKeyV2, _legacyCacheKeyV1]) {
+      if (prefs.containsKey(k) && !await prefs.remove(k)) throw StateError('Не удалось очистить старый кэш');
+    }
+  }
+  Future<CachedDiarySnapshot> loadCache() => _ordered(() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw =
-          prefs.getString(_cacheKeyV2) ?? prefs.getString(_legacyCacheKeyV1);
+      await _removeLegacyCache(); // Disposable snapshot; repopulate from verified session.
+      final raw = await NativeBridge.loadDiaryCache();
       if (raw == null || raw.isEmpty) return const CachedDiarySnapshot();
       final byteLen = utf8.encode(raw).length;
       final map = jsonDecode(raw);
       if (map is! Map<String, dynamic>) return const CachedDiarySnapshot();
 
+      final updated = (map['savedAtMs'] as num?)?.toInt() ?? 0;
+      final age = DateTime.now().millisecondsSinceEpoch - updated;
+      if (age < 0 || age > const Duration(days:30).inMilliseconds || byteLen > 8 * 1024 * 1024) {
+        await NativeBridge.clearDiaryCache();
+        return const CachedDiarySnapshot();
+      }
       final profile = map['profile'] is Map<String, dynamic>
           ? StudentProfile.fromJson(map['profile'] as Map<String, dynamic>)
           : null;
@@ -273,17 +292,18 @@ class SettingsService {
     } catch (_) {
       return const CachedDiarySnapshot();
     }
-  }
+  });
 
   /// Saves offline diary snapshot and returns stored size in bytes.
-  Future<int> saveCache(CachedDiarySnapshot snapshot) async {
+  Future<int> saveCache(CachedDiarySnapshot snapshot) => _ordered(() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      await _removeLegacyCache();
       final prunedLessons = _pruneDateMap(snapshot.lessonsByDate);
       final prunedMeals = _pruneDateMap(snapshot.mealsByDate);
 
       final payload = {
-        'version': 2,
+        'version': 3,
+        'savedAtMs': DateTime.now().millisecondsSinceEpoch,
         'nativeFeeds':
             snapshot.nativeFeeds.map((k, v) => MapEntry(k, v.toJson())),
         'visits': snapshot.visits.map((v) => v.toJson()).toList(),
@@ -303,15 +323,13 @@ class SettingsService {
           'olympiads': snapshot.olympiads.toJson(),
       };
       final encoded = jsonEncode(payload);
-      await prefs.setString(_cacheKeyV2, encoded);
-      if (prefs.containsKey(_legacyCacheKeyV1)) {
-        await prefs.remove(_legacyCacheKeyV1);
-      }
-      return utf8.encode(encoded).length;
+      final bytes = utf8.encode(encoded).length;
+      if (bytes > 8 * 1024 * 1024 || !await NativeBridge.saveDiaryCache(encoded)) return 0;
+      return bytes;
     } catch (_) {
       return 0;
     }
-  }
+  });
 
   Map<String, List<T>> _pruneDateMap<T>(Map<String, List<T>> source) {
     final nonEmpty = <String, List<T>>{};
@@ -325,11 +343,10 @@ class SettingsService {
     return {for (final k in keepKeys) k: nonEmpty[k]!};
   }
 
-  Future<void> clearCache() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_cacheKeyV2);
-    await prefs.remove(_legacyCacheKeyV1);
-  }
+  Future<void> clearCache() => _ordered(() async {
+    await _removeLegacyCache();
+    await NativeBridge.clearDiaryCache();
+  });
 
   Future<List<CustomEvent>> loadCustomEvents() async {
     try {

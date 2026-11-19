@@ -102,6 +102,16 @@ class NativeBridge {
 
   // ---------------- SECURE APP PIN & ANDROID BIOMETRICS ----------------
 
+  static Future<int> pinLength() async {
+    try { return (await _channel.invokeMethod<int>('pinLength') ?? 4).clamp(4,8); } catch (_) { return 4; }
+  }
+  static Future<String?> loadDiaryCache() => _channel.invokeMethod<String>('loadDiaryCache');
+  static Future<bool> saveDiaryCache(String raw) async =>
+      await _channel.invokeMethod<bool>('saveDiaryCache', {'payload':raw}) == true;
+  static Future<void> clearDiaryCache() async {
+    try { await _channel.invokeMethod<bool>('clearDiaryCache'); }
+    on MissingPluginException { /* No native vault exists on this platform. */ }
+  }
   static Future<bool> hasAppPin() async {
     try {
       final ok = await _channel.invokeMethod<bool>('hasAppPin');
@@ -328,8 +338,6 @@ class NativeBridge {
   }
 
   /// Opens the Android system document picker to read a UTF-8 JSON/text file.
-  static Future<List<String>> pickAnswerDocuments({required bool multiple, required List<String> types}) async =>
-    await _channel.invokeListMethod<String>('pickAnswerDocuments', {'multiple':multiple,'types':types}) ?? [];
 
   static Future<PickedTextFile?> pickTextFile() async {
     try {

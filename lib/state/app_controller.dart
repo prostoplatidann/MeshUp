@@ -195,6 +195,7 @@ class AppController extends ChangeNotifier {
   String? _lastError;
 
   // App PIN & Android Biometric Lock state
+  int pinLength = 4;
   bool _isPinEnabled = false;
   bool _isAppLocked = false;
   bool _isBiometricSupported = false;
@@ -481,10 +482,12 @@ class AppController extends ChangeNotifier {
       _storage.loadSession(),
     ]);
     _isPinEnabled = secResults[0] == true;
+    if (_isPinEnabled) pinLength = await NativeBridge.pinLength();
     _isBiometricSupported = secResults[1] == true;
     _osNotificationsGranted = secResults[2] == true;
     _session = secResults[3] as AuthSession?;
 
+    if (!_settings.offlineCacheEnabled || _session == null || _session!.isDemo) await _storage.clearCache();
     // Engage PIN lock immediately on cold start if a PIN is configured
     _isAppLocked = _isPinEnabled && (_session?.isAuthenticated == true);
     _syncWindowSecureFlag();
@@ -541,7 +544,7 @@ class AppController extends ChangeNotifier {
     final foodToggledOn = !_settings.food.enabled && next.food.enabled;
     final secureChanged = _settings.hideInRecents != next.hideInRecents;
     final notifChanged =
-        _settings.notificationsEnabled != next.notificationsEnabled;
+        _settings.notificationsEnabled != next.notificationsEnabled || _settings.privateReminders != next.privateReminders;
     final cacheDisabled =
         _settings.offlineCacheEnabled && !next.offlineCacheEnabled;
     final cacheEnabled =
@@ -728,7 +731,8 @@ class AppController extends ChangeNotifier {
       return;
     }
     _scheduledRemindersCount = capped.length;
-    await NativeBridge.scheduleNotifications(capped);
+    await NativeBridge.scheduleNotifications(_settings.privateReminders ? [for(final p in capped)
+      ScheduledNotifPayload(id:p.id,triggerAtMs:p.triggerAtMs,title:'Напоминание МЭШап',body:'Откройте дневник, чтобы посмотреть подробности.')]:capped);
     notifyListeners();
   }
 
@@ -1011,6 +1015,7 @@ class AppController extends ChangeNotifier {
   Future<bool> setupOrChangePin(String newPin) async {
     final saved = await NativeBridge.setAppPin(newPin);
     if (!saved) return false;
+    pinLength = newPin.length;
     _isPinEnabled = true;
     _isAppLocked = false;
     _isBiometricSupported = await NativeBridge.isBiometricAvailable();

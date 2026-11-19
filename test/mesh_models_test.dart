@@ -307,7 +307,7 @@ void main() {
   });
 
   group('Session security & offline cache helpers', () {
-    test('isTrustedMeshUri permits only https://mos.ru and https://*.mos.ru', () {
+    test('WebView admits only exact HTTPS school and library origins', () {
       expect(
         MeshApiClient.isTrustedMeshUri(
           Uri.parse('https://school.mos.ru/api/family/web/v1/profile'),
@@ -316,13 +316,13 @@ void main() {
       );
       expect(
         MeshApiClient.isTrustedMeshUri(
-          Uri.parse('https://dnevnik.mos.ru/ej/attachments/file.pdf'),
+          Uri.parse('https://uchebnik.mos.ru/cms/'),
         ),
         isTrue,
       );
       expect(
         MeshApiClient.isTrustedMeshUri(Uri.parse('https://mos.ru/')),
-        isTrue,
+        isFalse,
       );
       // Reject plaintext HTTP even on school.mos.ru
       expect(

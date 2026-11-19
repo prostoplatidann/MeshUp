@@ -15,7 +15,7 @@ class AppLockScreen extends StatefulWidget {
 }
 
 class _AppLockScreenState extends State<AppLockScreen> {
-  static const int _pinLength = 4;
+  int get _pinLength => widget.ctrl.pinLength;
 
   String _entered = '';
   bool _verifying = false;
@@ -279,7 +279,7 @@ class PinFlowPage extends StatefulWidget {
 }
 
 class _PinFlowPageState extends State<PinFlowPage> {
-  static const int _pinLength = 4;
+  int get _pinLength => _step == 0 ? widget.ctrl.pinLength : 6;
 
   // 0 = verify existing, 1 = enter new, 2 = confirm new
   late int _step;
@@ -315,7 +315,7 @@ class _PinFlowPageState extends State<PinFlowPage> {
 
   String get _headline {
     if (_step == 0) return 'Введите текущий код-пароль';
-    if (_step == 1) return 'Придумайте 4-значный код';
+    if (_step == 1) return 'Придумайте 6-значный код';
     return 'Повторите новый код';
   }
 
@@ -324,7 +324,7 @@ class _PinFlowPageState extends State<PinFlowPage> {
     if (_step == 1) {
       return 'Код хэшируется алгоритмом PBKDF2-SHA256 и защищается Android Keystore';
     }
-    return 'Введите те же 4 цифры ещё раз';
+    return 'Введите те же 6 цифр ещё раз';
   }
 
   void _startLockout(int sec) {

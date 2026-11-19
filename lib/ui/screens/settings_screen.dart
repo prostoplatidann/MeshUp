@@ -3682,7 +3682,7 @@ class AppLockSettingsPage extends StatelessWidget {
                       ),
                       subtitle: Text(
                         enabled
-                            ? 'При входе в приложение запрашивается 4-значный ПИН'
+                            ? 'При входе в приложение запрашивается ПИН'
                             : 'Дополнительная защита дневника как в официальном МЭШ',
                       ),
                       value: enabled,

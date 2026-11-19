@@ -29,17 +29,7 @@ jobs:
           flutter-version: '3.50.0'
           channel: stable
           cache: true
-      - run: flutter pub get
-
-      # One-time bootstrap on a read-only runner; only the public package lock is exported.
-      - name: Resolve application lock for review
-        run: |
-          i=0
-          while read -r chunk; do
-            echo "::notice title=Dependency lock $i::$chunk"
-            i=$((i + 1))
-          done < <(gzip -cn pubspec.lock | base64 -w 3000)
-          echo "::notice title=Lock digest::$(sha256sum pubspec.lock | cut -d" " -f1)"
+      - run: flutter pub get --enforce-lockfile
 
       - name: Static analysis
         shell: bash
@@ -92,7 +82,7 @@ jobs:
           python3 android_overlay/apply_overlay.py
 
       - name: Install Dart dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Cache Gradle wrapper, dependencies and build outputs
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
@@ -145,13 +135,42 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: MEShUp-APK
           path: release_out
+      - name: Sign and verify public release (no debug-key fallback)
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ vars.ANDROID_RELEASE_KEY_ALIAS }}
+          CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -eu -o pipefail
+          : "${KEYSTORE:?Release signing not configured}" "${KS_PASS:?}" "${KEY_PASS:?}" "${KEY_ALIAS:?}" "${CERT_SHA256:?}"
+          umask 077
+          ks=$(mktemp)
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$ks"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          apk=release_out/MEShUp-android-release.apk
+          "$signer" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS "$apk"
+          actual=$("$signer" verify --verbose --print-certs "$apk" | awk '/Signer #1 certificate SHA-256 digest:/{print $NF}')
+          [[ "$actual" =~ ^[[:xdigit:]]{64}$ && "${actual,,}" = "${CERT_SHA256,,}" ]]
+          sha256sum "$apk" | sed 's@release_out/@@' > "$apk.sha256"
+      - name: Attest signed APK
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: release_out/MEShUp-android-release.apk
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          files: release_out/MEShUp-android-release.apk
+          files: |
+            release_out/MEShUp-android-release.apk
+            release_out/MEShUp-android-release.apk.sha256
           fail_on_unmatched_files: true
           generate_release_notes: true

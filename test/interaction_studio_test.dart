@@ -203,7 +203,7 @@ void main() {
     expect(c.settings.placementsOf(tile), {NavTabId.school, NavTabId.marks});
   });
   test(
-      'file picker limited to official diary; unsupported lesson kinds and missing IDs fall back',
+      'system browser form limited to official diary; unsupported lesson kinds and missing IDs fall back',
       () {
     expect(AnswerTarget.forLesson('42').uri.path, endsWith('/42_normal'));
     expect(AnswerTarget.forLesson('42', source: 'EC').uri.path,
@@ -211,7 +211,7 @@ void main() {
     expect(AnswerTarget.forLesson('other-42').uri, AnswerTarget.assignments);
     expect(AnswerTarget.forLesson('3', source: 'EVENTS').uri,
         AnswerTarget.assignments);
-    expect(AnswerTarget.canPick(AnswerTarget.assignments), true);
+    expect(AnswerTarget.isOfficialForm(AnswerTarget.assignments), true);
     for (final u in [
       'https://other.mos.ru/diary/',
       'https://school.mos.ru.fake.org/diary/',
@@ -219,7 +219,7 @@ void main() {
       'https://school.mos.ru/help/',
       'https://a@school.mos.ru/diary/'
     ]) {
-      expect(AnswerTarget.canPick(Uri.parse(u)), false);
+      expect(AnswerTarget.isOfficialForm(Uri.parse(u)), false);
     }
   });
   testWidgets(
@@ -228,7 +228,7 @@ void main() {
     final c = AppController(storage: _Memory());
     await w.pumpWidget(MaterialApp(
         home: Scaffold(body: AnswerButton(c, AnswerTarget.forLesson('1')))));
-    await w.tap(find.text('Прикрепить файл к ответу в МЭШ'));
+    await w.tap(find.text('Прикрепить файл к ДЗ'));
     await w.pumpAndSettle();
     expect(find.text('Открыть МЭШ'), findsNothing);
     expect(find.textContaining('нужен дневник ученика'), findsOneWidget);

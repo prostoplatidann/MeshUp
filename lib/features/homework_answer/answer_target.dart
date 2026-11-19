@@ -22,17 +22,11 @@ class AnswerTarget {
             : assignments,
         hasAssignment);
   }
-  static bool canPick(Uri? u) =>
+  static bool isOfficialForm(Uri? u) =>
       u != null &&
       u.scheme == 'https' &&
       u.host == 'school.mos.ru' &&
       u.userInfo.isEmpty &&
       u.port == 443 &&
       u.path.startsWith('/diary/');
-  static bool canNavigate(Uri? u) =>
-      u != null &&
-      u.scheme == 'https' &&
-      u.userInfo.isEmpty &&
-      u.port == 443 &&
-      (u.host == 'mos.ru' || u.host.endsWith('.mos.ru'));
 }

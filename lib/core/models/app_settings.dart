@@ -527,6 +527,7 @@ class AppSettings {
 
   // Personal event notifications
   final bool notificationsEnabled;
+  final bool privateReminders;
   final int defaultReminderMinutes;
 
   // Marks, trimester final marks, attestation & virtual calculator
@@ -611,6 +612,7 @@ class AppSettings {
     this.showCdzResults = true,
     this.openCdzInApp = true,
     this.notificationsEnabled = true,
+    this.privateReminders = true,
     this.defaultReminderMinutes = 15,
     this.showWeightedGpa = true,
     this.showGoalProgress = true,
@@ -768,6 +770,7 @@ class AppSettings {
     bool? showCdzResults,
     bool? openCdzInApp,
     bool? notificationsEnabled,
+    bool? privateReminders,
     int? defaultReminderMinutes,
     bool? showWeightedGpa,
     bool? showGoalProgress,
@@ -863,6 +866,7 @@ class AppSettings {
       showCdzButtons: showCdzButtons ?? this.showCdzButtons,
       showCdzResults: showCdzResults ?? this.showCdzResults,
       openCdzInApp: openCdzInApp ?? this.openCdzInApp,
+      privateReminders: privateReminders ?? this.privateReminders,
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       defaultReminderMinutes:
           defaultReminderMinutes ?? this.defaultReminderMinutes,
@@ -914,6 +918,7 @@ class AppSettings {
       hideInRecents: hideInRecents,
       biometricUnlockEnabled: biometricUnlockEnabled,
       autoLockSeconds: autoLockSeconds,
+      privateReminders: privateReminders,
       notificationsEnabled: notificationsEnabled,
       defaultReminderMinutes: defaultReminderMinutes,
       subjectAttestationOverrides: subjectAttestationOverrides,
@@ -983,6 +988,7 @@ class AppSettings {
         'showCdzButtons': showCdzButtons,
         'showCdzResults': showCdzResults,
         'openCdzInApp': openCdzInApp,
+        'privateReminders': privateReminders,
         'notificationsEnabled': notificationsEnabled,
         'defaultReminderMinutes': defaultReminderMinutes,
         'showWeightedGpa': showWeightedGpa,
@@ -1210,6 +1216,7 @@ class AppSettings {
       showCdzButtons: readBool('showCdzButtons', true),
       showCdzResults: readBool('showCdzResults', true),
       openCdzInApp: readBool('openCdzInApp', true),
+      privateReminders: readBool('privateReminders',true),
       notificationsEnabled: readBool('notificationsEnabled', true),
       defaultReminderMinutes:
           readInt(json['defaultReminderMinutes'], 15, 0, 1440),

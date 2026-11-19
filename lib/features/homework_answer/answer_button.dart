@@ -12,7 +12,7 @@ class AnswerButton extends StatelessWidget {
     final role = ctrl.profile?.role ?? ctrl.session?.normalizedRole;
     final allowed = !ctrl.isDemo && ctrl.isAuthenticated && role == 'student';
     final label = target.hasAssignment
-        ? 'Прикрепить файл к ответу в МЭШ'
+        ? 'Прикрепить файл к ДЗ'
         : 'Открыть урок в МЭШ';
     return Align(
         alignment: Alignment.centerLeft,
@@ -32,7 +32,7 @@ class AnswerButton extends StatelessWidget {
                                   ? 'Ответ с файлом может отправить только ученик. В родительском дневнике доступен просмотр.'
                                   : 'Для отправки нужен дневник ученика. В демонстрации файлы не отправляются.')
                               : target.hasAssignment
-                                  ? '${target.uri == AnswerTarget.assignments ? 'Выберите нужное задание. ' : ''}В официальной форме откройте «Домашнее задание» → «Добавить файл» или «Ответ → Редактировать». Выберите документ и сохраните ответ в МЭШ. Простое открытие или выбор файла ничего не подтверждает.'
+                                  ? '${target.uri == AnswerTarget.assignments ? 'Выберите нужное задание. ' : ''}В системном браузере проверьте профиль ученика (может понадобиться вход). В официальной форме откройте «Домашнее задание» → «Добавить файл» или «Ответ → Редактировать». Выберите документ и сохраните ответ в МЭШ. Простое открытие или выбор файла ничего не подтверждает.'
                                   : 'МЭШ сама показывает доступные для этого урока действия. Если задания и кнопки «Добавить файл» нет, отправка отдельного материала от ученика не подтверждена.'),
                           actions: [
                             TextButton(
@@ -47,30 +47,10 @@ class AnswerButton extends StatelessWidget {
                   !allowed ||
                   open != true ||
                   owner != ctrl.dayOrderOwner) return;
-              if (!ctrl.settings.openCdzInApp) {
+              if (ctrl.isAuthenticated && !ctrl.isDemo &&
+                  (ctrl.profile?.role ?? ctrl.session?.normalizedRole) == 'student' && AnswerTarget.isOfficialForm(target.uri)) {
                 await launchExternalUrl(context, '${target.uri}');
-                return;
               }
-              await ctrl.prepareMeshWebSession();
-              if (!context.mounted ||
-                  owner != ctrl.dayOrderOwner ||
-                  !ctrl.isAuthenticated) return;
-              await Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => ListenableBuilder(
-                      listenable: ctrl,
-                      builder: (c, _) => owner == ctrl.dayOrderOwner &&
-                              !ctrl.isDemo &&
-                              ctrl.isAuthenticated
-                          ? CdzBrowserPage(
-                              title: label,
-                              initialUrl: '${target.uri}',
-                              answerForm: true)
-                          : const Scaffold(
-                              body:
-                                  Center(child: Text('Профиль изменился'))))));
-              if (context.mounted &&
-                  owner == ctrl.dayOrderOwner &&
-                  ctrl.isAuthenticated) await ctrl.refreshAll();
             }));
   }
 }

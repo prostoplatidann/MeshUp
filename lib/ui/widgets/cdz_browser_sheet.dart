@@ -1,5 +1,4 @@
-import '../../features/homework_answer/answer_target.dart';
-import '../../features/homework_answer/form_file_selector.dart';
+import '../../core/services/mesh_api_client.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -23,7 +22,7 @@ Future<void> launchExternalUrl(BuildContext context, String rawUrl) async {
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось открыть ссылку: $trimmed')),
+        SnackBar(content: Text('Не удалось открыть ссылку в браузере')),
       );
     }
   }
@@ -69,7 +68,7 @@ Future<void> openCdzMaterial(
   }
 
   if (!context.mounted) return;
-  if (ctrl.settings.openCdzInApp && !ctrl.isDemo) {
+  if (ctrl.settings.openCdzInApp && !ctrl.isDemo && MeshApiClient.isTrustedMeshUri(Uri.parse(url))) {
     await Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -116,7 +115,7 @@ Future<void> openMeshSectionUrl(
     cookieHeader: session.cookieHeader,
   );
   if (!context.mounted) return;
-  if (ctrl.settings.openCdzInApp) {
+  if (ctrl.settings.openCdzInApp && MeshApiClient.isTrustedMeshUri(Uri.parse(safe))) {
     await Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -176,10 +175,8 @@ class CdzBrowserPage extends StatefulWidget {
   final String title;
   final String initialUrl;
 
-  final bool answerForm;
 
   const CdzBrowserPage({
-    this.answerForm = false,
     super.key,
     required this.title,
     required this.initialUrl,
@@ -207,7 +204,8 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
             final raw = req.url.trim();
             if (raw == 'about:blank') return NavigationDecision.navigate;
             final uri = Uri.tryParse(raw);
-            if (uri == null || uri.scheme.toLowerCase() != 'https' || widget.answerForm && !AnswerTarget.canNavigate(uri)) {
+            if (uri == null || !MeshApiClient.isTrustedMeshUri(uri) || uri.origin != Uri.parse(widget.initialUrl).origin) {
+              if (mounted && req.isMainFrame && uri != null && MeshApiClient.safeHttps(uri)) launchExternalUrl(context, raw);
               return NavigationDecision.prevent;
             }
             return NavigationDecision.navigate;
@@ -222,9 +220,9 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
             if (mounted && !_closing) setState(() => _currentUrl = url);
           },
         ),
-      )
-      ..loadRequest(Uri.parse(widget.initialUrl));
-    if (widget.answerForm) enableAnswerPicker(_controller, context);
+      );
+    final uri = Uri.tryParse(widget.initialUrl);
+    if (uri != null && MeshApiClient.isTrustedMeshUri(uri)) _controller.loadRequest(uri);
   }
 
   Future<void> _safeClose() async {
