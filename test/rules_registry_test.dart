@@ -35,7 +35,9 @@ void main() {
         first,
         const RuleWindow(DisplayPeriod.day, '2026-11-19', '2026-11-19'),
         DisplayEffect.label,
-        label: 'Матем', replaceKey: rule.key);
+        label: 'Матем',
+        note: 'Текст «Алгебра»',
+        replaceKey: rule.key);
     expect(swapped.rules, hasLength(1));
     expect(swapped.rules.single.window.period, DisplayPeriod.day);
     expect(swapped.rules.single.note, 'Текст «Алгебра»');
@@ -84,6 +86,7 @@ void main() {
     await w.pumpWidget(MaterialApp(
         home: Scaffold(
             body: ScopedEditor(
+                key: const ValueKey('label'),
                 title: 'Алгебра',
                 similar: 'Такие подписи: «Алгебра»',
                 target: target,
@@ -94,6 +97,7 @@ void main() {
     await w.pumpWidget(MaterialApp(
         home: Scaffold(
             body: ScopedEditor(
+                key: const ValueKey('color'),
                 title: 'Алгебра',
                 similar: 'Такие подписи: «Алгебра»',
                 target: target,

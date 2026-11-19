@@ -69,7 +69,6 @@ class _FrameCellState extends State<FrameCell> {
             excludeFromSemantics: true,
             onLongPressStart: (d) =>
                 _openMenu(context, d.globalPosition),
-            onLongPress: () => _openMenu(context, null),
             child: RepaintBoundary(key: content, child: child)));
   }
 
