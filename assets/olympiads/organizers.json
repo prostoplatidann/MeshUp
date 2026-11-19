@@ -63,9 +63,23 @@
     {
       "id": "rsosh-2026-6",
       "title": "Высшая проба (ВШЭ)",
-      "subjects": "математика, физика, информатика, история, право, языки, экономика, филология и другие профили",
+      "subjects": "математика, информатика, история, право, языки, экономика, филология и другие профили",
       "sites": [
-        "http://olymp.hse.ru/mmo"
+        "https://olymp.hse.ru/mmo"
+      ],
+      "pages": [
+        {
+          "kind": "materials",
+          "url": "https://olymp.hse.ru/mmo/tasks-business"
+        }
+      ],
+      "references": [
+        {
+          "kind": "material",
+          "title": "Основы бизнеса, 9 класс · задания 2025/26",
+          "url": "https://olymp.hse.ru/mirror/pubs/share/1127201936.pdf",
+          "date": ""
+        }
       ]
     },
     {
@@ -101,8 +115,8 @@
       ],
       "pages": [
         {
-          "kind": "discover",
-          "url": "https://olymp.tsput.ru/"
+          "kind": "news",
+          "url": "https://olymp.tsput.ru/news/"
         }
       ]
     },
@@ -117,6 +131,14 @@
         {
           "kind": "materials",
           "url": "https://sesc.nsu.ru/olymp-vsesib/sections/physics/"
+        }
+      ],
+      "references": [
+        {
+          "kind": "material",
+          "title": "Физика, 7 класс · отборочный этап 2026/27",
+          "url": "https://sesc.nsu.ru/upload/iblock/cde/erukti0qge71uc42hawr4w140l14zply/7%20%D0%BA%D0%BB%20(2)%20(1).pdf",
+          "date": ""
         }
       ]
     },
@@ -214,6 +236,14 @@
           "kind": "discover",
           "url": "https://bibn.unn.ru/"
         }
+      ],
+      "references": [
+        {
+          "kind": "news",
+          "title": "Правила участия и электронная регистрация 2026/27",
+          "url": "https://bibn.unn.ru/news/02-10-2026",
+          "date": "02.10.2026"
+        }
       ]
     },
     {
@@ -310,6 +340,20 @@
           "kind": "materials",
           "url": "https://olimpiadakurchatov.ru/tasks"
         }
+      ],
+      "references": [
+        {
+          "kind": "news",
+          "title": "Присоединяйтесь к онлайн-лекторию «Коды Курчатова»",
+          "url": "http://olimpiadakurchatov.ru/tpost/uny9j2l8j1-prisoedinyaites-k-onlain-lektoriyu-kodi",
+          "date": "21.10.2026"
+        },
+        {
+          "kind": "material",
+          "title": "Математика, 7 класс · решения финала 2017/18",
+          "url": "https://old.olimpiadakurchatov.ru/2018/final/kurchatov-2018-math-7-sol.pdf",
+          "date": ""
+        }
       ]
     },
     {
@@ -359,6 +403,20 @@
         {
           "kind": "materials",
           "url": "https://olymp.msu.ru/rus/page/main/29/page/zadaniya-olimpiady-proshlyh-let"
+        }
+      ],
+      "references": [
+        {
+          "kind": "news",
+          "title": "Опубликован график проведения отборочного этапа",
+          "url": "https://olymp.msu.ru/rus/page/main/29/news/c188c505-0990-4f74-8166-6d99de739c2f",
+          "date": "16.10.2026"
+        },
+        {
+          "kind": "material",
+          "title": "Пособие для участников · 2025",
+          "url": "https://olymp.msu.ru/file/static/mainpage/29/Lomonosov_Olympiade_2025.pdf",
+          "date": ""
         }
       ]
     },
@@ -465,6 +523,20 @@
         {
           "kind": "materials",
           "url": "https://olymp-sibir.nstu.ru/"
+        }
+      ],
+      "references": [
+        {
+          "kind": "material",
+          "title": "Задания прошлых лет · папка организатора",
+          "url": "https://disk.yandex.ru/d/8UEnCtfIbObadg",
+          "date": ""
+        },
+        {
+          "kind": "material",
+          "title": "Методическая помощь · папка организатора",
+          "url": "https://disk.yandex.ru/d/6zU2_iTLZ8AllA",
+          "date": ""
         }
       ]
     },

@@ -89,7 +89,7 @@ class HomeShellState extends State<HomeShell> {
     // Tab was removed from bottom bar by user — open cleanly as a pushed screen
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ListenableBuilder(listenable: widget.ctrl,builder: (_,_)=>_buildScreenFor(target)),
+        builder: (_) => ListenableBuilder(listenable: widget.ctrl,builder: (context,_)=>_buildScreenFor(target)),
       ),
     );
   }

@@ -50,7 +50,9 @@ class Organizer {
   final String id, title, subjects;
   final List<Uri> sites;
   final List<SourcePage> pages;
-  const Organizer(this.id, this.title, this.subjects, this.sites, this.pages);
+  final List<Publication> references;
+  const Organizer(this.id, this.title, this.subjects, this.sites, this.pages,
+      {this.references = const []});
   bool get personal => id.startsWith('own-');
   Map<String, Object> toJson() => {
         'id': id,
@@ -81,7 +83,13 @@ class Organizer {
             .map(SourcePage.parse)
             .nonNulls
             .take(6)
-            .toList());
+            .toList(),
+        references:
+            (raw['references'] is List ? raw['references'] as List : const [])
+                .map(Publication.parse)
+                .nonNulls
+                .take(10)
+                .toList());
   }
 }
 

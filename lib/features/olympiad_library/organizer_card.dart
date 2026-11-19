@@ -1,3 +1,4 @@
+import 'publication_tile.dart';
 import 'package:flutter/material.dart';
 import '../../core/utils/date_utils.dart';
 import '../../ui/widgets/cdz_browser_sheet.dart' show launchExternalUrl;
@@ -55,6 +56,16 @@ class OrganizerCard extends StatelessWidget {
             const Text(
                 'Сайт есть в каталоге. Лента не подключена: можно добавить страницу новостей или заданий.'),
           if (library.busy(source)) const LinearProgressIndicator(),
+          if (source.references.isNotEmpty)
+            ExpansionTile(
+                title: const Text('Из подборки 2026/27'),
+                subtitle: const Text(
+                    'Проверенные ссылки, доступны до обновления ленты'),
+                children: [
+                  for (final e in source.references)
+                    PublicationTile(e, library.publicClient,
+                        key: ValueKey(e.url))
+                ]),
           for (final p in pages) _Channel(library, source, p),
           Wrap(spacing: 8, children: [
             if (pages.isNotEmpty)
@@ -121,24 +132,7 @@ class _Channel extends StatelessWidget {
             const Text(
                 'На этой странице не найдены открытые публикации или файлы.'),
           for (final e in entries)
-            ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                leading: Icon(e.kind == PublicationKind.material
-                    ? Icons.description_outlined
-                    : Icons.article_outlined),
-                title: Text(e.title),
-                subtitle: Text(
-                    [
-                      if (e.date.isNotEmpty) e.date,
-                      e.url.host,
-                      if (e.kind == PublicationKind.material &&
-                          e.url.pathSegments.isNotEmpty)
-                        e.url.pathSegments.last
-                    ].join(' · '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis),
-                onTap: () => launchExternalUrl(context, '${e.url}')),
+            PublicationTile(e, library.publicClient, key: ValueKey(e.url)),
           TextButton(
               onPressed: () => launchExternalUrl(context, '${page.url}'),
               child: const Text('Страница источника'))

@@ -5,6 +5,9 @@ import 'library_controller.dart';
 import 'library_models.dart';
 import 'organizer_card.dart';
 import 'source_editor.dart';
+import 'subscription_feed.dart';
+
+enum _View { catalogue, subscriptions, feed }
 
 Future<void> openOlympiadLibrary(BuildContext context, AppController ctrl) =>
     Navigator.of(context).push(MaterialPageRoute<void>(
@@ -33,9 +36,12 @@ class _LibraryScreenState extends State<_LibraryScreen> {
   late final library = LibraryController(widget.owner);
   late final load = library.init();
   String query = '';
-  bool onlyFollowed = false;
+  _View view = _View.catalogue;
+  final search = TextEditingController();
+  bool get onlyFollowed => view == _View.subscriptions;
   @override
   void dispose() {
+    search.dispose();
     library.dispose();
     super.dispose();
   }
@@ -51,7 +57,8 @@ class _LibraryScreenState extends State<_LibraryScreen> {
     final source = Organizer('own-${DateTime.now().microsecondsSinceEpoch}',
         draft.title, '', [draft.site], draft.pages);
     setState(() {
-      onlyFollowed = true;
+      view = _View.subscriptions;
+      search.clear();
       query = '';
     });
     await library.saveOwn(source);
@@ -84,59 +91,68 @@ class _LibraryScreenState extends State<_LibraryScreen> {
                                 'Не удалось прочитать локальный каталог')
                             : const CircularProgressIndicator())
                     : Column(children: [
-                        Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: TextFormField(
-                                key: ValueKey(onlyFollowed),
-                                initialValue: query,
-                                decoration: const InputDecoration(
-                                    prefixIcon: Icon(Icons.search),
-                                    labelText: 'Название, предмет или сайт'),
-                                onChanged: (s) => setState(() => query = s))),
+                        if (view != _View.feed)
+                          Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              child: TextFormField(
+                                  controller: search,
+                                  decoration: const InputDecoration(
+                                      prefixIcon: Icon(Icons.search),
+                                      labelText: 'Название, предмет или сайт'),
+                                  onChanged: (s) => setState(() => query = s))),
                         Wrap(spacing: 8, children: [
                           ChoiceChip(
                               label: Text('Все · ${library.sources.length}'),
-                              selected: !onlyFollowed,
+                              selected: view == _View.catalogue,
                               onSelected: (_) =>
-                                  setState(() => onlyFollowed = false)),
+                                  setState(() => view = _View.catalogue)),
                           ChoiceChip(
                               label: Text(
                                   'Подписки · ${library.following.length}'),
                               selected: onlyFollowed,
                               onSelected: (_) =>
-                                  setState(() => onlyFollowed = true))
+                                  setState(() => view = _View.subscriptions)),
+                          ChoiceChip(
+                              label: const Text('Лента'),
+                              selected: view == _View.feed,
+                              onSelected: (_) =>
+                                  setState(() => view = _View.feed))
                         ]),
                         Expanded(
-                            child: RefreshIndicator(
-                                onRefresh: () =>
-                                    library.refreshFollowing(force: true),
-                                child: ListView.builder(
-                                    physics:
-                                        const AlwaysScrollableScrollPhysics(),
-                                    padding: const EdgeInsets.fromLTRB(
-                                        12, 4, 12, 24),
-                                    itemCount: shown.length + 1,
-                                    itemBuilder: (context, i) {
-                                      if (i > 0)
-                                        return OrganizerCard(
-                                            library, shown[i - 1],
-                                            key: ValueKey(shown[i - 1].id));
-                                      return Column(children: [
-                                        if (!onlyFollowed)
-                                          TextButton(
-                                              onPressed: () =>
-                                                  launchExternalUrl(context,
-                                                      'https://rsr-olymp.ru/'),
-                                              child: Text(
-                                                  'Перечень РСОШ ${library.season} · первоисточник')),
-                                        if (shown.isEmpty)
-                                          Padding(
-                                              padding: const EdgeInsets.all(24),
-                                              child: Text(query.isNotEmpty
-                                                  ? 'Ничего не найдено'
-                                                  : 'Нажмите звезду рядом с олимпиадой. Её источники будут обновляться при входе в каталог.'))
-                                      ]);
-                                    })))
+                            child: view == _View.feed
+                                ? SubscriptionFeed(library)
+                                : RefreshIndicator(
+                                    onRefresh: () =>
+                                        library.refreshFollowing(force: true),
+                                    child: ListView.builder(
+                                        physics:
+                                            const AlwaysScrollableScrollPhysics(),
+                                        padding: const EdgeInsets.fromLTRB(
+                                            12, 4, 12, 24),
+                                        itemCount: shown.length + 1,
+                                        itemBuilder: (context, i) {
+                                          if (i > 0)
+                                            return OrganizerCard(
+                                                library, shown[i - 1],
+                                                key: ValueKey(shown[i - 1].id));
+                                          return Column(children: [
+                                            if (!onlyFollowed)
+                                              TextButton(
+                                                  onPressed: () =>
+                                                      launchExternalUrl(context,
+                                                          'https://rsr-olymp.ru/'),
+                                                  child: Text(
+                                                      'Перечень РСОШ ${library.season} · первоисточник')),
+                                            if (shown.isEmpty)
+                                              Padding(
+                                                  padding:
+                                                      const EdgeInsets.all(24),
+                                                  child: Text(query.isNotEmpty
+                                                      ? 'Ничего не найдено'
+                                                      : 'Нажмите звезду рядом с олимпиадой. Её источники будут обновляться при входе в каталог.'))
+                                          ]);
+                                        })))
                       ]));
           }));
 }
