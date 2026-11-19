@@ -17,11 +17,26 @@ class StudioElement {
       text ? 'Текст «$label»' : 'Фон блока «$label»';
 }
 
+/// Provides the AppController to chrome captions anywhere in the app. Studio
+/// chrome sits outside StudioScope, so StudioSurface hosts this provider above
+/// its child and captions read the controller without threading it through
+/// every widget.
+class StudioChromeScope extends InheritedWidget {
+  final AppController ctrl;
+  const StudioChromeScope({super.key, required this.ctrl, required super.child});
+  static AppController? maybeOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<StudioChromeScope>()
+          ?.ctrl;
+  @override
+  bool updateShouldNotify(StudioChromeScope oldWidget) => ctrl != oldWidget.ctrl;
+}
+
 /// App chrome caption outside diary blocks (bottom navigation, top tabs).
 /// Works without a block scope: its scope is the whole app, so any caption can
 /// be painted or renamed, and a shared family colors all similar buttons.
 class StudioChromeText extends StatelessWidget {
-  final AppController ctrl;
+  final AppController? ctrl;
   final String group, part, text;
   final String? allLabel;
   final TextStyle? style;
@@ -42,11 +57,36 @@ class StudioChromeText extends StatelessWidget {
     return StudioElement(target, '', text, allLabel ?? 'Этот текст', text: true);
   }
 
+  /// Chrome caption whose selector is derived from its own text, for sweeping
+  /// shared widgets (settings captions, menu tiles): the original text is the
+  /// stable key, so identical captions rename together ("все похожие · всегда").
+  /// The controller comes from [StudioChromeScope] installed by StudioSurface;
+  /// without it (bare pages in tests, embedded use) the caption stays plain.
+  factory StudioChromeText.auto(BuildContext context, String group, String text,
+      {required String groupLabel,
+      TextStyle? style,
+      int? maxLines,
+      TextOverflow? overflow}) {
+    return StudioChromeText(null, group, text, text,
+        allLabel: groupLabel,
+        style: style,
+        maxLines: maxLines,
+        overflow: overflow);
+  }
+
   @override
   Widget build(BuildContext context) {
     final element = elementFor(group, part, text, allLabel: allLabel);
+    final ctrl =
+        this.ctrl ?? StudioChromeScope.maybeOf(context);
     // Chrome sits outside any StudioScope, so it listens to the controller
     // itself: a new rule must recolor/rename the caption immediately.
+    if (ctrl == null) {
+      return MetaData(
+          metaData: element,
+          child: Text(text,
+              style: style, maxLines: maxLines, overflow: overflow));
+    }
     return MetaData(
         metaData: element,
         child: ListenableBuilder(

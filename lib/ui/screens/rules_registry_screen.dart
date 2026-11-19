@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../studio/studio_pick.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
@@ -31,7 +32,7 @@ class RulesRegistryScreen extends StatelessWidget {
               style.bindings.isEmpty &&
               ctrl.settings.blockFrameRules.isEmpty;
           return Scaffold(
-              appBar: AppBar(title: const Text('Реестр правил')),
+              appBar: AppBar(title: ChromeTitle(ctrl, 'registry', 'Реестр правил')),
               body: ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
                   children: [
                 const Text(

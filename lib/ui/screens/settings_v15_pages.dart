@@ -9,9 +9,9 @@ import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
 import '../widgets/subject_norm_editor.dart';
 import '../widgets/pinned_materials_widgets.dart';
+import '../studio/studio_pick.dart';
 import 'school_screen.dart';
 import 'frame_rules_editor.dart';
-import 'rules_registry_screen.dart';
 
 class _SectionCap extends StatelessWidget {
   final String text;
@@ -22,8 +22,11 @@ class _SectionCap extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
-      child: Text(
+      child: StudioChromeText.auto(
+        context,
+        'settings',
         text,
+        groupLabel: 'Заголовки разделов настроек',
         style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w800,
@@ -95,17 +98,6 @@ class BlockStylingSettingsPage extends StatelessWidget {
             children: [
               const _SectionCap('РАМКИ ПО ПРАВИЛАМ'),
               FrameRulesCard(ctrl: ctrl),
-              Card(
-                  margin: const EdgeInsets.only(top: 8),
-                  child: ListTile(
-                      leading: const Icon(Icons.rule_rounded),
-                      title: const Text('Реестр правил'),
-                      subtitle: const Text(
-                          'Все рамки, цвета, подписи и жесты в одном списке — правка и удаление'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                              builder: (_) => RulesRegistryScreen(ctrl: ctrl))))),
               const _SectionCap('ПРЕДПРОСМОТР НА СЕГОДНЯ'),
               for (final target in [FrameTarget.marks, FrameTarget.homework])
                 Card(

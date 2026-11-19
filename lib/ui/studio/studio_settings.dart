@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'studio_pick.dart';
 import '../../core/models/app_settings.dart';
 import '../../state/app_controller.dart';
 import '../screens/rules_registry_screen.dart';
@@ -12,7 +13,7 @@ class StudioSettings extends StatelessWidget {
       builder: (context, _) {
         final style = ctrl.settings.interactions;
         return Scaffold(
-            appBar: AppBar(title: const Text('Жесты, цвета и подписи')),
+            appBar: AppBar(title: ChromeTitle(ctrl, 'studio', 'Жесты, цвета и подписи')),
             body: ListView(padding: const EdgeInsets.all(16), children: [
               ListTile(
                   contentPadding: EdgeInsets.zero,

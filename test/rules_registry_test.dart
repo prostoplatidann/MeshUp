@@ -7,6 +7,7 @@ import 'package:meshup_app/ui/screens/rules_registry_screen.dart';
 import 'package:meshup_app/ui/studio/scoped_editor.dart';
 import 'package:meshup_app/ui/studio/studio_pick.dart';
 import 'package:meshup_app/ui/studio/studio_surface.dart';
+import 'package:meshup_app/ui/studio/tab_destinations.dart';
 
 class _Memory extends SettingsService {
   @override
@@ -183,6 +184,68 @@ void main() {
     await w.pump(const Duration(milliseconds: 120));
     await w.pumpAndSettle();
     expect(pressed, 1);
+  });
+
+  testWidgets('paint lookup reaches captions in the real builder layout',
+      (w) async {
+    // Mirrors main.dart: StudioSurface in MaterialApp.builder above the root
+    // Navigator. The paint lookup must reuse the window hit test — a lookup
+    // pinned to the boundary render object missed captions on the device.
+    final c = AppController(storage: _Memory())..setStudioMode(StudioMode.colors);
+    await w.pumpWidget(MaterialApp(
+        builder: (context, child) => ColoredBox(
+            color: const Color(0xff101418),
+            child: MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.0)),
+                child: Stack(fit: StackFit.expand, children: [
+                  Offstage(
+                      offstage: false,
+                      child: ExcludeFocus(
+                          child: TabDestinations(
+                              open: (_) {},
+                              child: StudioSurface(
+                                  ctrl: c,
+                                  child: child ?? const SizedBox.shrink())))),
+                ]))),
+        home: Scaffold(
+            body: Center(
+                child: MetaData(
+                    metaData: const StudioElement(
+                        DisplayTarget('t1', 't1', '2026-11-19'),
+                        '',
+                        'Физика',
+                        'Такие подписи',
+                        text: true),
+                    behavior: HitTestBehavior.translucent,
+                    child: const Text('Физика'))))));
+    await w.tap(find.text('Физика'));
+    await w.pumpAndSettle();
+    expect(find.text('Покрасить или нажать кнопку?'), findsOneWidget);
+    await w.tap(find.text('Покрасить здесь…'));
+    await w.pumpAndSettle();
+    // One caption under the finger: the chooser is skipped, the editor opens.
+    expect(find.byType(ScopedEditor), findsOneWidget);
+    expect(find.text('Здесь нет подписей для окраски'), findsNothing);
+  });
+
+  testWidgets('long-press on a caption without its own handler renames it',
+      (w) async {
+    final c = AppController(storage: _Memory());
+    await w.pumpWidget(MaterialApp(
+        home: StudioSurface(
+            ctrl: c,
+            child: Scaffold(
+                body: Center(
+                    child: Builder(
+                        builder: (context) => StudioChromeText.auto(context,
+                            'settings', 'РАЗДЕЛ ДЕНЬ',
+                            groupLabel: 'Заголовки разделов настроек')))))));
+    await w.longPress(find.text('РАЗДЕЛ ДЕНЬ'));
+    await w.pumpAndSettle();
+    // No inner handler on the caption, so the surface fallback answers and
+    // the shared rename editor opens straight away for a single element.
+    expect(find.byType(ScopedEditor), findsOneWidget);
   });
 
   testWidgets('chrome title long press renames through the shared editor',

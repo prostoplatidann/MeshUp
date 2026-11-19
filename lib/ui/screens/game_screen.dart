@@ -170,7 +170,7 @@ class _GameState extends State<GamificationScreen> with WidgetsBindingObserver {
             ? '$store/gifts?view=from-me'
             : '$store?view=tasks';
     return Scaffold(
-        appBar: AppBar(title: const Text('Геймификация МЭШ'), actions: [
+        appBar: AppBar(title: ChromeTitle(ctrl, 'game', 'Геймификация МЭШ'), actions: [
           IconButton(
               tooltip: 'Обновить',
               onPressed: loading ? null : () => refresh(),

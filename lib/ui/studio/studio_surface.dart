@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import '../../core/models/app_settings.dart';
 import '../../state/app_controller.dart';
 import 'studio_pick.dart';
@@ -29,18 +30,32 @@ class _StudioSurfaceState extends State<StudioSurface> {
         listenable: ctrl,
         builder: (context, _) {
           if (ctrl.studioMode != StudioMode.colors || _bypass)
-            return RepaintBoundary(key: _content, child: widget.child);
+            return StudioChromeScope(
+                ctrl: ctrl,
+                child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    // Fallback long-press for captions without their own
+                    // handler: inner handlers always win the arena, this one
+                    // only answers where no widget answers.
+                    onLongPressStart: _onLongPressStart,
+                    child: RepaintBoundary(key: _content, child: widget.child)));
           // The lookup boundary wraps the child only: the interception layer
           // above it is opaque, so a boundary around the whole Stack would
           // never see the elements underneath when painting is picked.
-          return Stack(fit: StackFit.expand, children: [
-            RepaintBoundary(key: _content, child: widget.child),
-            Positioned.fill(
-                child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    excludeFromSemantics: true,
-                    onTapUp: (d) => _ask(context, d.globalPosition))),
-          ]);
+          return StudioChromeScope(
+              ctrl: ctrl,
+              child: Stack(fit: StackFit.expand, children: [
+                RepaintBoundary(key: _content, child: widget.child),
+                Positioned.fill(
+                    child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        excludeFromSemantics: true,
+                        onTapUp: (d) => _ask(context, d.globalPosition))),
+                Positioned.fill(
+                    child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onLongPressStart: _onLongPressStart)),
+              ]));
         });
   }
 
@@ -67,20 +82,58 @@ class _StudioSurfaceState extends State<StudioSurface> {
     return found;
   }
 
-  Future<void> _ask(BuildContext context, Offset global) async {
+  /// Runs [action] with studio chrome safe: re-entrancy blocked and, while
+  /// studio sheets are up, the interception layer removed — sheets opened on
+  /// the root Navigator live INSIDE [child], i.e. UNDER that layer, and would
+  /// otherwise swallow their own taps.
+  Future<void> _guarded(Future<void> Function() action) async {
     if (!mounted || _asking) return;
     _asking = true;
-    // The interception layer sits above everything in [child]; in the real
-    // app (MaterialApp.builder) the root Navigator — and every sheet opened
-    // on it — lives INSIDE child, i.e. UNDER this layer. Expose the child
-    // while any studio sheet is up, or the sheet would swallow its own taps.
     setState(() => _bypass = true);
     try {
-      await _askInner(context, global);
+      await action();
     } finally {
       _asking = false;
       if (mounted) setState(() => _bypass = false);
     }
+  }
+
+  Future<void> _ask(BuildContext context, Offset global) async {
+    await _guarded(() => _askInner(context, global));
+  }
+
+  /// Metadata elements hit at [global] in the live window, front to back. The
+  /// lookup reuses the same hit test the working tap pipeline goes through,
+  /// so it never depends on one boundary render object or its transforms.
+  List<StudioElement> _elementsUnder(Offset global, {bool textOnly = false}) {
+    final result = HitTestResult();
+    GestureBinding.instance
+        .hitTestInView(result, global, View.of(context).viewId);
+    final seen = <String>{};
+    return result.path
+        .map((e) => e.target)
+        .whereType<RenderMetaData>()
+        .map((m) => m.metaData)
+        .whereType<StudioElement>()
+        .where((e) => (!textOnly || e.text) && seen.add(e.target.occurrence))
+        .toList();
+  }
+
+  /// Long-press on a caption without its own handler: offer the rename editor
+  /// for the text under the finger. Sites with their own long-press (diary
+  /// blocks, chrome captions) never reach this — inner handlers win the arena.
+  Future<void> _onLongPressStart(LongPressStartDetails d) async {
+    await _guarded(() async {
+      final elements = _elementsUnder(d.globalPosition, textOnly: true);
+      if (!mounted || elements.isEmpty) return;
+      final sheetContext = _sheetContext();
+      if (sheetContext == null) return;
+      final target = await pickStudioElement(sheetContext, elements,
+          labelMode: true);
+      if (target == null || !sheetContext.mounted) return;
+      await showStudioEditor(sheetContext, widget.ctrl, target,
+          labelMode: true);
+    });
   }
 
   Future<void> _askInner(BuildContext context, Offset global) async {
@@ -122,7 +175,7 @@ class _StudioSurfaceState extends State<StudioSurface> {
     if (!mounted || choice == null) return;
     switch (choice) {
       case 'paint':
-        final elements = studioElementsAt(_content, global);
+        final elements = _elementsUnder(global);
         if (!mounted) return;
         if (elements.isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
