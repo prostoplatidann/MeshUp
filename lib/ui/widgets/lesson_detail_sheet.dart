@@ -8,6 +8,7 @@ import '../../state/app_controller.dart';
 import 'cdz_browser_sheet.dart';
 import 'clickable_homework_text.dart';
 import 'mark_badge.dart';
+import 'lesson_attachment_row.dart';
 import 'mark_detail_sheet.dart';
 import 'pinned_materials_widgets.dart';
 
@@ -22,6 +23,25 @@ Future<void> showLessonDetailSheet(
     useSafeArea: true,
     builder: (_) => LessonDetailSheet(ctrl: ctrl, initialLesson: initialLesson),
   );
+}
+
+Future<void> copyTeacherName(
+    BuildContext context, AppController ctrl, String fullTeacher) async {
+  await Clipboard.setData(ClipboardData(text: fullTeacher));
+  if (!context.mounted) return;
+  final staffUrl = ctrl.settings.schoolStaffUrl.trim();
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        staffUrl.isNotEmpty
+            ? 'Скопировано: $fullTeacher · открываю сайт школы'
+            : 'ФИО учителя скопировано: $fullTeacher',
+      ),
+    ),
+  );
+  if (staffUrl.isNotEmpty) {
+    await launchExternalUrl(context, staffUrl);
+  }
 }
 
 class LessonDetailSheet extends StatefulWidget {
@@ -41,7 +61,6 @@ class LessonDetailSheet extends StatefulWidget {
 class _LessonDetailSheetState extends State<LessonDetailSheet> {
   late LessonItem _lesson;
   bool _loadingDetails = false;
-  String? _downloadingId;
 
   @override
   void initState() {
@@ -60,64 +79,6 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
         _lesson = rich;
         _loadingDetails = false;
       });
-    }
-  }
-
-  Future<void> _handleTeacherTap(String fullTeacher) async {
-    await Clipboard.setData(ClipboardData(text: fullTeacher));
-    if (!mounted) return;
-    final staffUrl = widget.ctrl.settings.schoolStaffUrl.trim();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          staffUrl.isNotEmpty
-              ? 'Скопировано: $fullTeacher · открываю сайт школы'
-              : 'ФИО учителя скопировано: $fullTeacher',
-        ),
-      ),
-    );
-    if (staffUrl.isNotEmpty) {
-      await launchExternalUrl(context, staffUrl);
-    }
-  }
-
-  Future<void> _handleDownload(LessonAttachment att) async {
-    setState(() => _downloadingId = att.id.isNotEmpty ? att.id : att.name);
-    try {
-      final outcome = await widget.ctrl.downloadAttachment(
-        att,
-        subject: _lesson.subjectName,
-        teacher: _lesson.teacherName,
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Сохранено: ${outcome.displayPath}'),
-          action: outcome.shareFallbackPath != null
-              ? SnackBarAction(
-                  label: 'Открыть',
-                  onPressed: () => widget.ctrl.shareLocalFile(
-                    outcome.shareFallbackPath!,
-                    outcome.formattedName,
-                  ),
-                )
-              : null,
-        ),
-      );
-      if (!outcome.opened && outcome.shareFallbackPath != null) {
-        await widget.ctrl.shareLocalFile(
-          outcome.shareFallbackPath!,
-          outcome.formattedName,
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Ошибка скачивания: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _downloadingId = null);
     }
   }
 
@@ -238,7 +199,8 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
               const SizedBox(height: 14),
               InkWell(
                 borderRadius: BorderRadius.circular(14),
-                onTap: () => _handleTeacherTap(_lesson.teacherName),
+                onTap: () =>
+                    copyTeacherName(context, widget.ctrl, _lesson.teacherName),
                 child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
@@ -383,123 +345,30 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
               const SizedBox(height: 18),
               const _SheetLabel('ПРИКРЕПЛЁННЫЕ ФАЙЛЫ'),
               const SizedBox(height: 8),
-              ..._lesson.attachments.map((att) {
-                final formatted = MeshUpFilenameFormatter.formatDownloadName(
-                  att.name,
-                  FilenameMeta(
-                    subject: _lesson.subjectName,
-                    teacher: _lesson.teacherName,
-                  ),
-                  settings.filename,
-                );
-                final key = att.id.isNotEmpty ? att.id : att.name;
-                final busy = _downloadingId == key;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: busy ? null : () => _handleDownload(att),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: cs.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: cs.outline),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.description_outlined, color: cs.primary),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  att.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13.5,
-                                  ),
-                                ),
-                                if (formatted != att.name) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Сохранится как: $formatted',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          if (!_lesson.isExtraEvent)
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              tooltip: widget.ctrl.isAttachmentPinned(
-                                subject: _lesson.subjectName,
-                                attachment: att,
-                              )
-                                  ? 'Открепить от предмета'
-                                  : 'Закрепить для предмета «${_lesson.subjectName}»',
-                              icon: Icon(
-                                widget.ctrl.isAttachmentPinned(
-                                  subject: _lesson.subjectName,
-                                  attachment: att,
-                                )
-                                    ? Icons.push_pin_rounded
-                                    : Icons.push_pin_outlined,
-                                size: 19,
-                                color: widget.ctrl.isAttachmentPinned(
-                                  subject: _lesson.subjectName,
-                                  attachment: att,
-                                )
-                                    ? cs.primary
-                                    : cs.onSurfaceVariant,
-                              ),
-                              onPressed: () async {
-                                await handlePinAttachmentTap(
-                                  context,
-                                  widget.ctrl,
-                                  attachment: att,
-                                  subject: _lesson.subjectName,
-                                  teacher: _lesson.teacherName,
-                                  sourceDateIso: _lesson.date,
-                                );
-                                if (mounted) setState(() {});
-                              },
-                            ),
-                          const SizedBox(width: 4),
-                          busy
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Icon(Icons.download_rounded, color: cs.primary),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }),
+              for (final att in _lesson.attachments)
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: LessonAttachmentRow(
+                        key: ValueKey((att.id, att.name, att.url)),
+                        ctrl: widget.ctrl,
+                        attachment: att,
+                        subject: _lesson.subjectName,
+                        teacher: _lesson.teacherName,
+                        dateIso: _lesson.date,
+                        canPin: !_lesson.isExtraEvent)),
             ],
-            if (!_lesson.isExtraEvent &&
-                widget.ctrl
-                    .pinnedMaterialsForSubject(_lesson.subjectName)
-                    .isNotEmpty) ...[
-              const SizedBox(height: 10),
+            if (!_lesson.isExtraEvent)
               ListenableBuilder(
-                listenable: widget.ctrl,
-                builder: (_, __) => PinnedMaterialsDropdown(
-                  ctrl: widget.ctrl,
-                  subject: _lesson.subjectName,
-                ),
-              ),
-            ],
+                  listenable: widget.ctrl,
+                  builder: (_, __) => widget.ctrl
+                          .pinnedMaterialsForSubject(_lesson.subjectName)
+                          .isEmpty
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: PinnedMaterialsDropdown(
+                              ctrl: widget.ctrl,
+                              subject: _lesson.subjectName))),
             if (tests.isNotEmpty) ...[
               const SizedBox(height: 18),
               Row(

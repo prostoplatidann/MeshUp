@@ -6,8 +6,10 @@ import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
+import '../widgets/subject_norm_editor.dart';
 import '../widgets/pinned_materials_widgets.dart';
 import 'school_screen.dart';
+import 'frame_rules_editor.dart';
 
 class _SectionCap extends StatelessWidget {
   final String text;
@@ -45,14 +47,13 @@ class BlockStylingSettingsPage extends StatelessWidget {
     return ListenableBuilder(
       listenable: ctrl,
       builder: (context, _) {
-        final cs = Theme.of(context).colorScheme;
         final s = ctrl.settings;
         final palette = MeshTheme.paletteFor(s);
         final isDark = palette.brightness == Brightness.dark;
         final fillSwatches = isDark
             ? MeshTheme.darkBlockFillSwatches
             : MeshTheme.lightBlockFillSwatches;
-        final activeFrame = MeshTheme.todayBorderFor(s);
+        final now = DateTime.now();
         final isBorderless =
             s.customBlockBorderColor == AppSettings.borderlessSentinel;
 
@@ -64,8 +65,25 @@ class BlockStylingSettingsPage extends StatelessWidget {
             ),
             actions: [
               TextButton(
-                onPressed: () =>
-                    ctrl.updateSettings(s.resetBlockStyleDefaults()),
+                onPressed: () async {
+                  final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                              title: const Text('Сбросить оформление блоков?'),
+                              content: const Text(
+                                  'Свои рамки будут заменены стандартными правилами. Фон и обычная обводка вернутся к цветам темы.'),
+                              actions: [
+                                TextButton(
+                                    onPressed: () => Navigator.pop(ctx),
+                                    child: const Text('Отмена')),
+                                FilledButton(
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: const Text('Сбросить'))
+                              ]));
+                  if (ok == true)
+                    await ctrl.updateSettings(
+                        ctrl.settings.resetBlockStyleDefaults());
+                },
                 child: const Text('Сбросить'),
               ),
             ],
@@ -73,219 +91,16 @@ class BlockStylingSettingsPage extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
             children: [
-              // Live preview of Today vs Yesterday blocks
-              const _SectionCap('ПРЕДПРОСМОТР БЛОКОВ'),
-              Card(
-                shape: MeshTheme.blockShape(s, highlighted: true),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            '18 НОЯБРЯ',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.5,
-                              color: s.highlightTodayBlocks
-                                  ? activeFrame
-                                  : cs.onSurfaceVariant,
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            'сегодня',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: s.highlightTodayBlocks
-                                  ? activeFrame
-                                  : cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Divider(height: 1, color: cs.outlineVariant),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Алгебра',
-                                  style: TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  'Оценки за сегодня и задания на сегодня',
-                                  style: TextStyle(fontSize: 12),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            width: 34,
-                            height: 34,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: MeshTheme.markFive.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: const Text(
-                              '5',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: MeshTheme.markFive,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Card(
-                shape: MeshTheme.blockShape(s, highlighted: false),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      Text(
-                        '17 НОЯБРЯ',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Обычный блок (без рамки «Сегодня»)',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        'вчера',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Today highlight frame
-              const _SectionCap('РАМКА АКТУАЛЬНЫХ БЛОКОВ («СЕГОДНЯ»)'),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SwitchListTile(
-                      title: const Text(
-                        'Обводить оценки и задания за сегодня',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      subtitle: const Text(
-                        'Выделяет рамкой блок «сегодня» в Оценках, Заданиях и текущий урок',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      value: s.highlightTodayBlocks,
-                      onChanged: (v) => ctrl.updateSettings(
-                        s.copyWith(highlightTodayBlocks: v),
-                      ),
-                    ),
-                    Divider(height: 1, color: cs.outlineVariant),
-                    SwitchListTile(
-                      title: const Text(
-                        'Также обводить блок заданий «на завтра»',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      subtitle: const Text(
-                        'Подсвечивает домашние задания со сроком сдачи завтра',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      value: s.highlightTomorrowHomework,
-                      onChanged: s.highlightTodayBlocks
-                          ? (v) => ctrl.updateSettings(
-                                s.copyWith(highlightTomorrowHomework: v),
-                              )
-                          : null,
-                    ),
-                    Divider(height: 1, color: cs.outlineVariant),
-                    Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Цвет акцентной рамки',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: cs.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: MeshTheme.todayBorderSwatches.map((c) {
-                              final argb = c.toARGB32();
-                              final selected = activeFrame.toARGB32() == argb;
-                              return _ColorDot(
-                                color: c,
-                                selected: selected,
-                                onTap: () => ctrl.updateSettings(
-                                  s.copyWith(todayBlockBorderColor: argb),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                          if (s.todayBlockBorderColor != null) ...[
-                            const SizedBox(height: 8),
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                padding: EdgeInsets.zero,
-                              ),
-                              onPressed: () => ctrl.updateSettings(
-                                s.copyWith(clearTodayBlockBorderColor: true),
-                              ),
-                              child: const Text('По умолчанию (МЭШ лавандовый)'),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              const _SectionCap('РАМКИ ПО ПРАВИЛАМ'),
+              FrameRulesCard(ctrl: ctrl),
+              const _SectionCap('ПРЕДПРОСМОТР НА СЕГОДНЯ'),
+              for (final target in [FrameTarget.marks, FrameTarget.homework])
+                Card(
+                    shape: MeshTheme.blockShape(s,
+                        frame: MeshTheme.frameFor(s, target, now, now: now)),
+                    child: ListTile(
+                        title: Text(target.label),
+                        subtitle: Text(MeshDateUtils.dayMonthGenitive(now)))),
 
               // Block background color
               const _SectionCap('ЦВЕТ ФОНА БЛОКОВ'),
@@ -740,26 +555,9 @@ class AttestationSettingsPage extends StatelessWidget {
                                     : cs.onSurfaceVariant,
                               ),
                             ),
-                            trailing: DropdownButton<int?>(
-                              value: override,
-                              underline: const SizedBox.shrink(),
-                              items: [
-                                const DropdownMenuItem<int?>(
-                                  value: null,
-                                  child: Text('Авто'),
-                                ),
-                                for (var n = 1; n <= 8; n++)
-                                  DropdownMenuItem<int?>(
-                                    value: n,
-                                    child: Text('$n оц.'),
-                                  ),
-                              ],
-                              onChanged: (v) =>
-                                  ctrl.setSubjectAttestationOverride(
-                                subj.subjectName,
-                                v,
-                              ),
-                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => editSubjectNorm(
+                                context, subj.subjectName, ctrl),
                           ),
                         ],
                       );
@@ -1017,27 +815,6 @@ class OptionalMeshExtrasPage extends StatelessWidget {
 
   const OptionalMeshExtrasPage({super.key, required this.ctrl});
 
-  static const List<SchoolTileId> _studyOptionalTiles = [
-    SchoolTileId.finalMarks,
-    SchoolTileId.classRating,
-    SchoolTileId.meshLibrary,
-    SchoolTileId.testAndExams,
-    SchoolTileId.projectWorks,
-    SchoolTileId.academicDebts,
-    SchoolTileId.subjectPrograms,
-    SchoolTileId.bookFund,
-  ];
-
-  static const List<SchoolTileId> _lifeOptionalTiles = [
-    SchoolTileId.attendance,
-    SchoolTileId.studentPortfolio,
-    SchoolTileId.gamification,
-    SchoolTileId.schoolNews,
-    SchoolTileId.schoolEvents,
-    SchoolTileId.yearCalendar,
-    SchoolTileId.meshHelp,
-  ];
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -1078,8 +855,7 @@ class OptionalMeshExtrasPage extends StatelessWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Все второстепенные функции МЭШ (электронные тетради, '
-                          'рейтинг, посещаемость, портфолио, геймификация, книжный фонд, '
+                          'Все второстепенные функции МЭШ (рейтинг, портфолио, геймификация, книжный фонд, '
                           'новости и др.) по умолчанию выключены, чтобы не захламлять дневник. '
                           'Включайте только то, что нужно лично вам.',
                           style: TextStyle(
@@ -1093,8 +869,9 @@ class OptionalMeshExtrasPage extends StatelessWidget {
                   ),
                 ),
               ),
-
-              const _SectionCap('БЫСТРЫЕ ПЛАШКИ В ОЦЕНКАХ, ЗАДАНИЯХ И РАСПИСАНИИ'),
+              WebFallbackSwitch(ctrl: ctrl),
+              const _SectionCap(
+                  'БЫСТРЫЕ ПЛАШКИ В ОЦЕНКАХ, ЗАДАНИЯХ И РАСПИСАНИИ'),
               Card(
                 clipBehavior: Clip.antiAlias,
                 child: Column(
@@ -1126,86 +903,20 @@ class OptionalMeshExtrasPage extends StatelessWidget {
                   }),
                 ),
               ),
-
-              const _SectionCap('УЧЁБА И МАТЕРИАЛЫ (ПЛИТКИ ВО ВКЛАДКЕ «ШКОЛА»)'),
-              _buildSchoolExtraGroup(context, _studyOptionalTiles),
-
-              const _SectionCap('ШКОЛЬНАЯ ЖИЗНЬ, ПОРТФОЛИО И ГЕЙМИФИКАЦИЯ'),
-              _buildSchoolExtraGroup(context, _lifeOptionalTiles),
+              const _SectionCap('ПЛИТКИ ВО ВКЛАДКЕ «ШКОЛА»'),
+              Card(
+                  child: ListTile(
+                      leading: const Icon(Icons.dashboard_customize_outlined),
+                      title: const Text('Настроить плитки «Школы»'),
+                      subtitle: const Text(
+                          'Добавить, убрать или изменить порядок в одном списке'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () =>
+                          showSchoolTilesCustomizerSheet(context, ctrl))),
             ],
           ),
         );
       },
-    );
-  }
-
-  Widget _buildSchoolExtraGroup(
-    BuildContext context,
-    List<SchoolTileId> tiles,
-  ) {
-    final cs = Theme.of(context).colorScheme;
-    final activeTiles = ctrl.activeSchoolTiles;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: List.generate(tiles.length, (i) {
-          final tile = tiles[i];
-          final on = activeTiles.contains(tile);
-          return Column(
-            children: [
-              if (i > 0) Divider(height: 1, color: cs.outlineVariant),
-              ListTile(
-                leading: Icon(
-                  iconForSchoolTile(tile),
-                  size: 21,
-                  color: on ? cs.primary : cs.onSurfaceVariant,
-                ),
-                title: Text(
-                  tile.title,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: Text(
-                  tile.subtitle,
-                  style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: 'Открыть сейчас',
-                      icon: Icon(
-                        Icons.open_in_new_rounded,
-                        size: 17,
-                        color: cs.onSurfaceVariant,
-                      ),
-                      onPressed: () {
-                        if (tile == SchoolTileId.finalMarks) {
-                          showFinalMarksSummarySheet(context, ctrl);
-                        } else if (tile.meshWebUrl != null) {
-                          openMeshSectionUrl(
-                            context,
-                            ctrl,
-                            title: tile.title,
-                            url: tile.meshWebUrl!,
-                          );
-                        }
-                      },
-                    ),
-                    Switch(
-                      value: on,
-                      onChanged: (v) => ctrl.setSchoolTileEnabled(tile, v),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        }),
-      ),
     );
   }
 }

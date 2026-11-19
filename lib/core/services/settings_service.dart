@@ -4,6 +4,7 @@ import '../models/app_settings.dart';
 import '../models/auth_session.dart';
 import '../models/custom_event.dart';
 import '../models/mesh_models.dart';
+import '../models/native_section.dart';
 import '../models/olympiad_models.dart';
 import '../models/pinned_material.dart';
 import 'native_bridge.dart';
@@ -16,6 +17,9 @@ class CachedDiarySnapshot {
   final Map<String, List<MealComplex>> mealsByDate;
   final MealBalance? mealBalance;
   final OlympiadsSnapshot olympiads;
+  final Map<String, SectionSnapshot> nativeFeeds;
+  final List<SchoolVisit> visits;
+  final String visitsAsOf;
   final int updatedAtMs;
   final int sizeBytes;
 
@@ -27,9 +31,25 @@ class CachedDiarySnapshot {
     this.mealsByDate = const {},
     this.mealBalance,
     this.olympiads = const OlympiadsSnapshot(),
+    this.nativeFeeds = const {},
+    this.visits = const [],
+    this.visitsAsOf = '',
     this.updatedAtMs = 0,
     this.sizeBytes = 0,
   });
+
+  /// Cache belongs to a profile AND its selected student. Older snapshots with
+  /// missing identity are reloaded rather than shown to the next account.
+  bool matchesSession(AuthSession s) {
+    final p = profile;
+    if (p == null ||
+        s.isDemo ||
+        s.profileId <= 0 ||
+        p.profileId != s.profileId ||
+        s.studentId <= 0 ||
+        p.effectiveStudentId != s.studentId) return false;
+    return s.personGuid.isNotEmpty && p.effectiveGuid == s.personGuid;
+  }
 
   DateTime? get updatedAt =>
       updatedAtMs > 0 ? DateTime.fromMillisecondsSinceEpoch(updatedAtMs) : null;
@@ -82,6 +102,28 @@ class SettingsService {
   Future<void> saveSettings(AppSettings settings) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
+  }
+
+  // Local per-student layout, deliberately outside the exported settings.
+  static const _orderKey = 'meshup.schedule_order.v1';
+  Future<Map<String, List<String>>> loadDayOrders() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final data = jsonDecode(prefs.getString(_orderKey) ?? '{}') as Map;
+      return {
+        for (final e in data.entries.take(120))
+          if (e.key is String && e.value is List)
+            e.key as String:
+                (e.value as List).whereType<String>().take(300).toList()
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveDayOrders(Map<String, List<String>> orders) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_orderKey, jsonEncode(orders));
   }
 
   /// Loads [AuthSession] from hardware-backed Android Keystore (AES-256-GCM).
@@ -217,6 +259,14 @@ class SettingsService {
         mealsByDate: mealsByDate,
         mealBalance: mealBalance,
         olympiads: olympiads,
+        nativeFeeds: {
+          if (map['nativeFeeds'] is Map)
+            for (final e in (map['nativeFeeds'] as Map).entries)
+              if (e.value is Map)
+                e.key.toString(): SectionSnapshot.fromJson(e.value)
+        },
+        visits: SchoolVisit.parse(map['visits'] ?? []),
+        visitsAsOf: nativeDate(map['visitsAsOf']),
         updatedAtMs: updatedAtMs,
         sizeBytes: byteLen,
       );
@@ -234,6 +284,10 @@ class SettingsService {
 
       final payload = {
         'version': 2,
+        'nativeFeeds':
+            snapshot.nativeFeeds.map((k, v) => MapEntry(k, v.toJson())),
+        'visits': snapshot.visits.map((v) => v.toJson()).toList(),
+        'visitsAsOf': snapshot.visitsAsOf,
         'updatedAtMs': snapshot.updatedAtMs,
         'profile': snapshot.profile?.toJson(),
         'lessonsByDate': prunedLessons.map(

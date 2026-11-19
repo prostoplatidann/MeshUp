@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
+import '../../core/models/native_section.dart';
 import '../../core/services/app_updater_service.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
@@ -17,50 +18,32 @@ import 'schedule_screen.dart';
 import 'school_screen.dart';
 import 'settings_v15_pages.dart';
 
+part 'profile_controls.dart';
+
 /// Clean, structured «Профиль» hub: Account card + categorized settings sub-pages.
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   final AppController ctrl;
 
   const SettingsScreen({super.key, required this.ctrl});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  AppController get ctrl => widget.ctrl;
+  final _search = TextEditingController();
+  String _query = '';
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   void _open(BuildContext context, Widget page) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => page),
     );
-  }
-
-  Future<void> _confirmLogout(BuildContext context) async {
-    if (ctrl.isDemo) {
-      await ctrl.logout();
-      return;
-    }
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Выйти из аккаунта?'),
-        content: const Text(
-          'Зашифрованная сессия mos.ru, cookies встроенного браузера и локальный '
-          'офлайн-кэш будут полностью удалены с устройства. Настройки оформления сохранятся.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Выйти'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) {
-      await ctrl.logout();
-    }
   }
 
   String _roleLabel() {
@@ -145,7 +128,7 @@ class SettingsScreen extends StatelessWidget {
 
   String _navSummary(AppSettings s) {
     final labels = s.navTabs.map((t) => navTabMeta(t).label).join(' · ');
-    return 'Вкладки: $labels · «Школа»: ${s.schoolTiles.length}';
+    return 'Вкладки: $labels';
   }
 
   String _blocksSummary(AppSettings s) {
@@ -153,11 +136,8 @@ class SettingsScreen extends StatelessWidget {
     parts.add(
       s.customBlockColor != null ? 'Свой цвет блоков' : 'Фон из темы',
     );
-    if (s.highlightTodayBlocks) {
-      parts.add('Рамка «Сегодня»');
-    } else {
-      parts.add('Без рамки «Сегодня»');
-    }
+    parts.add(
+        'Активных правил: ${s.blockFrameRules.where((r) => r.enabled).length}');
     if (s.customBlockBorderColor == AppSettings.borderlessSentinel) {
       parts.add('Без обводки');
     }
@@ -246,14 +226,258 @@ class SettingsScreen extends StatelessWidget {
     final child = prof?.activeChild;
     final synced = ctrl.lastSyncedAt;
 
-    final classAndSchool = [
-      if (child != null && child.className.isNotEmpty) '${child.className} класс',
-      if (child != null && child.schoolShortName.isNotEmpty)
-        child.schoolShortName
-      else if (child != null && child.schoolName.isNotEmpty)
-        child.schoolName,
-    ].join(' · ');
+    final school = child?.schoolShortName.isNotEmpty == true
+        ? child!.schoolShortName
+        : child?.schoolName ?? '';
+    final today = MeshDateUtils.toIsoDate(DateTime.now());
+    final hasToday = ctrl.visits.any((v) => v.day == today);
+    final known = ctrl.visitsAsOf == today;
+    final passStale = ctrl.visitsError != null || ctrl.isOfflineBanner;
+    String norm(String t) => t.toLowerCase().replaceAll('ё', 'е');
+    List<Widget> section(String caption, List<_MenuTile> tiles) {
+      final words = norm(_query).split(RegExp(r'\s+'));
+      final shown = tiles
+          .where((tile) => words.every(
+              norm('${tile.title} ${tile.subtitle} ${tile.keywords}').contains))
+          .toList();
+      if (shown.isEmpty) return [];
+      return [
+        _GroupCaption(caption),
+        Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              for (final (i, tile) in shown.indexed) ...[
+                if (i > 0)
+                  Divider(height: 1, indent: 60, color: cs.outlineVariant),
+                tile
+              ]
+            ]))
+      ];
+    }
 
+    final menu = [
+      // 2. Main settings categories
+      ...section('НАСТРОЙКИ И КАСТОМИЗАЦИЯ', [
+        _MenuTile(
+          icon: Icons.palette_outlined,
+          iconColor: cs.primary,
+          title: 'Оформление и темы',
+          keywords:
+              'Плашки и блоки цвета акцент шрифт масштаб размер скругление компактные карточки ${_visibility(ctrl).map((t) => t.label).join(' ')}',
+          subtitle: _appearanceSummary(s),
+          onTap: () => _open(
+            context,
+            AppearanceSettingsPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.crop_square_rounded,
+          iconColor: MeshTheme.defaultDarkFrame,
+          title: 'Блоки и обводка',
+          keywords:
+              'рамки правило календарь цвет толщина фон дата один раз еженедельно первый урок сегодня завтра оценки задания',
+          subtitle: _blocksSummary(s),
+          onTap: () => _open(
+            context,
+            BlockStylingSettingsPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.dashboard_customize_outlined,
+          iconColor: const Color(0xFF6366F1),
+          title: 'Нижняя панель',
+          keywords:
+              'порядок вкладок подписи пресеты ${NavTabId.values.map((n) => navTabMeta(n).label).join(' ')}',
+          subtitle: _navSummary(s),
+          onTap: () => _open(
+            context,
+            NavigationCustomizationPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.event_note_rounded,
+          iconColor: const Color(0xFFEC4899),
+          title: 'Мои события и уведомления',
+          keywords: 'разрешение напоминания локальные уведомления время',
+          subtitle: _eventsSummary(s),
+          onTap: () => _open(
+            context,
+            CustomEventsScreen(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.calendar_today_rounded,
+          iconColor: const Color(0xFF0EA5E9),
+          title: 'Расписание, задания и ЦДЗ',
+          keywords:
+              'фильтры заданий панель плашек скрыть без фильтров значок предстоящие на завтра выполненные статус домашние задания поиск события МЭШ учитель формат ФИО педсостава перемены таймер урока тема ссылки результаты встроенный браузер',
+          subtitle: _scheduleSummary(s),
+          onTap: () => _open(
+            context,
+            ScheduleSettingsPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.star_rounded,
+          iconColor: MeshTheme.markThree,
+          title: 'Оценки и калькулятор',
+          keywords:
+              'цветные оценки вес ×1 средний балл виртуальные оценки прогресс цели',
+          subtitle: _marksSummary(s),
+          onTap: () => _open(
+            context,
+            MarksSettingsPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.fact_check_outlined,
+          iconColor: const Color(0xFF14B8A6),
+          title: 'Итоговые оценки и аттестация',
+          keywords: 'нагрузка минимальная норма предмет год триместр счётчик',
+          subtitle: s.showAttestationCounter
+              ? 'Итог вместо балла · норма от ${s.attestationAutoByWorkload ? '${s.attestationBiweeklyMin}–${s.attestationThreePlusMin}' : '${s.attestationDefaultMin}'} оц.'
+              : 'Триместровые оценки и счётчик аттестации',
+          onTap: () => _open(
+            context,
+            AttestationSettingsPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.push_pin_outlined,
+          iconColor: const Color(0xFFF97316),
+          title: 'Закреплённые файлы по предметам',
+          keywords: 'показывать карточка урока учебники кэш методички',
+          subtitle: _pinnedSummary(),
+          onTap: () => _open(
+            context,
+            PinnedMaterialsManagerPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.restaurant_rounded,
+          iconColor: MeshTheme.markFive,
+          title: 'Питание «МЭШ Еда»',
+          keywords: 'включить питание меню завтрак обед полдник номер перемены',
+          subtitle: _foodSummary(s.food),
+          onTap: () => _open(
+            context,
+            FoodSettingsPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.drive_file_rename_outline_rounded,
+          iconColor: const Color(0xFF8B5CF6),
+          title: 'Скачивание и имена файлов',
+          keywords:
+              'шаблон конструктор разделитель дата формат оригинал фамилия',
+          subtitle: _filenameSummary(s.filename),
+          onTap: () => _open(
+            context,
+            FilenameSettingsPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.extension_outlined,
+          iconColor: const Color(0xFF64748B),
+          title: 'Дополнительные разделы МЭШ',
+          keywords:
+              'плитки школы порядок веб-версия запасная ссылка быстрые действия ${SchoolTileId.values.map((t) => t.title).join(' ')} ${MeshExtraShortcut.all.map((x) => x.title).join(' ')}',
+          subtitle: _extrasSummary(s),
+          onTap: () => _open(
+            context,
+            OptionalMeshExtrasPage(ctrl: ctrl),
+          ),
+        ),
+      ]),
+
+      // 3. App lock, offline cache & session security
+      ...section('ЗАЩИТА И ДАННЫЕ', [
+        _MenuTile(
+          icon: ctrl.isPinEnabled
+              ? Icons.fingerprint_rounded
+              : Icons.lock_outline_rounded,
+          iconColor: cs.primary,
+          title: 'Код-пароль и отпечаток пальца',
+          keywords: 'ПИН биометрия таймер автоблокировки',
+          subtitle: _appLockSummary(s),
+          onTap: () => _open(
+            context,
+            AppLockSettingsPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.import_export_rounded,
+          iconColor: const Color(0xFF3B82F6),
+          title: 'Экспорт и импорт настроек',
+          keywords: 'резервная копия backup JSON восстановление',
+          subtitle: 'Сохранение и восстановление настроек из JSON-файла',
+          onTap: () => _open(
+            context,
+            SettingsBackupPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: ctrl.isOfflineBanner
+              ? Icons.cloud_off_rounded
+              : Icons.cloud_done_outlined,
+          iconColor: ctrl.isOfflineBanner
+              ? MeshTheme.markThree
+              : const Color(0xFF06B6D4),
+          title: 'Офлайн-кэш и данные',
+          keywords: 'синхронизация предзагрузка очистка кэша без интернета',
+          subtitle: _cacheSummary(),
+          onTap: () => _open(
+            context,
+            OfflineCachePage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.verified_user_outlined,
+          iconColor: MeshTheme.markFive,
+          title: 'Безопасность сессии',
+          keywords: 'скриншоты защита скрывать в недавних cookies очистить',
+          subtitle: _securitySummary(),
+          onTap: () => _open(
+            context,
+            SecuritySettingsPage(ctrl: ctrl),
+          ),
+        ),
+      ]),
+
+      // 4. Account, Updates & About
+      ...section('АККАУНТ И ПРИЛОЖЕНИЕ', [
+        if (_query.isNotEmpty)
+          _MenuTile(
+            icon: Icons.badge_outlined,
+            iconColor: cs.primary,
+            title: 'Аккаунт и учебный профиль',
+            keywords:
+                'переключение ученика ребёнок войти выйти завершить сессию выход',
+            subtitle: child?.schoolShortName.isNotEmpty == true
+                ? '${_roleLabel()} · ${child!.schoolShortName}'
+                : 'Данные ученика, школа, кружки и подгруппы',
+            onTap: () => _open(context, AccountDetailsPage(ctrl: ctrl)),
+          ),
+        _MenuTile(
+          icon: Icons.system_update_outlined,
+          iconColor: const Color(0xFF10B981),
+          title: 'Обновления приложения',
+          keywords: 'канал бета автоматически проверять обновления',
+          subtitle:
+              'Версия ${AppUpdaterService.currentVersion} · GitHub Releases',
+          onTap: () => _open(context, AppUpdatesPage(ctrl: ctrl)),
+        ),
+        _MenuTile(
+          icon: Icons.info_outline_rounded,
+          iconColor: cs.onSurfaceVariant,
+          title: 'О приложении «МЭШап»',
+          keywords: 'версия план развития сбросить все настройки',
+          subtitle:
+              'Версия ${AppUpdaterService.currentVersion} · возможности и планы',
+          onTap: () => _open(context, AboutMeshUpPage(ctrl: ctrl)),
+        ),
+      ]),
+    ];
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -278,6 +502,24 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
         children: [
+          Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: TextField(
+                  controller: _search,
+                  onChanged: (s) => setState(() => _query = s.trim()),
+                  decoration: InputDecoration(
+                      labelText: 'Поиск по всем настройкам',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Очистить поиск',
+                              icon: const Icon(Icons.close),
+                              onPressed: () {
+                                _search.clear();
+                                setState(() => _query = '');
+                              })))),
+          if (_query.isEmpty) ...[
           // 1. Account hero card -> opens full Account & Profile screen
           Card(
             clipBehavior: Clip.antiAlias,
@@ -328,10 +570,11 @@ class SettingsScreen extends StatelessWidget {
                                   height: 1.2,
                                 ),
                               ),
-                              if (classAndSchool.isNotEmpty) ...[
+                              if (s.showProfileSchoolName &&
+                                  school.isNotEmpty) ...[
                                 const SizedBox(height: 4),
                                 Text(
-                                  classAndSchool,
+                                  school,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -343,14 +586,20 @@ class SettingsScreen extends StatelessWidget {
                               const SizedBox(height: 7),
                               Wrap(
                                 spacing: 6,
-                                runSpacing: 4,
+                                runSpacing: 6,
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  _StatusPill(
-                                    label: _roleLabel(),
-                                    color: cs.primary,
-                                  ),
-                                  if (!ctrl.isDemo && synced != null)
+                                  if (s.showProfileRolePill)
+                                    _StatusPill(
+                                      label: _roleLabel(),
+                                      color: cs.primary,
+                                    ),
+                                  if (s.showProfileClassPill &&
+                                      child?.className.isNotEmpty == true)
+                                    _StatusPill(
+                                        label: 'Класс ${child!.className}',
+                                        color: cs.secondary),
+                                  if (s.showProfileSyncPill && synced != null)
                                     _StatusPill(
                                       icon: ctrl.isOfflineBanner
                                           ? Icons.cloud_off_rounded
@@ -362,6 +611,31 @@ class SettingsScreen extends StatelessWidget {
                                           ? MeshTheme.markThree
                                           : MeshTheme.markFive,
                                     ),
+                                  if (s.showProfileSchoolPassPill &&
+                                      !(s.hideSchoolPassWhenEmpty &&
+                                          known &&
+                                          !passStale &&
+                                          !hasToday))
+                                    InkWell(
+                                        borderRadius: BorderRadius.circular(10),
+                                        onTap: () =>
+                                            _schoolPassSheet(context, ctrl),
+                                        child: _StatusPill(
+                                            icon: hasToday &&
+                                                    ctrl.visits
+                                                        .where((v) =>
+                                                            v.day == today)
+                                                        .last
+                                                        .exit
+                                                        .isEmpty
+                                                ? Icons.login
+                                                : Icons.meeting_room_outlined,
+                                            label: hasToday || known
+                                                ? '${SchoolVisit.summary(ctrl.visits, today)}${passStale ? ' · по кэшу' : ''}'
+                                                : ctrl.loadingVisits
+                                                    ? 'Загружаем проходы…'
+                                                    : 'Проходы: нет свежих данных',
+                                            color: cs.secondary)),
                                 ],
                               ),
                             ],
@@ -376,56 +650,18 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (prof != null && prof.children.length > 1) ...[
-                  Divider(height: 1, color: cs.outlineVariant),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Активный дневник ребёнка',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: List.generate(prof.children.length, (idx) {
-                            final ch = prof.children[idx];
-                            final label = ch.className.isNotEmpty
-                                ? '${ch.shortName} · ${ch.className}'
-                                : ch.shortName;
-                            return ChoiceChip(
-                              visualDensity: VisualDensity.compact,
-                              label: Text(
-                                label,
-                                style: const TextStyle(fontSize: 12.5),
-                              ),
-                              selected: idx == prof.selectedChildIndex,
-                              onSelected: (_) => ctrl.selectChild(idx),
-                            );
-                          }),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
 
           // Optional quick access to any core tabs hidden from bottom bar
-          if (NavTabId.values.any(
-            (t) =>
-                t != NavTabId.profile &&
-                t != NavTabId.events &&
-                !s.navTabs.contains(t),
-          )) ...[
+          if (s.showProfileHiddenTabs &&
+              NavTabId.values.any(
+                (t) =>
+                    t != NavTabId.profile &&
+                    t != NavTabId.events &&
+                    !s.navTabs.contains(t),
+              )) ...[
             const _GroupCaption('СКРЫТЫЕ С ПАНЕЛИ РАЗДЕЛЫ'),
             Card(
               clipBehavior: Clip.antiAlias,
@@ -454,246 +690,46 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
 
-          // 2. Main settings categories
-          const _GroupCaption('НАСТРОЙКИ И КАСТОМИЗАЦИЯ'),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                _MenuTile(
-                  icon: Icons.palette_outlined,
-                  iconColor: cs.primary,
-                  title: 'Оформление и темы',
-                  subtitle: _appearanceSummary(s),
-                  onTap: () => _open(
-                    context,
-                    AppearanceSettingsPage(ctrl: ctrl),
-                  ),
+            // Optional quick access to any core tabs hidden from bottom bar
+            if (s.showProfileHiddenTabs &&
+                NavTabId.values.any(
+                  (t) =>
+                      t != NavTabId.profile &&
+                      t != NavTabId.events &&
+                      !s.navTabs.contains(t),
+                )) ...[
+              const _GroupCaption('СКРЫТЫЕ С ПАНЕЛИ РАЗДЕЛЫ'),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (final (idx, tab) in NavTabId.values
+                        .where(
+                          (t) =>
+                              t != NavTabId.profile &&
+                              t != NavTabId.events &&
+                              !s.navTabs.contains(t),
+                        )
+                        .indexed) ...[
+                      if (idx > 0)
+                        Divider(
+                            height: 1, indent: 60, color: cs.outlineVariant),
+                      _MenuTile(
+                        icon: navTabMeta(tab).selectedIcon,
+                        iconColor: cs.primary,
+                        title: navTabMeta(tab).label,
+                        subtitle: navTabMeta(tab).description,
+                        onTap: () => _openHiddenTab(context, tab),
+                      ),
+                    ],
+                  ],
                 ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.crop_square_rounded,
-                  iconColor: MeshTheme.defaultDarkTodayBorder,
-                  title: 'Блоки и обводка',
-                  subtitle: _blocksSummary(s),
-                  onTap: () => _open(
-                    context,
-                    BlockStylingSettingsPage(ctrl: ctrl),
-                  ),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.dashboard_customize_outlined,
-                  iconColor: const Color(0xFF6366F1),
-                  title: 'Нижняя панель и плитки «Школы»',
-                  subtitle: _navSummary(s),
-                  onTap: () => _open(
-                    context,
-                    NavigationCustomizationPage(ctrl: ctrl),
-                  ),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.event_note_rounded,
-                  iconColor: const Color(0xFFEC4899),
-                  title: 'Мои события и уведомления',
-                  subtitle: _eventsSummary(s),
-                  onTap: () => _open(
-                    context,
-                    CustomEventsScreen(ctrl: ctrl),
-                  ),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.calendar_today_rounded,
-                  iconColor: const Color(0xFF0EA5E9),
-                  title: 'Расписание, события и ЦДЗ',
-                  subtitle: _scheduleSummary(s),
-                  onTap: () => _open(
-                    context,
-                    ScheduleSettingsPage(ctrl: ctrl),
-                  ),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.star_rounded,
-                  iconColor: MeshTheme.markThree,
-                  title: 'Оценки и калькулятор',
-                  subtitle: _marksSummary(s),
-                  onTap: () => _open(
-                    context,
-                    MarksSettingsPage(ctrl: ctrl),
-                  ),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.fact_check_outlined,
-                  iconColor: const Color(0xFF14B8A6),
-                  title: 'Итоговые оценки и аттестация',
-                  subtitle: s.showAttestationCounter
-                      ? 'Итог вместо балла · норма от ${s.attestationAutoByWorkload ? '${s.attestationBiweeklyMin}–${s.attestationThreePlusMin}' : '${s.attestationDefaultMin}'} оц.'
-                      : 'Триместровые оценки и счётчик аттестации',
-                  onTap: () => _open(
-                    context,
-                    AttestationSettingsPage(ctrl: ctrl),
-                  ),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.push_pin_outlined,
-                  iconColor: const Color(0xFFF97316),
-                  title: 'Закреплённые файлы по предметам',
-                  subtitle: _pinnedSummary(),
-                  onTap: () => _open(
-                    context,
-                    PinnedMaterialsManagerPage(ctrl: ctrl),
-                  ),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.restaurant_rounded,
-                  iconColor: MeshTheme.markFive,
-                  title: 'Питание «МЭШ Еда»',
-                  subtitle: _foodSummary(s.food),
-                  onTap: () => _open(
-                    context,
-                    FoodSettingsPage(ctrl: ctrl),
-                  ),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.drive_file_rename_outline_rounded,
-                  iconColor: const Color(0xFF8B5CF6),
-                  title: 'Скачивание и имена файлов',
-                  subtitle: _filenameSummary(s.filename),
-                  onTap: () => _open(
-                    context,
-                    FilenameSettingsPage(ctrl: ctrl),
-                  ),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.extension_outlined,
-                  iconColor: const Color(0xFF64748B),
-                  title: 'Дополнительные разделы МЭШ',
-                  subtitle: _extrasSummary(s),
-                  onTap: () => _open(
-                    context,
-                    OptionalMeshExtrasPage(ctrl: ctrl),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // 3. App lock, offline cache & session security
-          const _GroupCaption('ЗАЩИТА И ДАННЫЕ'),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                _MenuTile(
-                  icon: ctrl.isPinEnabled
-                      ? Icons.fingerprint_rounded
-                      : Icons.lock_outline_rounded,
-                  iconColor: cs.primary,
-                  title: 'Код-пароль и отпечаток пальца',
-                  subtitle: _appLockSummary(s),
-                  onTap: () => _open(
-                    context,
-                    AppLockSettingsPage(ctrl: ctrl),
-                  ),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.import_export_rounded,
-                  iconColor: const Color(0xFF3B82F6),
-                  title: 'Экспорт и импорт настроек',
-                  subtitle: 'Сохранение и восстановление настроек из JSON-файла',
-                  onTap: () => _open(
-                    context,
-                    SettingsBackupPage(ctrl: ctrl),
-                  ),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: ctrl.isOfflineBanner
-                      ? Icons.cloud_off_rounded
-                      : Icons.cloud_done_outlined,
-                  iconColor: ctrl.isOfflineBanner
-                      ? MeshTheme.markThree
-                      : const Color(0xFF06B6D4),
-                  title: 'Офлайн-кэш и данные',
-                  subtitle: _cacheSummary(),
-                  onTap: () => _open(
-                    context,
-                    OfflineCachePage(ctrl: ctrl),
-                  ),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.verified_user_outlined,
-                  iconColor: MeshTheme.markFive,
-                  title: 'Безопасность сессии',
-                  subtitle: _securitySummary(),
-                  onTap: () => _open(
-                    context,
-                    SecuritySettingsPage(ctrl: ctrl),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // 4. Account, Updates & About
-          const _GroupCaption('АККАУНТ И ПРИЛОЖЕНИЕ'),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                _MenuTile(
-                  icon: Icons.badge_outlined,
-                  iconColor: cs.primary,
-                  title: 'Аккаунт и учебный профиль',
-                  subtitle: child?.schoolShortName.isNotEmpty == true
-                      ? '${_roleLabel()} · ${child!.schoolShortName}'
-                      : 'Данные ученика, школа, кружки и подгруппы',
-                  onTap: () => _open(context, AccountDetailsPage(ctrl: ctrl)),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.system_update_outlined,
-                  iconColor: const Color(0xFF10B981),
-                  title: 'Обновления приложения',
-                  subtitle:
-                      'Версия ${AppUpdaterService.currentVersion} · GitHub Releases',
-                  onTap: () => _open(context, AppUpdatesPage(ctrl: ctrl)),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: Icons.info_outline_rounded,
-                  iconColor: cs.onSurfaceVariant,
-                  title: 'О приложении «МЭШап»',
-                  subtitle:
-                      'Версия ${AppUpdaterService.currentVersion} · возможности и планы',
-                  onTap: () => _open(context, AboutMeshUpPage(ctrl: ctrl)),
-                ),
-                Divider(height: 1, indent: 60, color: cs.outlineVariant),
-                _MenuTile(
-                  icon: ctrl.isDemo
-                      ? Icons.login_rounded
-                      : Icons.logout_rounded,
-                  iconColor: ctrl.isDemo ? cs.primary : cs.error,
-                  title: ctrl.isDemo
-                      ? 'Войти в аккаунт mos.ru'
-                      : 'Выйти из аккаунта',
-                  titleColor: ctrl.isDemo ? cs.primary : cs.error,
-                  showChevron: false,
-                  onTap: () => _confirmLogout(context),
-                ),
-              ],
-            ),
-          ),
+              ),
+            ],
+          ], // normal profile content
+          ...menu,
+          if (_query.isNotEmpty && menu.isEmpty)
+            const ListTile(title: Text('Настройка не найдена')),
         ],
       ),
     );
@@ -823,15 +859,18 @@ class AccountDetailsPage extends StatelessWidget {
                         runSpacing: 6,
                         alignment: WrapAlignment.center,
                         children: [
-                          _StatusPill(
-                            label: ctrl.isDemo
-                                ? 'Демо-режим'
-                                : (isParent
-                                    ? 'Аккаунт родителя'
-                                    : 'Аккаунт ученика'),
-                            color: cs.primary,
-                          ),
-                          if (child != null && child.className.isNotEmpty)
+                          if (ctrl.settings.showProfileRolePill)
+                            _StatusPill(
+                              label: ctrl.isDemo
+                                  ? 'Демо-режим'
+                                  : (isParent
+                                      ? 'Аккаунт родителя'
+                                      : 'Аккаунт ученика'),
+                              color: cs.primary,
+                            ),
+                          if (ctrl.settings.showProfileClassPill &&
+                              child != null &&
+                              child.className.isNotEmpty)
                             _StatusPill(
                               label: 'Класс ${child.className}',
                               color: MeshTheme.markFive,
@@ -1111,6 +1150,7 @@ class AppearanceSettingsPage extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
             children: [
+              _ProfileVisibility(ctrl),
               const _GroupCaption('ТЕМА ОФОРМЛЕНИЯ', topPadding: 4),
               GridView.count(
                 crossAxisCount: 2,
@@ -1353,16 +1393,6 @@ class AppearanceSettingsPage extends StatelessWidget {
                       onChanged: (v) =>
                           ctrl.updateSettings(s.copyWith(compactCards: v)),
                     ),
-                    Divider(height: 1, color: cs.outlineVariant),
-                    SwitchListTile(
-                      title: const Text('Подписи всех вкладок снизу'),
-                      subtitle: const Text(
-                        'Если выключить — подписана только текущая вкладка',
-                      ),
-                      value: s.showNavLabels,
-                      onChanged: (v) =>
-                          ctrl.updateSettings(s.copyWith(showNavLabels: v)),
-                    ),
                   ],
                 ),
               ),
@@ -1439,6 +1469,40 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
             children: [
+              const _GroupCaption('ЗАДАНИЯ', topPadding: 4),
+              Card(
+                  child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          DropdownButtonFormField<HomeworkFilterLayout>(
+                            decoration: const InputDecoration(
+                                labelText: 'Фильтры заданий'),
+                            initialValue: s.homeworkFilterLayout,
+                            isExpanded: true,
+                            items: [
+                              for (final layout in HomeworkFilterLayout.values)
+                                DropdownMenuItem(
+                                    value: layout, child: Text(layout.label))
+                            ],
+                            onChanged: (v) {
+                              if (v != null)
+                                ctrl.updateSettings(ctrl.settings
+                                    .copyWith(homeworkFilterLayout: v));
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          Text(switch (s.homeworkFilterLayout) {
+                            HomeworkFilterLayout.panel =>
+                              'Плашки над списком: даты, ЦДЗ и статус выполнения.',
+                            HomeworkFilterLayout.menu =>
+                              'Те же пункты открываются значком фильтра вверху. Панели нет.',
+                            HomeworkFilterLayout.hidden =>
+                              'Только задания со сроком с сегодняшнего дня, в том числе выполненные. Без плашек и значка.',
+                          }),
+                        ],
+                      ))),
               const _GroupCaption('КАРТОЧКА УРОКА', topPadding: 4),
               Card(
                 child: Column(
@@ -2696,54 +2760,6 @@ class SecuritySettingsPage extends StatelessWidget {
                           );
                         },
                       ),
-                      Divider(height: 1, color: cs.outlineVariant),
-                      ListTile(
-                        leading: Icon(
-                          Icons.gpp_bad_outlined,
-                          color: cs.error,
-                        ),
-                        title: Text(
-                          'Завершить сессию и стереть данные',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: cs.error,
-                          ),
-                        ),
-                        subtitle: const Text(
-                          'Мгновенно удалит зашифрованный токен, все cookies и офлайн-кэш',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        onTap: () async {
-                          final ok = await showDialog<bool>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: const Text('Стереть сессию и данные?'),
-                              content: const Text(
-                                'Зашифрованный токен mos.ru, cookies WebView и офлайн-кэш будут полностью удалены с устройства.',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx, false),
-                                  child: const Text('Отмена'),
-                                ),
-                                FilledButton(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: cs.error,
-                                    foregroundColor: Colors.white,
-                                  ),
-                                  onPressed: () => Navigator.pop(ctx, true),
-                                  child: const Text('Удалить и выйти'),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (ok == true && context.mounted) {
-                            Navigator.of(context).popUntil((r) => r.isFirst);
-                            await ctrl.logout();
-                          }
-                        },
-                      ),
                     ],
                   ],
                 ),
@@ -2922,19 +2938,17 @@ class _GroupCaption extends StatelessWidget {
 class _MenuTile extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
+  final String keywords;
   final String title;
   final String? subtitle;
-  final Color? titleColor;
-  final bool showChevron;
   final VoidCallback onTap;
 
   const _MenuTile({
     required this.icon,
     required this.iconColor,
+    this.keywords = '',
     required this.title,
     this.subtitle,
-    this.titleColor,
-    this.showChevron = true,
     required this.onTap,
   });
 
@@ -2966,7 +2980,7 @@ class _MenuTile extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w600,
-                      color: titleColor ?? cs.onSurface,
+                      color: cs.onSurface,
                     ),
                   ),
                   if (subtitle != null && subtitle!.isNotEmpty) ...[
@@ -2984,14 +2998,13 @@ class _MenuTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (showChevron) ...[
+
               const SizedBox(width: 6),
               Icon(
                 Icons.chevron_right_rounded,
                 size: 20,
                 color: cs.onSurfaceVariant,
               ),
-            ],
           ],
         ),
       ),
@@ -3013,10 +3026,10 @@ class _StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -3025,14 +3038,15 @@ class _StatusPill extends StatelessWidget {
             Icon(icon, size: 12, color: color),
             const SizedBox(width: 4),
           ],
-          Text(
+          Flexible(
+              child: Text(
             label,
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
               color: color,
             ),
-          ),
+          )),
         ],
       ),
     );
@@ -3352,30 +3366,6 @@ class NavigationCustomizationPage extends StatelessWidget {
                   ),
                 ),
               ),
-              const _GroupCaption('ВКЛАДКА «ШКОЛА»'),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  leading: Icon(
-                    Icons.dashboard_customize_outlined,
-                    color: cs.primary,
-                  ),
-                  title: const Text(
-                    'Настроить плитки во вкладке «Школа»',
-                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    'Активно плиток: ${s.schoolTiles.length} · перестановка, скрытие и добавление',
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  ),
-                  trailing: Icon(
-                    Icons.chevron_right_rounded,
-                    color: cs.onSurfaceVariant,
-                  ),
-                  onTap: () => showSchoolTilesCustomizerSheet(context, ctrl),
-                ),
-              ),
-
               // Active tabs with reorder & remove buttons
               _GroupCaption('НА НИЖНЕЙ ПАНЕЛИ (${activeTabs.length})'),
               Card(
@@ -3552,7 +3542,7 @@ class NavigationCustomizationPage extends StatelessWidget {
                 ),
               ],
 
-              const _GroupCaption('ПОДПИСИ И СОБЫТИЯ ПОСЛЕ УРОКОВ'),
+              const _GroupCaption('ПОДПИСИ ВКЛАДОК'),
               Card(
                 child: Column(
                   children: [
@@ -3565,51 +3555,6 @@ class NavigationCustomizationPage extends StatelessWidget {
                       onChanged: (v) =>
                           ctrl.updateSettings(s.copyWith(showNavLabels: v)),
                     ),
-                    Divider(height: 1, color: cs.outlineVariant),
-                    SwitchListTile(
-                      title: const Text('Плашки внеурочных событий МЭШ'),
-                      subtitle: const Text(
-                        'Кружки, доп. образование и мероприятия после уроков (отдельные можно убрать кнопкой ×)',
-                      ),
-                      value: s.showMeshExtraEvents,
-                      onChanged: (v) => ctrl.updateSettings(
-                        s.copyWith(showMeshExtraEvents: v),
-                      ),
-                    ),
-                    Divider(height: 1, color: cs.outlineVariant),
-                    SwitchListTile(
-                      title: const Text('Мои личные события в расписании'),
-                      subtitle: const Text(
-                        'Отображать ваши события и секции прямо в дне',
-                      ),
-                      value: s.showCustomEventsInSchedule,
-                      onChanged: (v) => ctrl.updateSettings(
-                        s.copyWith(showCustomEventsInSchedule: v),
-                      ),
-                    ),
-                    if (s.hiddenAfterSchoolKeys.isNotEmpty) ...[
-                      Divider(height: 1, color: cs.outlineVariant),
-                      ListTile(
-                        leading: Icon(Icons.restore_rounded, color: cs.primary),
-                        title: Text(
-                          'Восстановить убранные события МЭШ (${s.hiddenAfterSchoolKeys.length})',
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        onTap: () async {
-                          await ctrl.restoreAllHiddenAfterSchoolLessons();
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content:
-                                  Text('Все скрытые события МЭШ восстановлены'),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
                   ],
                 ),
               ),

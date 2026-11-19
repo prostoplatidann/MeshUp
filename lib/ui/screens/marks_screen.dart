@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'native_sections.dart';
+import 'frame_rules_editor.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/theme/mesh_theme.dart';
@@ -7,8 +9,8 @@ import '../../core/utils/virtual_marks_math.dart';
 import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
 import '../widgets/mark_badge.dart';
+import '../widgets/subject_norm_editor.dart';
 import '../widgets/mark_detail_sheet.dart';
-import '../widgets/pinned_materials_widgets.dart';
 
 enum _MarksTabMode { bySubject, byDate }
 
@@ -145,7 +147,6 @@ class _MarksScreenState extends State<MarksScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final ctrl = widget.ctrl;
-    final s = ctrl.settings;
     final subjects = List<SubjectMarksSummary>.from(ctrl.subjects)
       ..sort((a, b) => a.subjectName.compareTo(b.subjectName));
 
@@ -168,33 +169,6 @@ class _MarksScreenState extends State<MarksScreen> {
               onPressed: ctrl.clearAllVirtualMarks,
               child: const Text('Сбросить вирт.'),
             ),
-          IconButton(
-            tooltip: s.colorizeMarks
-                ? 'Выключить цветную подсветку оценок'
-                : 'Включить цветную подсветку оценок',
-            icon: Icon(
-              s.colorizeMarks
-                  ? Icons.palette_rounded
-                  : Icons.palette_outlined,
-              color: s.colorizeMarks ? cs.primary : cs.onSurfaceVariant,
-            ),
-            onPressed: () {
-              final next = !s.colorizeMarks;
-              ctrl.updateSettings(s.copyWith(colorizeMarks: next));
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(
-                    duration: const Duration(seconds: 2),
-                    content: Text(
-                      next
-                          ? 'Цветная подсветка оценок включена'
-                          : 'Подсветка оценок выключена (как в оригинальном МЭШ)',
-                    ),
-                  ),
-                );
-            },
-          ),
           IconButton(
             tooltip: 'Обновить',
             icon: const Icon(Icons.refresh_rounded),
@@ -343,17 +317,6 @@ class _MarksScreenState extends State<MarksScreen> {
                         spacing: 7,
                         runSpacing: 6,
                         children: [
-                          FilterChip(
-                            visualDensity: VisualDensity.compact,
-                            selected: s.showWeightedGpa,
-                            label: const Text(
-                              'С весом',
-                              style: TextStyle(fontSize: 11.5),
-                            ),
-                            onSelected: (v) => ctrl.updateSettings(
-                              s.copyWith(showWeightedGpa: v),
-                            ),
-                          ),
                           ActionChip(
                             visualDensity: VisualDensity.compact,
                             avatar: const Icon(Icons.tune_rounded, size: 14),
@@ -375,31 +338,13 @@ class _MarksScreenState extends State<MarksScreen> {
         const SizedBox(height: 10),
 
         // Optional MESH extras (disabled by default) + Final Marks summary banner
-        if (s.isMeshExtraEnabled(MeshExtraShortcut.marksWorkbooks)) ...[
-          _MarksShortcutCard(
-            icon: Icons.auto_stories_rounded,
-            title: 'Электронные тетради',
-            subtitle: 'Курсы и рабочие тетради Библиотеки МЭШ',
-            onTap: () => openMeshSectionUrl(
-              context,
-              ctrl,
-              title: 'Электронные тетради',
-              url: 'https://uchebnik.mos.ru/courses',
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
         if (s.isMeshExtraEnabled(MeshExtraShortcut.marksRating)) ...[
           _MarksShortcutCard(
             icon: Icons.leaderboard_rounded,
             title: 'Рейтинг в классе',
             subtitle: 'Общий рейтинг и место по предметам',
-            onTap: () => openMeshSectionUrl(
-              context,
-              ctrl,
-              title: 'Рейтинг в классе',
-              url: 'https://school.mos.ru/diary/marks/rating',
-            ),
+            onTap: () =>
+                openNativeSection(context, ctrl, SchoolTileId.classRating),
           ),
           const SizedBox(height: 8),
         ],
@@ -408,12 +353,8 @@ class _MarksScreenState extends State<MarksScreen> {
             icon: Icons.assignment_turned_in_outlined,
             title: 'Контрольные, экзамены и навыки',
             subtitle: 'График контрольных, диагностик и освоенных умений',
-            onTap: () => openMeshSectionUrl(
-              context,
-              ctrl,
-              title: 'Контрольные и экзамены',
-              url: 'https://school.mos.ru/diary/study/test-works',
-            ),
+            onTap: () =>
+                openNativeSection(context, ctrl, SchoolTileId.testAndExams),
           ),
           const SizedBox(height: 8),
         ],
@@ -424,7 +365,8 @@ class _MarksScreenState extends State<MarksScreen> {
             subtitle: subjects.any((x) => x.hasAnyFinalMark)
                 ? 'Выставленные триместровые и годовые оценки'
                 : 'Сводная таблица по учебным периодам',
-            onTap: () => showFinalMarksSummarySheet(context, ctrl),
+            onTap: () =>
+                openNativeSection(context, ctrl, SchoolTileId.finalMarks),
           ),
           const SizedBox(height: 10),
         ],
@@ -710,11 +652,8 @@ class _MarksScreenState extends State<MarksScreen> {
                         _AttestationBadgeRow(
                           status: attStatus,
                           displayMode: s.attestationDisplayMode,
-                          onTap: () => _promptSubjectAttestationNorm(
-                            context,
-                            subj.subjectName,
-                            attStatus,
-                          ),
+                          onTap: () =>
+                              editSubjectNorm(context, subj.subjectName, ctrl),
                         ),
                       ],
 
@@ -865,6 +804,8 @@ class _MarksScreenState extends State<MarksScreen> {
               ),
             );
           }),
+        NativeWebFallbackFooter(
+            ctrl: ctrl, url: 'https://school.mos.ru/diary/marks/current-marks'),
       ],
     );
   }
@@ -895,6 +836,9 @@ class _MarksScreenState extends State<MarksScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
           ),
+          NativeWebFallbackFooter(
+              ctrl: ctrl,
+              url: 'https://school.mos.ru/diary/marks/current-marks'),
         ],
       );
     }
@@ -933,7 +877,6 @@ class _MarksScreenState extends State<MarksScreen> {
 
     final rangeLabel =
         '${MeshDateUtils.formatDayMonthShort(weekStartIso)} – ${MeshDateUtils.formatDayMonthShort(weekEndIso)}';
-    final frameColor = MeshTheme.todayBorderFor(s);
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -1055,8 +998,7 @@ class _MarksScreenState extends State<MarksScreen> {
             final dayMarks = byDate[dayIso]!;
             final isToday = dayIso == todayIso;
             final isYesterday = dayIso == yesterdayIso;
-            final isFramed = isToday && s.highlightTodayBlocks;
-            final dt = DateTime.tryParse(dayIso);
+            final dt = MeshDateUtils.strictIsoDay(dayIso);
             final leftTitle = dt != null
                 ? MeshDateUtils.dayMonthGenitive(dt).toUpperCase()
                 : dayIso.toUpperCase();
@@ -1070,9 +1012,9 @@ class _MarksScreenState extends State<MarksScreen> {
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Card(
+              child: FrameCell(ctrl: ctrl, target: FrameTarget.marks, day: dt, now: now, builder: (frame) => Card(
                 clipBehavior: Clip.antiAlias,
-                shape: MeshTheme.blockShape(s, highlighted: isToday),
+                shape: MeshTheme.blockShape(s, frame: frame),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1086,9 +1028,8 @@ class _MarksScreenState extends State<MarksScreen> {
                               fontSize: 12.5,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.5,
-                              color: isFramed
-                                  ? frameColor
-                                  : cs.onSurfaceVariant,
+                              color:
+                                  frame != null ? cs.onSurface : cs.onSurfaceVariant,
                             ),
                           ),
                           const Spacer(),
@@ -1097,11 +1038,11 @@ class _MarksScreenState extends State<MarksScreen> {
                               rightTitle,
                               style: TextStyle(
                                 fontSize: 12.5,
-                                fontWeight: isFramed
+                                fontWeight: frame != null
                                     ? FontWeight.w700
                                     : FontWeight.w500,
-                                color: isFramed
-                                    ? frameColor
+                                color: frame != null
+                                    ? cs.onSurface
                                     : cs.onSurfaceVariant,
                               ),
                             ),
@@ -1162,81 +1103,13 @@ class _MarksScreenState extends State<MarksScreen> {
                     }),
                   ],
                 ),
-              ),
+              )),
             );
           }),
+        NativeWebFallbackFooter(
+            ctrl: ctrl, url: 'https://school.mos.ru/diary/marks/current-marks'),
       ],
     );
-  }
-
-  Future<void> _promptSubjectAttestationNorm(
-    BuildContext context,
-    String subjectName,
-    AttestationStatus currentStatus,
-  ) async {
-    final ctrl = widget.ctrl;
-    final currentOverride = ctrl.settings.attestationOverrideFor(subjectName);
-    int? chosen = currentOverride;
-    final applied = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) {
-          final cs = Theme.of(ctx).colorScheme;
-          return AlertDialog(
-            title: Text('Норма аттестации · $subjectName'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Укажите, сколько оценок нужно для аттестации по этому предмету '
-                  '(например: 2 при уроке раз в 2 недели, 3 при 1 ч/нед., 5 для профильного).',
-                  style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 7,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Авто'),
-                      selected: chosen == null,
-                      onSelected: (_) => setDlg(() => chosen = null),
-                    ),
-                    for (final n in [2, 3, 4, 5, 6, 7])
-                      ChoiceChip(
-                        label: Text('$n'),
-                        selected: chosen == n,
-                        onSelected: (_) => setDlg(() => chosen = n),
-                      ),
-                  ],
-                ),
-                if (chosen == 2) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'Минимум 2 оценки, рекомендуемый запас — 3.',
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Отмена'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Сохранить'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    if (applied == true) {
-      await ctrl.setSubjectAttestationOverride(subjectName, chosen);
-    }
   }
 
   void _showSubjectDetailSheet(BuildContext context, SubjectMarksSummary subj) {
@@ -1303,17 +1176,7 @@ class _MarksScreenState extends State<MarksScreen> {
                       ),
                       onPressed: () {
                         Navigator.pop(ctx);
-                        final st = s.evaluateAttestation(
-                          subjectName: subj.subjectName,
-                          gradedMarksCount: 0,
-                          weeklyHours:
-                              ctrl.estimateWeeklyHours(subj.subjectName),
-                        );
-                        _promptSubjectAttestationNorm(
-                          context,
-                          subj.subjectName,
-                          st,
-                        );
+                        editSubjectNorm(context, subj.subjectName, ctrl);
                       },
                     ),
                   ],
@@ -1735,4 +1598,3 @@ class _MarksShortcutCard extends StatelessWidget {
     );
   }
 }
-

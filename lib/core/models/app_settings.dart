@@ -1,7 +1,12 @@
 import 'dart:convert';
+import 'block_frame_rule.dart';
+import 'homework_filters.dart';
 import 'custom_event.dart';
 import 'olympiad_models.dart';
 import 'pinned_material.dart';
+
+export 'block_frame_rule.dart';
+export 'homework_filters.dart';
 
 class FoodSettings {
   final bool enabled;
@@ -167,6 +172,27 @@ enum NavTabId {
   profile,
 }
 
+/// Small decorative blocks have independent switches; hiding a badge does not
+/// hide the underlying mark, lesson, homework or error from its detail page.
+enum DiaryBadge {
+  homeworkCount('Задания · число невыполненных в нижней панели'),
+  offline('Баннер офлайн-режима в дневнике'),
+  lessonMarks('Расписание · оценки на карточке урока'),
+  test('Расписание · вид проверочной работы'),
+  source('Расписание · тип события'),
+  room('Расписание · кабинет'),
+  missed('Расписание · пропуск'),
+  canceled('Расписание · отмена урока'),
+  replacement('Расписание · замена учителя'),
+  remote('Расписание · значок видеоурока'),
+  homeworkDone('Расписание · отметка выполнения ДЗ'),
+  cdzCounts('Расписание · счётчики ЦДЗ'),
+  olympiadNotifications('Олимпиады · подсказка о разрешении уведомлений');
+
+  final String label;
+  const DiaryBadge(this.label);
+}
+
 /// All tiles available for the «Школа» tab (reorderable, hideable, extensible).
 /// Core tiles are shown by default; secondary captured MESH subsystems are
 /// strictly disabled by default and opt-in only.
@@ -180,10 +206,8 @@ enum SchoolTileId {
   subgroups,
 
   // --- Optional MESH subsystems from captured API (disabled by default) ---
-  attendance,
   classRating,
   finalMarks,
-  meshLibrary,
   testAndExams,
   projectWorks,
   academicDebts,
@@ -215,14 +239,10 @@ extension SchoolTileMeta on SchoolTileId {
         return 'Кружки и секции';
       case SchoolTileId.subgroups:
         return 'Учебные подгруппы';
-      case SchoolTileId.attendance:
-        return 'Посещаемость (проход и выход)';
       case SchoolTileId.classRating:
         return 'Рейтинг в классе';
       case SchoolTileId.finalMarks:
         return 'Итоговые оценки';
-      case SchoolTileId.meshLibrary:
-        return 'Библиотека МЭШ и эл. тетради';
       case SchoolTileId.testAndExams:
         return 'Контрольные и экзамены';
       case SchoolTileId.projectWorks:
@@ -262,14 +282,10 @@ extension SchoolTileMeta on SchoolTileId {
         return 'Записи в кружки и объединения доп. образования';
       case SchoolTileId.subgroups:
         return 'Список профильных и языковых подгрупп класса';
-      case SchoolTileId.attendance:
-        return 'Время входа/выхода по карте «Москвёнок» и пропуски';
       case SchoolTileId.classRating:
         return 'Место по среднему баллу в классе и по отдельным предметам';
       case SchoolTileId.finalMarks:
         return 'Сводная таблица триместровых, полугодовых и годовых оценок';
-      case SchoolTileId.meshLibrary:
-        return 'Каталог uchebnik.mos.ru, курсы, назначенные материалы и тетради';
       case SchoolTileId.testAndExams:
         return 'График контрольных работ, диагностики МЦКО и экзамены ГИА';
       case SchoolTileId.projectWorks:
@@ -283,7 +299,7 @@ extension SchoolTileMeta on SchoolTileId {
       case SchoolTileId.studentPortfolio:
         return 'Учёба, Наука, Спорт/ГТО, Творчество, Культура, Профессия';
       case SchoolTileId.gamification:
-        return 'Кристаллы, челленджи, турниры, магазин наград и подарки МЭШ';
+        return 'Задания за звёзды и подарки одноклассникам';
       case SchoolTileId.schoolNews:
         return 'Лента новостей школы и подписки на каналы МЭШ';
       case SchoolTileId.schoolEvents:
@@ -298,14 +314,10 @@ extension SchoolTileMeta on SchoolTileId {
   /// Authenticated MESH web URL for optional captured subsystems.
   String? get meshWebUrl {
     switch (this) {
-      case SchoolTileId.attendance:
-        return 'https://school.mos.ru/diary/school/attendance';
       case SchoolTileId.classRating:
         return 'https://school.mos.ru/diary/marks/rating';
       case SchoolTileId.finalMarks:
         return 'https://school.mos.ru/diary/marks/final-marks';
-      case SchoolTileId.meshLibrary:
-        return 'https://uchebnik.mos.ru/main';
       case SchoolTileId.testAndExams:
         return 'https://school.mos.ru/diary/study/test-works';
       case SchoolTileId.projectWorks:
@@ -349,20 +361,12 @@ class MeshExtraShortcut {
     required this.url,
   });
 
-  static const String marksWorkbooks = 'marks_workbooks';
   static const String marksRating = 'marks_rating';
   static const String marksExamsDebts = 'marks_exams_debts';
   static const String homeworksProjects = 'homeworks_projects';
-  static const String scheduleAttendance = 'schedule_attendance';
   static const String scheduleYearCalendar = 'schedule_year_calendar';
 
   static const List<MeshExtraShortcut> all = [
-    MeshExtraShortcut(
-      id: marksWorkbooks,
-      title: '«Электронные тетради» во вкладке «Оценки»',
-      subtitle: 'Плашка быстрого перехода к курсам и тетрадям Библиотеки МЭШ',
-      url: 'https://uchebnik.mos.ru/courses',
-    ),
     MeshExtraShortcut(
       id: marksRating,
       title: '«Рейтинг в классе» во вкладке «Оценки»',
@@ -380,12 +384,6 @@ class MeshExtraShortcut {
       title: '«Проектные работы» во вкладке «Задания»',
       subtitle: 'Плашка школьных индивидуальных и групповых проектов',
       url: 'https://school.mos.ru/diary/homeworks/project-works',
-    ),
-    MeshExtraShortcut(
-      id: scheduleAttendance,
-      title: 'Кнопка «Посещаемость» в «Расписании»',
-      subtitle: 'Быстрое открытие журнала прохода и выхода по карте «Москвёнок»',
-      url: 'https://school.mos.ru/diary/school/attendance',
     ),
     MeshExtraShortcut(
       id: scheduleYearCalendar,
@@ -525,9 +523,7 @@ class AppSettings {
   final int? customAccentColor;
   final int? customBlockColor; // null = theme surface1
   final int? customBlockBorderColor; // null = theme border; 0 = borderless
-  final bool highlightTodayBlocks; // frame today's marks & homework blocks
-  final bool highlightTomorrowHomework; // also frame tomorrow's homework block
-  final int? todayBlockBorderColor; // null = calm periwinkle #7B8BF5 / theme
+  final List<BlockFrameRule> blockFrameRules;
   final double blockBorderWidth; // 1.0 | 1.5 | 2.0
   final bool colorizeMarks;
   final bool colorizeAverages;
@@ -543,6 +539,23 @@ class AppSettings {
   final List<String> enabledMeshExtras;
 
   // Schedule, after-school events & ЦДЗ display
+  final bool showProfileSyncPill;
+  final bool showProfileSchoolPassPill;
+  final bool hideSchoolPassWhenEmpty;
+  final bool showProfileRolePill;
+  final bool showProfileClassPill;
+  final bool showProfileSchoolName;
+  final bool showScheduleProfileHeader;
+  final bool showWebFallbackLink;
+  final bool showOlympiadTracker;
+  final bool showOlympiadLive;
+  final bool showOlympiadUpcoming;
+  final bool showOlympiadDocuments;
+  final bool showProfileHiddenTabs;
+  final List<DiaryBadge> hiddenBadges;
+  bool showsBadge(DiaryBadge id) => !hiddenBadges.contains(id);
+  final HomeworkFilterLayout homeworkFilterLayout;
+  final HomeworkFilter homeworkFilter;
   final bool showBreaks;
   final bool showLessonTimer;
   final bool showLessonTopicOnCard;
@@ -600,9 +613,7 @@ class AppSettings {
     this.customAccentColor,
     this.customBlockColor,
     this.customBlockBorderColor,
-    this.highlightTodayBlocks = true,
-    this.highlightTomorrowHomework = true,
-    this.todayBlockBorderColor,
+    this.blockFrameRules = BlockFrameRule.defaults,
     this.blockBorderWidth = 1.5,
     this.colorizeMarks = true,
     this.colorizeAverages = true,
@@ -614,6 +625,22 @@ class AppSettings {
     this.navTabs = defaultNavTabs,
     this.schoolTiles = defaultSchoolTiles,
     this.enabledMeshExtras = const [],
+    this.showProfileSyncPill = true,
+    this.showProfileSchoolPassPill = true,
+    this.hideSchoolPassWhenEmpty = false,
+    this.showProfileRolePill = true,
+    this.showProfileClassPill = true,
+    this.showProfileSchoolName = true,
+    this.showScheduleProfileHeader = true,
+    this.showWebFallbackLink = true,
+    this.showOlympiadTracker = true,
+    this.showOlympiadLive = true,
+    this.showOlympiadUpcoming = true,
+    this.showOlympiadDocuments = true,
+    this.showProfileHiddenTabs = true,
+    this.hiddenBadges = const [],
+    this.homeworkFilterLayout = HomeworkFilterLayout.panel,
+    this.homeworkFilter = HomeworkFilter.upcoming,
     this.showBreaks = true,
     this.showLessonTimer = true,
     this.showLessonTopicOnCard = false,
@@ -742,10 +769,7 @@ class AppSettings {
     bool clearCustomBlockColor = false,
     int? customBlockBorderColor,
     bool clearCustomBlockBorderColor = false,
-    bool? highlightTodayBlocks,
-    bool? highlightTomorrowHomework,
-    int? todayBlockBorderColor,
-    bool clearTodayBlockBorderColor = false,
+    List<BlockFrameRule>? blockFrameRules,
     double? blockBorderWidth,
     bool? colorizeMarks,
     bool? colorizeAverages,
@@ -757,6 +781,22 @@ class AppSettings {
     List<NavTabId>? navTabs,
     List<SchoolTileId>? schoolTiles,
     List<String>? enabledMeshExtras,
+    bool? showProfileSyncPill,
+    bool? showProfileSchoolPassPill,
+    bool? hideSchoolPassWhenEmpty,
+    bool? showProfileRolePill,
+    bool? showProfileClassPill,
+    bool? showProfileSchoolName,
+    bool? showScheduleProfileHeader,
+    bool? showWebFallbackLink,
+    bool? showOlympiadTracker,
+    bool? showOlympiadLive,
+    bool? showOlympiadUpcoming,
+    bool? showOlympiadDocuments,
+    bool? showProfileHiddenTabs,
+    List<DiaryBadge>? hiddenBadges,
+    HomeworkFilterLayout? homeworkFilterLayout,
+    HomeworkFilter? homeworkFilter,
     bool? showBreaks,
     bool? showLessonTimer,
     bool? showLessonTopicOnCard,
@@ -810,12 +850,9 @@ class AppSettings {
       customBlockBorderColor: clearCustomBlockBorderColor
           ? null
           : (customBlockBorderColor ?? this.customBlockBorderColor),
-      highlightTodayBlocks: highlightTodayBlocks ?? this.highlightTodayBlocks,
-      highlightTomorrowHomework:
-          highlightTomorrowHomework ?? this.highlightTomorrowHomework,
-      todayBlockBorderColor: clearTodayBlockBorderColor
-          ? null
-          : (todayBlockBorderColor ?? this.todayBlockBorderColor),
+      blockFrameRules: blockFrameRules == null
+          ? this.blockFrameRules
+          : List.unmodifiable(blockFrameRules),
       blockBorderWidth: blockBorderWidth ?? this.blockBorderWidth,
       colorizeMarks: colorizeMarks ?? this.colorizeMarks,
       colorizeAverages: colorizeAverages ?? this.colorizeAverages,
@@ -829,6 +866,28 @@ class AppSettings {
           ? sanitizeSchoolTiles(schoolTiles)
           : this.schoolTiles,
       enabledMeshExtras: enabledMeshExtras ?? this.enabledMeshExtras,
+      showProfileSyncPill: showProfileSyncPill ?? this.showProfileSyncPill,
+      showProfileSchoolPassPill:
+          showProfileSchoolPassPill ?? this.showProfileSchoolPassPill,
+      hideSchoolPassWhenEmpty:
+          hideSchoolPassWhenEmpty ?? this.hideSchoolPassWhenEmpty,
+      showProfileRolePill: showProfileRolePill ?? this.showProfileRolePill,
+      showProfileClassPill: showProfileClassPill ?? this.showProfileClassPill,
+      showProfileSchoolName:
+          showProfileSchoolName ?? this.showProfileSchoolName,
+      showScheduleProfileHeader:
+          showScheduleProfileHeader ?? this.showScheduleProfileHeader,
+      showWebFallbackLink: showWebFallbackLink ?? this.showWebFallbackLink,
+      showOlympiadTracker: showOlympiadTracker ?? this.showOlympiadTracker,
+      showOlympiadLive: showOlympiadLive ?? this.showOlympiadLive,
+      showOlympiadUpcoming: showOlympiadUpcoming ?? this.showOlympiadUpcoming,
+      showOlympiadDocuments:
+          showOlympiadDocuments ?? this.showOlympiadDocuments,
+      hiddenBadges: hiddenBadges ?? this.hiddenBadges,
+      showProfileHiddenTabs:
+          showProfileHiddenTabs ?? this.showProfileHiddenTabs,
+      homeworkFilterLayout: homeworkFilterLayout ?? this.homeworkFilterLayout,
+      homeworkFilter: homeworkFilter ?? this.homeworkFilter,
       showBreaks: showBreaks ?? this.showBreaks,
       showLessonTimer: showLessonTimer ?? this.showLessonTimer,
       showLessonTopicOnCard:
@@ -913,9 +972,7 @@ class AppSettings {
     return copyWith(
       clearCustomBlockColor: true,
       clearCustomBlockBorderColor: true,
-      clearTodayBlockBorderColor: true,
-      highlightTodayBlocks: true,
-      highlightTomorrowHomework: true,
+      blockFrameRules: BlockFrameRule.defaults,
       blockBorderWidth: 1.5,
     );
   }
@@ -925,9 +982,7 @@ class AppSettings {
         'customAccentColor': customAccentColor,
         'customBlockColor': customBlockColor,
         'customBlockBorderColor': customBlockBorderColor,
-        'highlightTodayBlocks': highlightTodayBlocks,
-        'highlightTomorrowHomework': highlightTomorrowHomework,
-        'todayBlockBorderColor': todayBlockBorderColor,
+        'blockFrameRules': blockFrameRules.map((r) => r.toJson()).toList(),
         'blockBorderWidth': blockBorderWidth,
         'colorizeMarks': colorizeMarks,
         'colorizeAverages': colorizeAverages,
@@ -939,6 +994,22 @@ class AppSettings {
         'navTabs': navTabs.map((t) => t.name).toList(),
         'schoolTiles': schoolTiles.map((t) => t.name).toList(),
         'enabledMeshExtras': enabledMeshExtras,
+        'showProfileSyncPill': showProfileSyncPill,
+        'showProfileSchoolPassPill': showProfileSchoolPassPill,
+        'hideSchoolPassWhenEmpty': hideSchoolPassWhenEmpty,
+        'showProfileRolePill': showProfileRolePill,
+        'showProfileClassPill': showProfileClassPill,
+        'showProfileSchoolName': showProfileSchoolName,
+        'showScheduleProfileHeader': showScheduleProfileHeader,
+        'showWebFallbackLink': showWebFallbackLink,
+        'showOlympiadTracker': showOlympiadTracker,
+        'showOlympiadLive': showOlympiadLive,
+        'showOlympiadUpcoming': showOlympiadUpcoming,
+        'showOlympiadDocuments': showOlympiadDocuments,
+        'showProfileHiddenTabs': showProfileHiddenTabs,
+        'hiddenBadges': hiddenBadges.map((b) => b.name).toList(),
+        'homeworkFilterLayout': homeworkFilterLayout.name,
+        'homeworkFilter': homeworkFilter.name,
         'showBreaks': showBreaks,
         'showLessonTimer': showLessonTimer,
         'showLessonTopicOnCard': showLessonTopicOnCard,
@@ -1114,9 +1185,7 @@ class AppSettings {
         json['customBlockBorderColor'],
         allowZeroSentinel: true,
       ),
-      highlightTodayBlocks: readBool('highlightTodayBlocks', true),
-      highlightTomorrowHomework: readBool('highlightTomorrowHomework', true),
-      todayBlockBorderColor: readOpaqueColor(json['todayBlockBorderColor']),
+      blockFrameRules: BlockFrameRule.fromSettings(json),
       blockBorderWidth: readDouble(json['blockBorderWidth'], 1.5, 0.8, 3.0),
       colorizeMarks: readBool('colorizeMarks', true),
       colorizeAverages: readBool('colorizeAverages', true),
@@ -1128,6 +1197,39 @@ class AppSettings {
       navTabs: parsedNav,
       schoolTiles: parsedSchoolTiles,
       enabledMeshExtras: List.unmodifiable(parsedExtras),
+      showProfileSyncPill: readBool('showProfileSyncPill', true),
+      showProfileSchoolPassPill: readBool('showProfileSchoolPassPill', true),
+      hideSchoolPassWhenEmpty: readBool('hideSchoolPassWhenEmpty', false),
+      showProfileRolePill: readBool('showProfileRolePill', true),
+      showProfileClassPill: readBool('showProfileClassPill', true),
+      showProfileSchoolName: readBool('showProfileSchoolName', true),
+      showScheduleProfileHeader: readBool('showScheduleProfileHeader', true),
+      showWebFallbackLink: readBool('showWebFallbackLink', true),
+      showOlympiadTracker: readBool('showOlympiadTracker', true),
+      showOlympiadLive: readBool('showOlympiadLive', true),
+      showOlympiadUpcoming: readBool('showOlympiadUpcoming', true),
+      showOlympiadDocuments: readBool('showOlympiadDocuments', true),
+      showProfileHiddenTabs: readBool('showProfileHiddenTabs', true),
+      hiddenBadges: [
+        if (json['hiddenBadges'] is List)
+          for (final b in DiaryBadge.values)
+            if ((json['hiddenBadges'] as List).contains(b.name)) b
+      ],
+      homeworkFilterLayout: HomeworkFilterLayout.values
+              .where((e) => e.name == json['homeworkFilterLayout'])
+              .firstOrNull ??
+          (readBool('showHomeworkPresets', true)
+              ? HomeworkFilterLayout.panel
+              : HomeworkFilterLayout.hidden),
+      homeworkFilter: HomeworkFilter.values
+              .where((e) =>
+                  e.name ==
+                  (json['homeworkFilter'] ??
+                      (json['showHomeworkPresets'] == false
+                          ? json['homeworkStatus']
+                          : null)))
+              .firstOrNull ??
+          HomeworkFilter.upcoming,
       showBreaks: readBool('showBreaks', true),
       showLessonTimer: readBool('showLessonTimer', true),
       showLessonTopicOnCard: readBool('showLessonTopicOnCard', false),

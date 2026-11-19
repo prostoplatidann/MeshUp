@@ -3,7 +3,6 @@ import 'package:meshup_app/core/models/app_settings.dart';
 import 'package:meshup_app/core/models/custom_event.dart';
 import 'package:meshup_app/core/models/mesh_models.dart';
 import 'package:meshup_app/core/services/app_updater_service.dart';
-import 'package:meshup_app/ui/screens/homeworks_screen.dart';
 
 void main() {
   group('Upcoming homework filtering (v1.3.0 fix)', () {
@@ -59,7 +58,8 @@ void main() {
         ),
       ];
 
-      final upcoming = filterUpcomingHomeworks(all, todayIso: '2026-11-17');
+      final upcoming = HomeworkView(DateTime(2026, 11, 17))
+          .select(all, HomeworkFilterLayout.panel, HomeworkFilter.upcoming);
       expect(
         upcoming.map((h) => h.id).toList(),
         ['today_open', 'tomorrow_open', 'in_two_days'],

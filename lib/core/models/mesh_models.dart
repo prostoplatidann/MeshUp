@@ -3,17 +3,20 @@ import '../utils/date_utils.dart';
 class StudentSectionInfo {
   final int id;
   final String name;
+  final int subjectId;
   final bool isFake;
 
   const StudentSectionInfo({
     required this.id,
     required this.name,
+    this.subjectId = 0,
     this.isFake = false,
   });
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        'subjectId': subjectId,
         'isFake': isFake,
       };
 
@@ -21,6 +24,7 @@ class StudentSectionInfo {
     return StudentSectionInfo(
       id: (json['id'] as num?)?.toInt() ?? 0,
       name: (json['name'] ?? '').toString().trim(),
+      subjectId: (json['subject_id'] ?? json['subjectId']) as int? ?? 0,
       isFake: json['is_fake'] == true || json['isFake'] == true,
     );
   }
@@ -34,6 +38,7 @@ class ChildAccount {
   final String middleName;
   final String birthDate;
   final String className;
+  final String classUid;
   final int classUnitId;
   final int schoolId;
   final String schoolName;
@@ -53,6 +58,7 @@ class ChildAccount {
     this.middleName = '',
     this.birthDate = '',
     this.className = '',
+    this.classUid = '',
     this.classUnitId = 0,
     this.schoolId = 0,
     this.schoolName = '',
@@ -95,6 +101,7 @@ class ChildAccount {
       middleName: middleName,
       birthDate: birthDate,
       className: className,
+      classUid: classUid,
       classUnitId: classUnitId,
       schoolId: schoolId,
       schoolName: schoolName,
@@ -116,6 +123,7 @@ class ChildAccount {
         'middleName': middleName,
         'birthDate': birthDate,
         'className': className,
+        'classUid': classUid,
         'classUnitId': classUnitId,
         'schoolId': schoolId,
         'schoolName': schoolName,
@@ -176,9 +184,13 @@ class ChildAccount {
       contingentGuid: guid.isNotEmpty ? guid : fallbackGuid,
       firstName: (json['first_name'] ?? json['firstName'] ?? '').toString().trim(),
       lastName: (json['last_name'] ?? json['lastName'] ?? '').toString().trim(),
-      middleName: (json['middle_name'] ?? json['middleName'] ?? '').toString().trim(),
-      birthDate: (json['birth_date'] ?? json['birthDate'] ?? '').toString().trim(),
-      className: (json['class_name'] ?? json['className'] ?? '').toString().trim(),
+      middleName:
+          (json['middle_name'] ?? json['middleName'] ?? '').toString().trim(),
+      birthDate:
+          (json['birth_date'] ?? json['birthDate'] ?? '').toString().trim(),
+      className:
+          (json['class_name'] ?? json['className'] ?? '').toString().trim(),
+      classUid: (json['class_uid'] ?? json['classUid'] ?? '').toString(),
       classUnitId: (json['class_unit_id'] as num?)?.toInt() ??
           (json['classUnitId'] as num?)?.toInt() ??
           0,
@@ -243,12 +255,13 @@ class StudentProfile {
     return children[idx];
   }
 
-  int get effectiveStudentId => activeChild?.id ?? profileId;
+  int get effectiveStudentId =>
+      activeChild?.id ?? (role == 'student' ? profileId : 0);
 
   String get effectiveGuid {
     final cg = activeChild?.contingentGuid ?? '';
     if (cg.isNotEmpty) return cg;
-    return profileGuid;
+    return role == 'student' ? profileGuid : '';
   }
 
   String get displayName {
@@ -347,17 +360,18 @@ class StudentProfile {
 
     final rawChildren =
         (json['children'] as List?) ?? (p['children'] as List?) ?? const [];
-    final children = rawChildren
-        .whereType<Map>()
-        .map((c) {
-          final parsed = ChildAccount.fromJson(Map<String, dynamic>.from(c));
-          return parsed.copyWith(
-            contingentGuid:
-                parsed.contingentGuid.isNotEmpty ? parsed.contingentGuid : profGuid,
-            contractId: parsed.contractId ?? contractId,
-          );
-        })
-        .toList();
+    final children = rawChildren.whereType<Map>().map((c) {
+      final parsed = ChildAccount.fromJson(Map<String, dynamic>.from(c));
+      return parsed.copyWith(
+        contingentGuid: parsed.contingentGuid.isNotEmpty
+            ? parsed.contingentGuid
+            : role == 'student'
+                ? profGuid
+                : '',
+        contractId:
+            parsed.contractId ?? (role == 'student' ? contractId : null),
+      );
+    }).toList();
 
     // If a student account response omits children[], synthesize the student entry from profile.
     if (children.isEmpty && profileId > 0 && role == 'student') {
@@ -1577,8 +1591,16 @@ class LessonItem {
     return candidate.replaceAll(RegExp(r'[^0-9]'), '');
   }
 
+  bool get isClassHour =>
+      RegExp(r'разговоры\s+о\s+важном', caseSensitive: false)
+          .hasMatch(subjectName);
+
   bool get isExtracurricular =>
-      source == 'AE' || source == 'EC' || source == 'EVENTS' || source == 'OLYMPIAD';
+      !isClassHour &&
+      (source == 'AE' ||
+          source == 'EC' ||
+          source == 'EVENTS' ||
+          source == 'OLYMPIAD');
 
   String? get controlBadgeLabel {
     final t = courseLessonType.trim().toUpperCase();
@@ -1597,6 +1619,7 @@ class LessonItem {
   }
 
   String? get sourceBadgeLabel {
+    if (isClassHour) return null;
     switch (source) {
       case 'AE':
         return 'Доп. образование';
@@ -1616,7 +1639,8 @@ class LessonItem {
   }
 
   /// True for after-school / non-curriculum MESH items (`AE`, `EC`, `EVENTS`, etc.).
-  bool get isExtraEvent => source.isNotEmpty && source != 'PLAN';
+  bool get isExtraEvent =>
+      !isClassHour && source.isNotEmpty && source != 'PLAN';
 
   /// Stable signature for hiding an unwanted recurring after-school MESH event.
   String get hideSignature =>

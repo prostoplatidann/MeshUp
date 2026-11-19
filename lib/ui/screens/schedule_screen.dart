@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'native_sections.dart';
+import 'frame_rules_editor.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/custom_event.dart';
 import '../../core/models/mesh_models.dart';
+import '../../core/models/schedule_day.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/filename_formatter.dart';
@@ -47,7 +49,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     _pageCtrl = PageController(initialPage: _initialPage + offset);
     // Refresh live lesson countdown once per minute
     _clockTimer = Timer.periodic(const Duration(seconds: 45), (_) {
-      if (mounted && widget.ctrl.settings.showLessonTimer) {
+      if (mounted) {
         setState(() {});
       }
     });
@@ -164,8 +166,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final headerTitle =
         rawHeaderName.trim().isNotEmpty ? rawHeaderName.trim() : 'Расписание';
     final headerClass = child?.className.trim() ?? '';
-    final showAttendanceShortcut = ctrl.settings
-        .isMeshExtraEnabled(MeshExtraShortcut.scheduleAttendance);
     final showYearCalShortcut = ctrl.settings
         .isMeshExtraEnabled(MeshExtraShortcut.scheduleYearCalendar);
 
@@ -187,77 +187,52 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     padding: const EdgeInsets.fromLTRB(14, 8, 8, 6),
                     child: Row(
                       children: [
-                        InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: _handleAvatarTap,
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: cs.primaryContainer,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              initials,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                color: cs.primary,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
                         Expanded(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: _handleAvatarTap,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 2),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          headerTitle,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 15.5,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                      if (hasMultiChildren) ...[
-                                        const SizedBox(width: 2),
-                                        Icon(
-                                          Icons.unfold_more_rounded,
-                                          size: 16,
-                                          color: cs.onSurfaceVariant,
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  if (headerClass.isNotEmpty)
-                                    Text(
-                                      headerClass,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: cs.onSurfaceVariant,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
+                            child: InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: _handleAvatarTap,
+                                child: Row(children: [
+                                  if (ctrl
+                                      .settings.showScheduleProfileHeader) ...[
+                                    CircleAvatar(
+                                        radius: 18,
+                                        backgroundColor: cs.primaryContainer,
+                                        child: Text(initials,
+                                            style: TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w800,
+                                                color: cs.primary))),
+                                    const SizedBox(width: 10),
+                                  ],
+                                  Expanded(
+                                      child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                        Text(
+                                            ctrl.settings
+                                                    .showScheduleProfileHeader
+                                                ? headerTitle
+                                                : 'Расписание',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                                fontSize: 15.5,
+                                                fontWeight: FontWeight.w800)),
+                                        if (ctrl.settings
+                                                .showScheduleProfileHeader &&
+                                            headerClass.isNotEmpty)
+                                          Text(headerClass,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  color: cs.onSurfaceVariant)),
+                                      ])),
+                                  if (hasMultiChildren)
+                                    Icon(Icons.unfold_more_rounded,
+                                        size: 16, color: cs.onSurfaceVariant),
+                                ]))),
                         if (!isToday) ...[
                           const SizedBox(width: 6),
                           InkWell(
@@ -283,30 +258,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             ),
                           ),
                         ],
-                        if (showAttendanceShortcut)
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            tooltip: 'Посещаемость (проход и выход)',
-                            icon: const Icon(Icons.badge_outlined, size: 20),
-                            onPressed: () => openMeshSectionUrl(
-                              context,
-                              ctrl,
-                              title: 'Посещаемость',
-                              url: 'https://school.mos.ru/diary/school/attendance',
-                            ),
-                          ),
                         if (showYearCalShortcut)
                           IconButton(
                             visualDensity: VisualDensity.compact,
                             tooltip: 'Календарь учебного года',
                             icon:
                                 const Icon(Icons.date_range_rounded, size: 20),
-                            onPressed: () => openMeshSectionUrl(
-                              context,
-                              ctrl,
-                              title: 'Календарь учебного года',
-                              url: 'https://school.mos.ru/diary/schedules/year',
-                            ),
+                            onPressed: () => openNativeSection(
+                                context, ctrl, SchoolTileId.yearCalendar),
                           ),
                         InkWell(
                           borderRadius: BorderRadius.circular(10),
@@ -527,7 +486,7 @@ class _DayScheduleList extends StatelessWidget {
     LessonItem? prevLesson,
     DateTime now,
   ) {
-    if (!ctrl.settings.showLessonTimer || lesson.isCanceled) return null;
+    if (lesson.isCanceled) return null;
     if (MeshDateUtils.dateOnly(now) != MeshDateUtils.dateOnly(date)) {
       return null;
     }
@@ -573,14 +532,10 @@ class _DayScheduleList extends StatelessWidget {
     final customEvents = s.showCustomEventsInSchedule
         ? ctrl.customEventsForDate(date)
         : const <CustomEvent>[];
-    final inlineCustom =
-        customEvents.where((e) => !e.placeAfterLessons).toList();
-    final afterCustom =
-        customEvents.where((e) => e.placeAfterLessons).toList();
-    final hasAfterBlock =
-        afterSchoolMesh.isNotEmpty || afterCustom.isNotEmpty;
-    final hasAnyItem =
-        lessons.isNotEmpty || inlineCustom.isNotEmpty || hasAfterBlock;
+    final owner = ctrl.dayOrderOwner;
+    final day =
+        ScheduleDay(allVisibleLessons, customEvents, ctrl.orderForDay(iso));
+    final hasAnyItem = day.entries.isNotEmpty;
 
     final dayMeals = ctrl.mealsForDate(iso);
     final loadingWeek = ctrl.isWeekLoading(date) || ctrl.isLoading;
@@ -612,6 +567,34 @@ class _DayScheduleList extends StatelessWidget {
               ),
             ),
           ),
+          if (hasAnyItem)
+            PopupMenuButton<String>(
+              tooltip: 'Порядок событий дня',
+              icon: const Icon(Icons.sort),
+              onSelected: (mode) async {
+                if (mode == 'manual') {
+                  final order = await _editDayOrder(context, day);
+                  if (order != null) await ctrl.setDayOrder(owner, iso, order);
+                } else {
+                  await ctrl.setDayOrder(owner, iso,
+                      mode == 'group' ? [ScheduleDay.groupedKey] : []);
+                }
+              },
+              itemBuilder: (_) => [
+                CheckedPopupMenuItem(
+                    value: 'time',
+                    checked: ctrl.orderForDay(iso).isEmpty,
+                    child: const Text('Всё по времени')),
+                CheckedPopupMenuItem(
+                    value: 'manual',
+                    checked: !day.grouped && ctrl.orderForDay(iso).isNotEmpty,
+                    child: const Text('Расставить вручную…')),
+                CheckedPopupMenuItem(
+                    value: 'group',
+                    checked: day.grouped,
+                    child: const Text('С блоком «После уроков»')),
+              ],
+            ),
           InkWell(
             borderRadius: BorderRadius.circular(8),
             onTap: () => onShiftWeek(-7),
@@ -693,23 +676,13 @@ class _DayScheduleList extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Можно отдохнуть или добавить своё событие на этот день',
+                'Своё событие можно добавить кнопкой «+» вверху',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
               ),
-              const SizedBox(height: 14),
-              Center(
-                child: OutlinedButton.icon(
-                  onPressed: () => showCustomEventEditorSheet(
-                    context,
-                    ctrl,
-                    initialDate: date,
-                  ),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Добавить событие'),
-                ),
-              ),
             ],
+            NativeWebFallbackFooter(
+                ctrl: ctrl, url: 'https://school.mos.ru/diary/schedules/day/'),
           ],
         ),
       );
@@ -718,128 +691,67 @@ class _DayScheduleList extends StatelessWidget {
     final children = <Widget>[headerRow];
     final cardGap = s.compactCards ? 7.0 : 10.0;
 
-    for (var i = 0; i < lessons.length; i++) {
-      final lesson = lessons[i];
-      final prev = i > 0 ? lessons[i - 1] : null;
-      final live = _liveTimerFor(lesson, prev, now);
-
-      children.add(
-        _LessonCard(
-          ctrl: ctrl,
-          indexNumber: i + 1,
-          lesson: lesson,
-          liveStatus: live,
-        ),
-      );
-
-      if (i < lessons.length - 1) {
-        final next = lessons[i + 1];
-        final breakNumber = i + 1;
-        final endMin = MeshDateUtils.minutesFromHhMm(lesson.endTime);
-        final startMin = MeshDateUtils.minutesFromHhMm(next.startTime);
-        final diffMin = (endMin != null && startMin != null && startMin > endMin)
-            ? startMin - endMin
-            : null;
-        final breakMeals = _mealsForBreak(breakNumber, dayMeals);
-
-        if (breakMeals.isNotEmpty) {
-          children.add(
-            _FoodBreakCard(
-              breakNumber: breakNumber,
-              startTime: lesson.endTime,
-              endTime: next.startTime,
-              minutes: diffMin,
-              complexes: breakMeals,
-              onOpenFullMenu: onOpenSchoolFood,
-            ),
-          );
-        } else if (s.showBreaks && diffMin != null && diffMin > 0) {
-          children.add(
-            _BreakDividerRow(
-              minutes: diffMin,
-              startTime: lesson.endTime,
-              endTime: next.startTime,
-              compact: s.compactCards,
-            ),
-          );
-        } else {
-          children.add(SizedBox(height: cardGap));
-        }
+    if (day.movedLessons.isNotEmpty) {
+      children.add(const ListTile(
+          leading: Icon(Icons.swap_vert),
+          title: Text('Порядок уроков изменён'),
+          subtitle: Text('Время начала и конца осталось прежним.')));
+    }
+    final official = day.chronological.where((e) => e.isLesson).toList();
+    bool afterHeader = false;
+    for (final (i, entry) in day.entries.indexed) {
+      if (i > 0) children.add(SizedBox(height: cardGap));
+      if (day.grouped && entry.afterLessons && !afterHeader) {
+        afterHeader = true;
+        children.add(const Padding(
+            padding: EdgeInsets.fromLTRB(4, 16, 2, 8),
+            child: Text('ПОСЛЕ УРОКОВ',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700))));
       }
-    }
-
-    // Inline user events (when user chose not to group under «После уроков»)
-    for (final ev in inlineCustom) {
-      if (children.length > 1) children.add(SizedBox(height: cardGap));
-      children.add(
-        _CustomEventScheduleCard(
+      final lesson = entry.lesson;
+      if (lesson == null) {
+        children.add(FrameCell(
+            ctrl: ctrl,
+            target: FrameTarget.personalEvent,
+            day: date,
+            now: now,
+            title: entry.title,
+            startTime: entry.start,
+            builder: (frame) => _CustomEventScheduleCard(
+                ctrl: ctrl,
+                event: entry.personal!,
+                dateIso: iso,
+                frame: frame)));
+        continue;
+      }
+      final number = day.lessonNumbers[entry.key] ?? 0;
+      final prev = number > 1 ? official[number - 2].lesson : null;
+      final live = number > 0 ? _liveTimerFor(lesson, prev, now) : null;
+      children.add(FrameCell(
           ctrl: ctrl,
-          event: ev,
-          dateIso: iso,
-        ),
-      );
-    }
-
-    // Dedicated «ПОСЛЕ УРОКОВ» section (MESH extra plaques + personal events)
-    if (hasAfterBlock) {
-      children.add(
-        _AfterLessonsHeader(
-          hasMeshExtras: afterSchoolMesh.isNotEmpty,
-          onAddEvent: () => showCustomEventEditorSheet(
-            context,
-            ctrl,
-            initialDate: date,
-          ),
-          onHideAllMeshExtras: afterSchoolMesh.isNotEmpty
-              ? () async {
-                  await ctrl.updateSettings(
-                    s.copyWith(showMeshExtraEvents: false),
-                  );
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: const Text(
-                        'Внеурочные события МЭШ скрыты (вернуть можно в Настройках)',
-                      ),
-                      action: SnackBarAction(
-                        label: 'Отменить',
-                        onPressed: () => ctrl.updateSettings(
-                          ctrl.settings.copyWith(showMeshExtraEvents: true),
-                        ),
-                      ),
-                    ),
-                  );
-                }
-              : null,
-        ),
-      );
-
-      // Merge MESH extras and user after-school events chronologically by startTime
-      final merged = <({String time, LessonItem? lesson, CustomEvent? custom})>[
-        ...afterSchoolMesh
-            .map((l) => (time: l.startTime, lesson: l, custom: null)),
-        ...afterCustom
-            .map((e) => (time: e.startTime, lesson: null, custom: e)),
-      ]..sort((a, b) => a.time.compareTo(b.time));
-
-      for (var i = 0; i < merged.length; i++) {
-        final item = merged[i];
-        if (item.lesson != null) {
-          final l = item.lesson!;
-          children.add(
-            _LessonCard(
-              ctrl: ctrl,
-              indexNumber: 0,
-              lesson: l,
-              onHideExtra: () async {
+          target: entry.isLesson ? FrameTarget.lesson : FrameTarget.meshEvent,
+          day: date,
+          now: now,
+          number: entry.isLesson ? number : null,
+          title: entry.title,
+          startTime: entry.start,
+          active: live != null,
+          builder: (frame) => _LessonCard(
+          ctrl: ctrl,
+          lesson: lesson,
+          indexNumber: number,
+          emphasizeTime: day.movedLessons.contains(entry.key),
+          liveStatus: s.showLessonTimer ? live : null,
+          frame: frame,
+          onHideExtra: !lesson.isExtraEvent ? null : () async {
                 final prevHidden = List<String>.from(
                   ctrl.settings.hiddenAfterSchoolKeys,
                 );
-                await ctrl.hideAfterSchoolLesson(l);
+                await ctrl.hideAfterSchoolLesson(lesson);
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Скрыто: ${l.subjectName}'),
+                    content: Text('Скрыто: ${lesson.subjectName}'),
                     action: SnackBarAction(
                       label: 'Вернуть',
                       onPressed: () => ctrl.updateSettings(
@@ -850,20 +762,51 @@ class _DayScheduleList extends StatelessWidget {
                     ),
                   ),
                 );
-              },
-            ),
-          );
-        } else if (item.custom != null) {
-          children.add(
-            _CustomEventScheduleCard(
+              })));
+      // Breaks and meals belong to the real consecutive lessons, not to an
+      // arbitrary pair created by dragging. Keep their real numbers and times.
+      if (number > 0 &&
+          number < official.length &&
+          day.entries.skip(i + 1).where((e) => e.isLesson).firstOrNull?.key ==
+              official[number].key) {
+        final next = official[number].lesson!;
+        final breakNumber = number;
+        final endMin = MeshDateUtils.minutesFromHhMm(lesson.endTime);
+        final startMin = MeshDateUtils.minutesFromHhMm(next.startTime);
+        final diffMin =
+            (endMin != null && startMin != null && startMin > endMin)
+                ? startMin - endMin
+                : null;
+        final breakMeals = _mealsForBreak(breakNumber, dayMeals);
+
+        if (breakMeals.isNotEmpty ||
+            (s.showBreaks && diffMin != null && diffMin > 0)) {
+          children.add(FrameCell(
               ctrl: ctrl,
-              event: item.custom!,
-              dateIso: iso,
-            ),
-          );
-        }
-        if (i < merged.length - 1) {
-          children.add(SizedBox(height: cardGap));
+              target: FrameTarget.recess,
+              day: date,
+              now: now,
+              number: breakNumber,
+              builder: (frame) {
+                final border = frame == null
+                    ? null
+                    : Border.all(color: frame, width: s.blockBorderWidth);
+                if (breakMeals.isNotEmpty)
+                  return _FoodBreakCard(
+                      border: border,
+                      breakNumber: breakNumber,
+                      startTime: lesson.endTime,
+                      endTime: next.startTime,
+                      minutes: diffMin,
+                      complexes: breakMeals,
+                      onOpenFullMenu: onOpenSchoolFood);
+                return _BreakDividerRow(
+                    border: border,
+                    minutes: diffMin!,
+                    startTime: lesson.endTime,
+                    endTime: next.startTime,
+                    compact: s.compactCards);
+              }));
         }
       }
     }
@@ -878,7 +821,11 @@ class _DayScheduleList extends StatelessWidget {
           14,
           28,
         ),
-        children: children,
+        children: [
+          ...children,
+          NativeWebFallbackFooter(
+              ctrl: ctrl, url: 'https://school.mos.ru/diary/schedules/day/'),
+        ],
       ),
     );
   }
@@ -892,7 +839,9 @@ class _BreakDividerRow extends StatelessWidget {
   final String endTime;
   final bool compact;
 
+  final Border? border;
   const _BreakDividerRow({
+    this.border,
     required this.minutes,
     required this.startTime,
     required this.endTime,
@@ -903,7 +852,11 @@ class _BreakDividerRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted =
         Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.8);
-    return Padding(
+    return Container(
+      decoration: border == null
+          ? null
+          : BoxDecoration(
+              border: border, borderRadius: BorderRadius.circular(14)),
       padding: EdgeInsets.symmetric(
         horizontal: 10,
         vertical: compact ? 5 : 8,
@@ -932,12 +885,54 @@ class _BreakDividerRow extends StatelessWidget {
   }
 }
 
+Future<List<String>?> _editDayOrder(BuildContext context, ScheduleDay day) {
+  final draft = List.of(day.entries);
+  return showModalBottomSheet<List<String>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => StatefulBuilder(
+          builder: (context, update) => FractionallySizedBox(
+              heightFactor: .82,
+              child: Column(children: [
+                const ListTile(
+                    title: Text('Свой порядок на этот день'),
+                    subtitle: Text(
+                        'Перетаскивайте за ручку. Время занятий не изменится.')),
+                Expanded(
+                    child: ReorderableListView.builder(
+                        buildDefaultDragHandles: false,
+                        itemCount: draft.length,
+                        onReorder: (from, to) => update(() {
+                              draft.insert(to > from ? to - 1 : to,
+                                  draft.removeAt(from));
+                            }),
+                        itemBuilder: (_, i) => ListTile(
+                            key: ValueKey(draft[i].key),
+                            title: Text(draft[i].title),
+                            subtitle: Text(draft[i].time),
+                            trailing: ReorderableDragStartListener(
+                                index: i,
+                                child: const Padding(
+                                    padding: EdgeInsets.all(10),
+                                    child: Icon(Icons.drag_handle)))))),
+                SafeArea(
+                    top: false,
+                    child: FilledButton(
+                        onPressed: () => Navigator.pop(
+                            sheet, draft.map((e) => e.key).toList()),
+                        child: const Text('Сохранить порядок'))),
+              ]))));
+}
+
 class _LessonCard extends StatelessWidget {
   final AppController ctrl;
   final int indexNumber;
   final LessonItem lesson;
   final ({String text, double? progress})? liveStatus;
   final VoidCallback? onHideExtra;
+  final Color? frame;
+  final bool emphasizeTime;
 
   const _LessonCard({
     required this.ctrl,
@@ -945,25 +940,9 @@ class _LessonCard extends StatelessWidget {
     required this.lesson,
     this.liveStatus,
     this.onHideExtra,
+    this.frame,
+    this.emphasizeTime = false,
   });
-
-  Future<void> _copyTeacher(BuildContext context) async {
-    await Clipboard.setData(ClipboardData(text: lesson.teacherName));
-    if (!context.mounted) return;
-    final staffUrl = ctrl.settings.schoolStaffUrl.trim();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          staffUrl.isNotEmpty
-              ? 'Скопировано: ${lesson.teacherName} · открываю сайт школы'
-              : 'Скопировано: ${lesson.teacherName}',
-        ),
-      ),
-    );
-    if (staffUrl.isNotEmpty) {
-      await launchExternalUrl(context, staffUrl);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -971,8 +950,10 @@ class _LessonCard extends StatelessWidget {
     final AppSettings s = ctrl.settings;
     final tests = lesson.testMaterials;
     final secondaries = lesson.secondaryMaterials;
-    final controlLabel = lesson.controlBadgeLabel;
-    final sourceLabel = lesson.sourceBadgeLabel;
+    final controlLabel =
+        s.showsBadge(DiaryBadge.test) ? lesson.controlBadgeLabel : null;
+    final sourceLabel =
+        s.showsBadge(DiaryBadge.source) ? lesson.sourceBadgeLabel : null;
     final pad = s.compactCards ? 11.0 : 14.0;
     final radius = s.cardRadius.clamp(10.0, 26.0);
 
@@ -985,7 +966,8 @@ class _LessonCard extends StatelessWidget {
 
     final showCdzRow =
         s.showCdzButtons && (tests.isNotEmpty || secondaries.isNotEmpty);
-    final showCountersFallback = !showCdzRow &&
+    final showCountersFallback = s.showsBadge(DiaryBadge.cdzCounts) &&
+        !showCdzRow &&
         (lesson.hwCountExecute > 0 || lesson.hwCountLearn > 0);
     final hasPinnedForSubject = s.showPinnedFilesOnCard &&
         !lesson.isExtraEvent &&
@@ -1000,7 +982,7 @@ class _LessonCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: MeshTheme.blockShape(
         s,
-        highlighted: liveStatus != null,
+        frame: frame,
         radiusOverride: radius,
       ),
       child: InkWell(
@@ -1033,13 +1015,18 @@ class _LessonCard extends StatelessWidget {
                         Text(
                           '${lesson.startTime}–${lesson.endTime}',
                           style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: cs.onSurfaceVariant,
+                            fontSize: emphasizeTime ? 15 : 12.5,
+                            fontWeight: emphasizeTime
+                                ? FontWeight.w900
+                                : FontWeight.w500,
+                            color: emphasizeTime
+                                ? cs.primary
+                                : cs.onSurfaceVariant,
                           ),
                         ),
                       ],
-                      if (lesson.linkToJoin.isNotEmpty) ...[
+                      if (s.showsBadge(DiaryBadge.remote) &&
+                          lesson.linkToJoin.isNotEmpty) ...[
                         const SizedBox(width: 6),
                         Icon(
                           Icons.videocam_outlined,
@@ -1048,14 +1035,17 @@ class _LessonCard extends StatelessWidget {
                         ),
                       ],
                       const Spacer(),
-                      if (lesson.isCanceled)
+                      if (s.showsBadge(DiaryBadge.canceled) &&
+                          lesson.isCanceled)
                         _MiniTag(label: 'Отменён', color: cs.error)
-                      else if (lesson.isMissed)
+                      else if (s.showsBadge(DiaryBadge.missed) &&
+                          lesson.isMissed)
                         const _MiniTag(
                           label: 'Пропуск',
                           color: MeshTheme.markThree,
                         )
-                      else if (lesson.room.isNotEmpty)
+                      else if (s.showsBadge(DiaryBadge.room) &&
+                          lesson.room.isNotEmpty)
                         Flexible(
                           child: Text(
                             lesson.room,
@@ -1118,10 +1108,12 @@ class _LessonCard extends StatelessWidget {
                             ],
                             if (s.showTeacher && teacherDisplay.isNotEmpty) ...[
                               const SizedBox(height: 5),
-                              if (lesson.isReplacement)
+                              if (s.showsBadge(DiaryBadge.replacement) &&
+                                  lesson.isReplacement)
                                 InkWell(
                                   borderRadius: BorderRadius.circular(8),
-                                  onTap: () => _copyTeacher(context),
+                                  onTap: () => copyTeacherName(
+                                      context, ctrl, lesson.teacherName),
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
@@ -1179,7 +1171,8 @@ class _LessonCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (lesson.marks.isNotEmpty) ...[
+                      if (s.showsBadge(DiaryBadge.lessonMarks) &&
+                          lesson.marks.isNotEmpty) ...[
                         const SizedBox(width: 8),
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1232,7 +1225,8 @@ class _LessonCard extends StatelessWidget {
                             color: cs.onSurfaceVariant,
                           ),
                         ),
-                        if (lesson.homeworkDone) ...[
+                        if (s.showsBadge(DiaryBadge.homeworkDone) &&
+                            lesson.homeworkDone) ...[
                           const SizedBox(width: 6),
                           const Icon(
                             Icons.check_circle_rounded,
@@ -1582,7 +1576,9 @@ class _FoodBreakCard extends StatefulWidget {
   final List<MealComplex> complexes;
   final VoidCallback onOpenFullMenu;
 
+  final Border? border;
   const _FoodBreakCard({
+    this.border,
     required this.breakNumber,
     required this.startTime,
     required this.endTime,
@@ -1615,7 +1611,8 @@ class _FoodBreakCardState extends State<_FoodBreakCard> {
           decoration: BoxDecoration(
             color: foodTint.withValues(alpha: 0.09),
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: foodTint.withValues(alpha: 0.30)),
+            border: widget.border ??
+                Border.all(color: foodTint.withValues(alpha: 0.30)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1748,78 +1745,6 @@ class _FoodBreakCardState extends State<_FoodBreakCard> {
   }
 }
 
-class _AfterLessonsHeader extends StatelessWidget {
-  final bool hasMeshExtras;
-  final VoidCallback onAddEvent;
-  final VoidCallback? onHideAllMeshExtras;
-
-  const _AfterLessonsHeader({
-    required this.hasMeshExtras,
-    required this.onAddEvent,
-    this.onHideAllMeshExtras,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 2, 8),
-      child: Row(
-        children: [
-          Icon(
-            Icons.event_note_rounded,
-            size: 15,
-            color: cs.onSurfaceVariant,
-          ),
-          const SizedBox(width: 6),
-          Text(
-            'ПОСЛЕ УРОКОВ',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.5,
-              color: cs.onSurfaceVariant,
-            ),
-          ),
-          const Spacer(),
-          if (hasMeshExtras && onHideAllMeshExtras != null)
-            InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: onHideAllMeshExtras,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                child: Text(
-                  'Скрыть МЭШ',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          const SizedBox(width: 4),
-          InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: onAddEvent,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              child: Text(
-                '+ Событие',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: cs.primary,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _CustomEventScheduleCard extends StatelessWidget {
   final AppController ctrl;
   final CustomEvent event;
@@ -1829,70 +1754,26 @@ class _CustomEventScheduleCard extends StatelessWidget {
     required this.ctrl,
     required this.event,
     required this.dateIso,
+    this.frame,
   });
+  final Color? frame;
 
-  void _showActions(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-              child: Text(
-                event.title,
-                style: const TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            ListTile(
-              leading: Icon(Icons.edit_outlined, color: cs.primary),
-              title: const Text('Редактировать событие и уведомление'),
-              onTap: () {
-                Navigator.pop(ctx);
-                showCustomEventEditorSheet(context, ctrl, existing: event);
-              },
-            ),
-            if (event.isRecurring)
-              ListTile(
-                leading: Icon(
-                  Icons.event_busy_outlined,
-                  color: cs.onSurfaceVariant,
-                ),
-                title: const Text('Убрать только на этот день'),
-                subtitle: const Text(
-                  'Остальные дни в расписании сохранятся',
-                  style: TextStyle(fontSize: 12),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ctrl.skipCustomEventOccurrence(event.id, dateIso);
-                },
-              ),
-            ListTile(
-              leading: Icon(Icons.delete_outline_rounded, color: cs.error),
-              title: Text(
-                event.isRecurring
-                    ? 'Удалить всю серию событий'
-                    : 'Удалить событие',
-                style: TextStyle(color: cs.error, fontWeight: FontWeight.w600),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                ctrl.deleteCustomEvent(event.id);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _skip(BuildContext context) async {
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                title: const Text('Убрать событие только на этот день?'),
+                content: Text(
+                    '${event.title} · ${MeshDateUtils.formatRuDate(dateIso)}. Остальные дни серии сохранятся.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Отмена')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Убрать'))
+                ]));
+    if (ok == true) await ctrl.skipCustomEventOccurrence(event.id, dateIso);
   }
 
   @override
@@ -1905,13 +1786,12 @@ class _CustomEventScheduleCard extends StatelessWidget {
 
     return Card(
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
+      shape: frame != null ? MeshTheme.blockShape(s, frame: frame) : RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(radius),
         side: BorderSide(color: tint.withValues(alpha: 0.42)),
       ),
       child: InkWell(
         onTap: () => showCustomEventEditorSheet(context, ctrl, existing: event),
-        onLongPress: () => _showActions(context),
         child: IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1961,18 +1841,13 @@ class _CustomEventScheduleCard extends StatelessWidget {
                               ),
                             ),
                           const SizedBox(width: 4),
-                          InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: () => _showActions(context),
-                            child: Padding(
-                              padding: const EdgeInsets.all(2),
-                              child: Icon(
-                                Icons.more_horiz_rounded,
-                                size: 18,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
+                          if (event.isRecurring)
+                            IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: 'Убрать только на этот день',
+                                icon: const Icon(Icons.event_busy_outlined,
+                                    size: 18),
+                                onPressed: () => _skip(context)),
                         ],
                       ),
                       const SizedBox(height: 6),

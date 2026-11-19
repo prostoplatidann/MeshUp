@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'native_sections.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
-import '../widgets/pinned_materials_widgets.dart';
 import 'olympiads_screen.dart';
 
 IconData iconForSchoolTile(SchoolTileId tile) {
@@ -22,14 +22,10 @@ IconData iconForSchoolTile(SchoolTileId tile) {
       return Icons.auto_awesome_outlined;
     case SchoolTileId.subgroups:
       return Icons.groups_2_outlined;
-    case SchoolTileId.attendance:
-      return Icons.badge_outlined;
     case SchoolTileId.classRating:
       return Icons.leaderboard_rounded;
     case SchoolTileId.finalMarks:
       return Icons.verified_outlined;
-    case SchoolTileId.meshLibrary:
-      return Icons.local_library_outlined;
     case SchoolTileId.testAndExams:
       return Icons.fact_check_outlined;
     case SchoolTileId.projectWorks:
@@ -123,7 +119,7 @@ Future<void> showSchoolTilesCustomizerSheet(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
                   children: [
                     Text(
-                      'АКТИВНЫЕ ПЛИТКИ (УДЕРЖИВАЙТЕ ДЛЯ ПЕРЕСТАНОВКИ)',
+                      'АКТИВНЫЕ ПЛИТКИ (ПЕРЕТАЩИТЕ ЗА ЗНАЧОК ≡)',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
@@ -150,6 +146,7 @@ Future<void> showSchoolTilesCustomizerSheet(
                         clipBehavior: Clip.antiAlias,
                         child: ReorderableListView.builder(
                           shrinkWrap: true,
+                          buildDefaultDragHandles: false,
                           physics: const NeverScrollableScrollPhysics(),
                           itemCount: active.length,
                           onReorder: ctrl.reorderSchoolTiles,
@@ -292,6 +289,8 @@ Future<void> showSchoolTilesCustomizerSheet(
                                 if (i > 0)
                                   Divider(height: 1, color: cs.outlineVariant),
                                 ListTile(
+                                  onTap: () =>
+                                      openNativeSection(ctx, ctrl, tile),
                                   dense: true,
                                   leading: Icon(
                                     iconForSchoolTile(tile),
@@ -396,7 +395,7 @@ class SchoolScreen extends StatelessWidget {
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
         ),
         actions: [
-          IconButton(
+          if (tileWidgets.isNotEmpty) IconButton(
             tooltip: 'Настроить плитки',
             icon: const Icon(Icons.dashboard_customize_outlined),
             onPressed: () => showSchoolTilesCustomizerSheet(context, ctrl),
@@ -413,34 +412,38 @@ class SchoolScreen extends StatelessWidget {
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
-          children: tileWidgets.isEmpty
-              ? [
-                  const SizedBox(height: 56),
-                  Icon(
-                    Icons.dashboard_customize_outlined,
-                    size: 48,
-                    color: cs.onSurfaceVariant.withValues(alpha: 0.6),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Во вкладке «Школа» нет активных плиток',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Center(
-                    child: FilledButton.tonalIcon(
-                      onPressed: () =>
-                          showSchoolTilesCustomizerSheet(context, ctrl),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Добавить плитки'),
-                    ),
-                  ),
-                ]
-              : tileWidgets,
+          children: [
+            if (tileWidgets.isEmpty) ...[
+              const SizedBox(height: 56),
+              Icon(
+                Icons.dashboard_customize_outlined,
+                size: 48,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.6),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Во вкладке «Школа» нет активных плиток',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Center(
+                child: FilledButton.tonalIcon(
+                  onPressed: () =>
+                      showSchoolTilesCustomizerSheet(context, ctrl),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Добавить плитки'),
+                ),
+              ),
+            ] else
+              ...tileWidgets,
+            NativeWebFallbackFooter(
+                ctrl: ctrl,
+                url: 'https://school.mos.ru/diary/school/about-school')
+          ],
         ),
       ),
     );
@@ -767,39 +770,6 @@ class SchoolScreen extends StatelessWidget {
           ],
         );
 
-      case SchoolTileId.finalMarks:
-        return Card(
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            contentPadding:
-                EdgeInsets.symmetric(horizontal: pad, vertical: 4),
-            leading: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: MeshTheme.markFive.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.verified_outlined,
-                color: MeshTheme.markFive,
-                size: 21,
-              ),
-            ),
-            title: Text(
-              tile.title,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-            ),
-            subtitle: Text(
-              tile.subtitle,
-              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-            ),
-            trailing:
-                Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-            onTap: () => showFinalMarksSummarySheet(context, ctrl),
-          ),
-        );
-
       default:
         final url = tile.meshWebUrl;
         if (url == null) return null;
@@ -831,12 +801,7 @@ class SchoolScreen extends StatelessWidget {
             ),
             trailing:
                 Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-            onTap: () => openMeshSectionUrl(
-              context,
-              ctrl,
-              title: tile.title,
-              url: url,
-            ),
+            onTap: () => openNativeSection(context, ctrl, tile),
           ),
         );
     }
@@ -1193,11 +1158,6 @@ class _OlympiadsHubCard extends StatelessWidget {
                 spacing: 7,
                 runSpacing: 7,
                 children: [
-                  _HubShortcutChip(
-                    icon: Icons.event_available_rounded,
-                    label: 'Актуальные',
-                    onTap: () => _openTab(context, 0),
-                  ),
                   _HubShortcutChip(
                     icon: Icons.leaderboard_outlined,
                     label: results.isNotEmpty

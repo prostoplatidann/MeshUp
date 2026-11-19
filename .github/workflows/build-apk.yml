@@ -2,20 +2,55 @@ name: Build MEShUp Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ '**' ]
     paths-ignore:
-      - 'README.md'
+      - '**.md'
+      - 'ИНСТРУКЦИЯ_СБОРКИ.txt'
     tags: [ 'v*' ]
-  pull_request:
-    branches: [ main, master ]
-    paths-ignore:
-      - 'README.md'
   workflow_dispatch:
 
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  verify:
+    name: Analyze and test Flutter
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check Android overlay for branch and tag builds
+        run: python3 -m unittest discover -s android_overlay
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+
+      - name: Static analysis
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter analyze --no-pub --no-fatal-infos 2>&1 | tee /tmp/analyze.log || {
+            msg=$(grep -E 'error •|warning •' /tmp/analyze.log | head -n 20 | sed 's/%/%25/g; s/\r/%0D/g' | tr '\n' '|')
+            echo "::error title=flutter analyze::${msg}"
+            exit 1
+          }
+
+      - name: Run unit tests
+        shell: bash
+        timeout-minutes: 4
+        run: |
+          set -o pipefail
+          flutter test --no-pub --reporter expanded 2>&1 | tee /tmp/test.log || {
+            msg=$({ grep -E -A5 '\[E\]|Expected:|EXCEPTION|The following .* was thrown' /tmp/test.log | head -c 12000; tail -n 2 /tmp/test.log; } | sed 's/%/%25/g; s/\r/%0D/g' | tr '\n' '|')
+            echo "::error title=flutter test::${msg}"
+            exit 1
+          }
+
   build-apk:
     name: Build Release APK
     runs-on: ubuntu-latest
@@ -36,13 +71,10 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Show Flutter & Dart versions
-        run: flutter --version
-
       - name: Generate Android wrapper & apply MEShUp overlay
         run: |
           rm -rf /tmp/fc
-          flutter create --org ru.meshup --project-name meshup_app --platforms=android /tmp/fc
+          flutter create --no-pub --org ru.meshup --project-name meshup_app --platforms=android /tmp/fc
           rm -rf android
           cp -r /tmp/fc/android ./android
           python3 android_overlay/apply_overlay.py
@@ -50,40 +82,38 @@ jobs:
       - name: Install Dart dependencies
         run: flutter pub get
 
-      - name: Static analysis
-        shell: bash
-        run: |
-          set -o pipefail
-          flutter analyze --no-fatal-infos 2>&1 | tee /tmp/analyze.log || {
-            msg=$(grep -E 'error •|warning •' /tmp/analyze.log | head -n 20 | sed 's/%/%25/g; s/\r/%0D/g' | tr '\n' '|')
-            echo "::error title=flutter analyze::${msg}"
-            exit 1
-          }
+      - name: Cache Gradle wrapper, dependencies and build outputs
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+          # Fresh ephemeral runners. Don't start a second Gradle build solely
+          # for post-job cleanup on branch pushes; keep normal cleanup on tags.
+          cache-cleanup: ${{ startsWith(github.ref, 'refs/tags/') && 'on-success' || 'never' }}
 
-      - name: Run unit tests
-        shell: bash
+      - name: Build release APK for Android phones
         run: |
-          set -o pipefail
-          flutter test 2>&1 | tee /tmp/test.log || {
-            msg=$(tail -n 30 /tmp/test.log | sed 's/%/%25/g; s/\r/%0D/g' | tr '\n' '|')
-            echo "::error title=flutter test::${msg}"
-            exit 1
-          }
-
-      - name: Build universal release APK
-        shell: bash
-        run: |
-          set -o pipefail
-          flutter build apk --release 2>&1 | tee /tmp/build.log || {
-            msg=$(tail -n 40 /tmp/build.log | sed 's/%/%25/g; s/\r/%0D/g' | tr '\n' '|')
-            echo "::error title=flutter build apk::${msg}"
-            exit 1
-          }
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            flutter build apk --release --no-pub --target-platform android-arm64,android-arm
+          else
+            flutter build apk --release --no-pub --target-platform android-arm64 --no-tree-shake-icons
+          fi
 
       - name: Prepare APK artifact
         run: |
           mkdir -p release_out
           cp build/app/outputs/flutter-apk/app-release.apk release_out/MEShUp-android-release.apk
+          python3 - <<'PYAPK'
+          import os, zipfile
+          with zipfile.ZipFile('release_out/MEShUp-android-release.apk') as apk:
+              native = {p.split('/')[1] for p in apk.namelist() if p.startswith('lib/') and p.endswith('.so')}
+              abis = {p.split('/')[1] for p in apk.namelist() if p.startswith('lib/') and p.endswith('/libapp.so')}
+          expected = {'arm64-v8a', 'armeabi-v7a'} if os.environ['GITHUB_REF'].startswith('refs/tags/') else {'arm64-v8a'}
+          if abis != expected or native != expected:
+              print(f'::error title=APK architectures::Expected {expected}, found native {native}, Dart AOT {abis}')
+              raise SystemExit(1)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              print('Verified APK ABIs:', ', '.join(sorted(abis)), file=summary)
+          PYAPK
           ls -lh release_out/MEShUp-android-release.apk
 
       - name: Upload APK artifact
@@ -92,10 +122,24 @@ jobs:
           name: MEShUp-APK
           path: release_out/MEShUp-android-release.apk
           if-no-files-found: error
+          compression-level: 1
 
-      - name: Publish GitHub Release on tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  # The APK above is a build artifact, not a published release. Never tag or
+  # publish a release unless both the Dart checks and the APK job succeeded.
+  publish:
+    name: Publish tagged release
+    needs: [verify, build-apk]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MEShUp-APK
+          path: release_out
+      - uses: softprops/action-gh-release@v2
         with:
           files: release_out/MEShUp-android-release.apk
+          fail_on_unmatched_files: true
           generate_release_notes: true

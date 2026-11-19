@@ -274,7 +274,6 @@ class OlympiadParsing {
     'IN_PROGRESS',
     'RUNNING',
     'ACTIVE',
-    'REGISTRATION_OPEN',
     'OPEN',
   };
 
@@ -287,6 +286,7 @@ class OlympiadParsing {
     'NOT_STARTED',
     'WAITING',
     'REGISTRATION_NOT_STARTED',
+    'REGISTRATION_OPEN',
   };
 
   static bool isPendingResultsCode(String statusCode) =>
@@ -334,6 +334,28 @@ class OlympiadParsing {
     if (_activeStatusCodes.contains(code)) return OlympiadLiveState.ongoing;
     if (_upcomingStatusCodes.contains(code)) return OlympiadLiveState.upcoming;
     return OlympiadLiveState.finished;
+  }
+
+  /// Calendar visibility is intentionally more permissive than starting a test.
+  /// Never treat an open registration, a submitted work or a future end date
+  /// alone as permission to start. Check the current time again on tap.
+  static bool isTourActive(
+      {required String startAt,
+      required String finishAt,
+      required String statusCode,
+      String passingState = '',
+      DateTime? now}) {
+    final code = statusCode.trim().toUpperCase();
+    if (_terminalStatusCodes.contains(code) ||
+        code.startsWith('REGISTRATION') ||
+        {'FINISHED', 'FINISHED_TEST', 'UNREGISTERED'}
+            .contains(passingState.toUpperCase())) return false;
+    final at = now ?? DateTime.now(),
+        start = tryParseTimestamp(startAt),
+        end = _parseFinishBound(finishAt);
+    if (start != null && at.isBefore(start) || end != null && !at.isBefore(end))
+      return false;
+    return start != null && end != null || _activeStatusCodes.contains(code);
   }
 
   static String formatStatusLabel(
@@ -635,6 +657,11 @@ class OlympiadDictEntry {
                 : const []));
     final out = <OlympiadDictEntry>[];
     for (final item in raw) {
+      // /years returns integer start years rather than dictionary objects.
+      if (item is int) {
+        out.add(OlympiadDictEntry(id: '$item', name: '$item/${item + 1}'));
+        continue;
+      }
       if (item is! Map) continue;
       final map = Map<String, dynamic>.from(item);
       if (map['deletedAt'] != null &&
@@ -920,6 +947,17 @@ class OlympiadContestItem {
   final bool isMyContest;
   final String source; // 'constuweb' | 'calendar'
   final String place;
+  final String organizer;
+
+  String get organizerLabel {
+    if (organizer.isNotEmpty) return organizer;
+    final name = contestName.toLowerCase();
+    if (name.contains('всош') ||
+        name.contains('всероссийская олимпиада школьников')) return 'ВсОШ';
+    if (RegExp(r'(?:^|\s)мош(?:\s|$)').hasMatch(name) ||
+        name.contains('московская олимпиада школьников')) return 'МОШ';
+    return '';
+  }
 
   const OlympiadContestItem({
     required this.contestId,
@@ -934,6 +972,7 @@ class OlympiadContestItem {
     this.isMyContest = false,
     this.source = 'constuweb',
     this.place = '',
+    this.organizer = '',
   });
 
   bool get isMeshContest =>
@@ -1009,6 +1048,7 @@ class OlympiadContestItem {
       isMyContest: isMyContest ?? this.isMyContest,
       source: source,
       place: place,
+      organizer: organizer,
     );
   }
 
@@ -1040,6 +1080,8 @@ class OlympiadContestItem {
           ? OlympiadParsing.cleanStr(json['source'])
           : 'constuweb',
       place: OlympiadParsing.cleanStr(json['place']),
+      organizer:
+          OlympiadParsing.cleanStr(json['organizerName'] ?? json['organizer']),
     );
   }
 
@@ -1056,6 +1098,7 @@ class OlympiadContestItem {
         'isMyContest': isMyContest,
         'source': source,
         if (place.isNotEmpty) 'place': place,
+        'organizer': organizer,
       };
 
   /// Parses `POST /api/contests/exec/v1/contests/overview` response:
@@ -1153,6 +1196,47 @@ class OlympiadScoreBreakdown {
       };
 }
 
+/// Per-task scores are optional; aggregate counters do not identify individual tasks.
+class OlympiadTaskScore {
+  final String title;
+  final double? points, maximum;
+  final String status;
+  const OlympiadTaskScore(this.title, this.points, this.maximum, this.status);
+  factory OlympiadTaskScore.fromJson(Map json, int number) {
+    final earned = OlympiadParsing.tryDouble(json['mark'] ?? json['score']);
+    final max =
+        OlympiadParsing.tryDouble(json['markScale'] ?? json['maxScore']);
+    final code = OlympiadParsing.cleanStr(json['status']).toUpperCase();
+    final state = switch (code) {
+      'PASSED' || 'CORRECT' => 'Верно',
+      'PARTIAL' || 'PARTIALLY_CORRECT' => 'Частично',
+      'WRONG' || 'INCORRECT' => 'Неверно',
+      _ => earned == null || max == null || max <= 0
+          ? ''
+          : earned >= max
+              ? 'Верно'
+              : earned > 0
+                  ? 'Частично'
+                  : 'Неверно',
+    };
+    return OlympiadTaskScore(
+        OlympiadParsing.cleanStr(json['name'] ?? 'Задание $number'),
+        earned,
+        max,
+        state);
+  }
+  Map<String, dynamic> toJson() => {
+        'name': title,
+        'score': points,
+        'maxScore': maximum,
+        'status': {
+          'Верно': 'CORRECT',
+          'Частично': 'PARTIAL',
+          'Неверно': 'WRONG'
+        }[status]
+      };
+}
+
 class OlympiadResultModel {
   final String resultId;
   final String contestId;
@@ -1169,6 +1253,7 @@ class OlympiadResultModel {
   final String participationStatusCode;
   final String participationStatusName;
   final String participationJustification;
+  final List<OlympiadTaskScore> tasks;
   final bool inPortfolio;
 
   const OlympiadResultModel({
@@ -1188,6 +1273,7 @@ class OlympiadResultModel {
     this.participationStatusName = '',
     this.participationJustification = '',
     this.inPortfolio = false,
+    this.tasks = const [],
   });
 
   bool get isWinner => rewardCode.toUpperCase() == 'WINNER';
@@ -1283,7 +1369,13 @@ class OlympiadResultModel {
     final rawDetails = OlympiadParsing.cleanStr(json['detailsUrl']);
     final safeDetails = OlympiadParsing.sanitizeHttpUrl(rawDetails);
 
+    final tasks = json['tasks'] ?? json['taskResults'];
     return OlympiadResultModel(
+      tasks: [
+        if (tasks is List)
+          for (final (i, task) in tasks.whereType<Map>().indexed)
+            OlympiadTaskScore.fromJson(task, i + 1)
+      ],
       resultId: OlympiadParsing.cleanStr(json['resultId'] ?? json['id']),
       contestId: OlympiadParsing.cleanStr(json['contestId']).isNotEmpty
           ? OlympiadParsing.cleanStr(json['contestId'])
@@ -1322,6 +1414,7 @@ class OlympiadResultModel {
         'participationStatusName': participationStatusName,
         'participationJustification': participationJustification,
         'inPortfolio': inPortfolio,
+        'tasks': tasks.map((t) => t.toJson()).toList(),
       };
 }
 
@@ -1439,6 +1532,7 @@ class OlympiadAppealConfig {
   final String applicationDeadlineDate;
   final bool hasSubmittedAppeal;
   final String appealStatus;
+  final String statement, conclusion;
 
   const OlympiadAppealConfig({
     this.applicationDeadline = '',
@@ -1446,6 +1540,8 @@ class OlympiadAppealConfig {
     this.applicationDeadlineDate = '',
     this.hasSubmittedAppeal = false,
     this.appealStatus = '',
+    this.statement = '',
+    this.conclusion = '',
   });
 
   String get effectiveDeadline => applicationDeadlineDate.isNotEmpty
@@ -1455,6 +1551,8 @@ class OlympiadAppealConfig {
   bool get hasAnyInfo =>
       effectiveDeadline.isNotEmpty ||
       conclusionDeadline.isNotEmpty ||
+      statement.isNotEmpty ||
+      conclusion.isNotEmpty ||
       hasSubmittedAppeal ||
       appealStatus.isNotEmpty;
 
@@ -1472,7 +1570,8 @@ class OlympiadAppealConfig {
     var status = OlympiadParsing.cleanStr(json['appealStatus']);
     if (appealResponse != null) {
       final rawSt = OlympiadParsing.cleanStr(
-        appealResponse['status'] ??
+        appealResponse['appealSummaryStatus'] ??
+            appealResponse['status'] ??
             appealResponse['statusName'] ??
             appealResponse['state'] ??
             appealResponse['appealStatus'],
@@ -1485,7 +1584,18 @@ class OlympiadAppealConfig {
       if (rawSt.isNotEmpty) status = rawSt;
     }
 
+    final appeals = appealResponse?['appeals'];
+    final messages = appeals is List ? appeals.whereType<Map>() : const <Map>[];
+    String field(String key) => messages
+        .map((a) => OlympiadParsing.cleanStr(a[key]))
+        .where((s) => s.isNotEmpty)
+        .join('\n');
     return OlympiadAppealConfig(
+      statement: OlympiadParsing.cleanStr(
+          appealResponse?['text'] ?? json['statement'] ?? field('text')),
+      conclusion: OlympiadParsing.cleanStr(appealResponse?['conclusion'] ??
+          json['conclusion'] ??
+          field('conclusion')),
       applicationDeadline: OlympiadParsing.cleanStr(
         json['appealApplicationDeadline'] ?? json['applicationDeadline'],
       ),
@@ -1507,6 +1617,8 @@ class OlympiadAppealConfig {
         'applicationDeadlineDate': applicationDeadlineDate,
         'hasSubmittedAppeal': hasSubmittedAppeal,
         'appealStatus': appealStatus,
+        'statement': statement,
+        'conclusion': conclusion,
       };
 }
 
@@ -1522,6 +1634,16 @@ class OlympiadContestDetail {
   final List<String> subjectIds;
   final String stageCode;
   final String levelCode;
+  final bool resultUnavailable;
+  final List<OlympiadContestItem> registrations;
+  final String organizer;
+  final String registrationFrom;
+  final String registrationTo;
+  final String duration;
+  final String regulation;
+  final String recommendation;
+  final String entryCode;
+  final String launchUrl;
   final String coverage;
   final String groupId;
   final String descriptionRaw;
@@ -1543,6 +1665,16 @@ class OlympiadContestDetail {
     this.subjectIds = const [],
     this.stageCode = '',
     this.levelCode = '',
+    this.resultUnavailable = false,
+    this.registrations = const [],
+    this.organizer = '',
+    this.registrationFrom = '',
+    this.registrationTo = '',
+    this.duration = '',
+    this.regulation = '',
+    this.recommendation = '',
+    this.entryCode = '',
+    this.launchUrl = '',
     this.coverage = '',
     this.groupId = '',
     this.descriptionRaw = '',
@@ -1654,12 +1786,34 @@ class OlympiadContestDetail {
           partInfo['teamContest'] == true || json['teamContest'] == true,
       address: OlympiadParsing.cleanStr(partInfo['address'] ?? json['address']),
       subjectIds: readIds(commonInfo['subjectIds'] ?? json['subjectIds']),
-      stageCode:
-          OlympiadParsing.cleanStr(commonInfo['stageCode'] ?? json['stageCode']),
-      levelCode:
-          OlympiadParsing.cleanStr(commonInfo['levelCode'] ?? json['levelCode']),
+      stageCode: OlympiadParsing.cleanStr(
+          commonInfo['stageCode'] ?? json['stageCode']),
+      levelCode: OlympiadParsing.cleanStr(
+          commonInfo['levelCode'] ?? json['levelCode']),
+      resultUnavailable: json['resultUnavailable'] == true,
+      registrations: [
+        if (json['registrations'] is List)
+          for (final r in (json['registrations'] as List).whereType<Map>())
+            OlympiadContestItem.fromJson(Map<String, dynamic>.from(r),
+                isMyContest: true)
+      ],
+      organizer: OlympiadParsing.cleanStr(
+          commonInfo['organizerName'] ?? json['organizer']),
+      registrationFrom: OlympiadParsing.cleanStr(
+          partInfo['registrationStartAt'] ?? json['registrationFrom']),
+      registrationTo: OlympiadParsing.cleanStr(
+          partInfo['registrationFinishAt'] ?? json['registrationTo']),
+      duration: OlympiadParsing.cleanStr(
+          partInfo['durationMinutes'] ?? json['duration']),
+      regulation: OlympiadParsing.cleanStr(
+          addInfo['regulations'] ?? json['regulation']),
+      recommendation: OlympiadParsing.cleanStr(json['recommendation']),
+      entryCode: OlympiadParsing.cleanStr(
+          partInfo['participationCode'] ?? json['entryCode']),
+      launchUrl:
+          OlympiadParsing.cleanStr(partInfo['launchUrl'] ?? json['launchUrl']),
       coverage:
-          OlympiadParsing.cleanStr(commonInfo['coverage'] ?? json['coverage']),
+          OlympiadParsing.cleanStr(json['coverageLabel'] ?? json['coverage']),
       groupId:
           OlympiadParsing.cleanStr(commonInfo['groupId'] ?? json['groupId']),
       descriptionRaw: OlympiadParsing.cleanStr(
@@ -1687,6 +1841,15 @@ class OlympiadContestDetail {
         'subjectIds': subjectIds,
         'stageCode': stageCode,
         'levelCode': levelCode,
+        'resultUnavailable': resultUnavailable,
+        'registrations': registrations.map((r) => r.toJson()).toList(),
+        'organizer': organizer,
+        'registrationFrom': registrationFrom,
+        'registrationTo': registrationTo,
+        'duration': duration,
+        'regulation': regulation,
+        'recommendation': recommendation,
+        // Entry codes and short-lived launch links are never written to disk.
         'coverage': coverage,
         'groupId': groupId,
         'descriptionRaw': descriptionRaw,

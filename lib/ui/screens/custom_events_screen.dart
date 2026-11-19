@@ -29,18 +29,6 @@ class CustomEventsScreen extends StatelessWidget {
               'Мои события',
               style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
             ),
-            actions: [
-              IconButton(
-                tooltip: 'Добавить событие',
-                icon: const Icon(Icons.add_rounded, size: 24),
-                onPressed: () => showCustomEventEditorSheet(
-                  context,
-                  ctrl,
-                  initialDate: ctrl.selectedDate,
-                ),
-              ),
-              const SizedBox(width: 4),
-            ],
           ),
           floatingActionButton: FloatingActionButton.extended(
             onPressed: () => showCustomEventEditorSheet(
@@ -50,7 +38,7 @@ class CustomEventsScreen extends StatelessWidget {
             ),
             icon: const Icon(Icons.add_rounded),
             label: const Text(
-              'Событие',
+              'Добавить событие',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
@@ -484,6 +472,7 @@ Future<void> showCustomEventEditorSheet(
   AppController ctrl, {
   CustomEvent? existing,
   DateTime? initialDate,
+  bool exam = false,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -492,6 +481,7 @@ Future<void> showCustomEventEditorSheet(
     builder: (ctx) => _CustomEventEditorSheet(
       ctrl: ctrl,
       existing: existing,
+      exam: existing?.isExam ?? exam,
       initialDate: initialDate ?? ctrl.selectedDate,
     ),
   );
@@ -501,11 +491,13 @@ class _CustomEventEditorSheet extends StatefulWidget {
   final AppController ctrl;
   final CustomEvent? existing;
   final DateTime initialDate;
+  final bool exam;
 
   const _CustomEventEditorSheet({
     required this.ctrl,
     this.existing,
     required this.initialDate,
+    required this.exam,
   });
 
   @override
@@ -551,7 +543,7 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
     _endTime = ex != null && ex.endTime.isNotEmpty
         ? _parseTime(ex.endTime)
         : const TimeOfDay(hour: 17, minute: 0);
-    _placeAfterLessons = ex?.placeAfterLessons ?? true;
+    _placeAfterLessons = ex?.placeAfterLessons ?? !widget.exam;
     _reminderEnabled =
         ex?.reminderEnabled ?? widget.ctrl.settings.notificationsEnabled;
     _reminderMinutes =
@@ -648,6 +640,7 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
     final event = CustomEvent(
       id: id,
       title: title,
+      isExam: widget.exam,
       place: _placeCtrl.text.trim(),
       note: _noteCtrl.text.trim(),
       startTime: _fmtTime(_startTime),
@@ -696,7 +689,9 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
                 Expanded(
                   child: Text(
                     widget.existing == null
-                        ? 'Новое событие'
+                        ? (widget.exam
+                            ? 'Личный экзамен или событие'
+                            : 'Новое событие')
                         : 'Редактировать событие',
                     style: const TextStyle(
                       fontSize: 18,
@@ -790,7 +785,7 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
               ),
             ),
             const SizedBox(height: 6),
-            SegmentedButton<EventRepeatMode>(
+            if (!widget.exam) SegmentedButton<EventRepeatMode>(
               showSelectedIcon: false,
               segments: const [
                 ButtonSegment(
@@ -943,7 +938,7 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
               ),
               subtitle: const Text(
-                'Выключите, чтобы встроить по времени среди уроков',
+                'Только для режима «С блоком После уроков». В режиме по времени учитывается начало события.',
                 style: TextStyle(fontSize: 11.5),
               ),
               value: _placeAfterLessons,

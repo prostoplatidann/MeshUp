@@ -9,6 +9,7 @@ import '../core/models/app_settings.dart';
 import '../core/models/auth_session.dart';
 import '../core/models/custom_event.dart';
 import '../core/models/mesh_models.dart';
+import '../core/models/native_section.dart';
 import '../core/models/olympiad_models.dart';
 import '../core/models/pinned_material.dart';
 import '../core/services/app_updater_service.dart';
@@ -38,6 +39,118 @@ class AppController extends ChangeNotifier {
   final SettingsService _storage;
   final MeshApiClient _api;
   final AppUpdaterService _updater;
+
+  final _nativeFeeds = <String, SectionSnapshot>{};
+  int _nativeEpoch = 0;
+  List<SchoolVisit> _visits = const [];
+  List<SchoolVisit> get visits => List.unmodifiable(_visits);
+  String visitsAsOf = '';
+  String? visitsError;
+  bool loadingVisits = false;
+  void _resetNativeData() {
+    _nativeEpoch++;
+    _isOlympiadsLoading = false;
+    _isLoadingMoreCatalog = false;
+    _isLoading = false;
+    _nativeFeeds.clear();
+    _visits = const [];
+    visitsAsOf = '';
+    visitsError = null;
+    loadingVisits = false;
+  }
+
+  void _clearChildDiary() {
+    _resetNativeData();
+    _lessonsByDate.clear();
+    _mealsByDate.clear();
+    _subjects = [];
+    _homeworks = [];
+    _historyFrom = null;
+    _mealBalance = null;
+    _loadedWeeks.clear();
+    _loadingWeeks.clear();
+    _prefetchingDays.clear();
+    _virtualMarks.clear();
+    _olympiads = const OlympiadsSnapshot();
+    _olympiadCatalogPage = 0;
+    _olympiadsError = null;
+    _lastSyncedAtMs = 0;
+    _cacheSizeBytes = 0;
+    _scheduleError = null;
+  }
+
+  String _feedKey(MeshFeed f, DateTime date, int group, int page) =>
+      '${_profile?.profileId}:${activeChild?.id}:${activeChild?.contingentGuid}:${f.name}:$group:$page:'
+      '${const {
+        MeshFeed.ranking,
+        MeshFeed.subjectRanks,
+        MeshFeed.rankHistory,
+        MeshFeed.lessonMaterials,
+        MeshFeed.dayControls
+      }.contains(f) ? MeshDateUtils.toIsoDate(date) : ''}';
+  SectionSnapshot? cachedFeed(MeshFeed f, DateTime date, int group, int page) =>
+      _nativeFeeds[_feedKey(f, date, group, page)];
+  Future<void> refreshNativeFeed(
+      MeshFeed feed, DateTime date, int group, int page) async {
+    final s = _session, child = activeChild, epoch = _nativeEpoch;
+    if (s == null || child == null)
+      throw const MeshApiException('Профиль ещё не загружен');
+    final key = _feedKey(feed, date, group, page);
+    final rows = feed == MeshFeed.help
+        ? meshHelpEntries
+        : s.isDemo
+            ? DemoData.nativeFeed(feed, date, group)
+            : await _api.fetchNativeFeed(s, child, feed,
+                date: date, groupId: group, page: page);
+    if (epoch != _nativeEpoch || key != _feedKey(feed, date, group, page))
+      return;
+    _nativeFeeds.remove(key);
+    _nativeFeeds[key] = SectionSnapshot(
+        rows.where((r) => r.title.isNotEmpty).toList(),
+        DateTime.now().millisecondsSinceEpoch);
+    if (_nativeFeeds.length > 72) _nativeFeeds.remove(_nativeFeeds.keys.first);
+    notifyListeners();
+    if (!s.isDemo) await _persistCache();
+  }
+
+  Future<List<GiftRecipient>> giftRecipients() async {
+    final s = _session, child = activeChild, epoch = _nativeEpoch;
+    if (s == null || child == null)
+      throw const MeshApiException('Требуется вход в МЭШ');
+    if (s.isDemo) return const [GiftRecipient(1, 'Демо-одноклассник')];
+    final list = await _api.fetchGiftRecipients(s, child);
+    if (epoch != _nativeEpoch || child.id != activeChild?.id) return [];
+    return list;
+  }
+
+  Future<void> refreshSchoolVisits() async {
+    final s = _session, child = activeChild, epoch = _nativeEpoch;
+    if (s == null ||
+        child == null ||
+        loadingVisits ||
+        !_settings.showProfileSchoolPassPill) return;
+    final today = DateTime.now();
+    loadingVisits = true;
+    visitsError = null;
+    notifyListeners();
+    try {
+      final fresh = s.isDemo
+          ? DemoData.schoolVisits(today)
+          : await _api.fetchSchoolVisits(s, child, today);
+      if (epoch != _nativeEpoch || child.id != activeChild?.id) return;
+      _visits = fresh;
+      visitsAsOf = MeshDateUtils.toIsoDate(today);
+      if (!s.isDemo) await _persistCache();
+    } catch (_) {
+      if (epoch == _nativeEpoch)
+        visitsError = 'Не удалось обновить проходы в школу';
+    } finally {
+      if (epoch == _nativeEpoch) {
+        loadingVisits = false;
+        notifyListeners();
+      }
+    }
+  }
 
   AppSettings _settings = const AppSettings();
   AuthSession? _session;
@@ -241,18 +354,63 @@ class AppController extends ChangeNotifier {
   String get selectedIso => MeshDateUtils.toIsoDate(_selectedDate);
 
   List<HomeworkItem> get homeworks => _homeworks;
+  DateTime? _historyFrom;
+  DateTime get homeworkHistoryFrom =>
+      _historyFrom ??
+      MeshDateUtils.dateOnly(DateTime.now()).subtract(const Duration(days: 2));
+
+  Future<void> loadEarlierHomework() async {
+    final s = _session, child = activeChild, epoch = _nativeEpoch;
+    if (s == null || child == null || s.isDemo) return;
+    final end = homeworkHistoryFrom.subtract(const Duration(days: 1));
+    final start = end.subtract(const Duration(days: 27));
+    final fetched = await _api.fetchHomeworks(s,
+        studentId: child.id,
+        from: MeshDateUtils.toIsoDate(start),
+        to: MeshDateUtils.toIsoDate(end));
+    if (epoch != _nativeEpoch) return;
+    _historyFrom = start;
+    _homeworks = _mergeHomework(fetched, _homeworks);
+    notifyListeners();
+    await _persistCache();
+  }
+
+  List<HomeworkItem> _mergeHomework(
+          Iterable<HomeworkItem> older, Iterable<HomeworkItem> fresh) =>
+      {
+        for (final h in [...older, ...fresh])
+          (h.id.isNotEmpty
+              ? h.id
+              : '${h.subjectId}/${h.dueDate}/${h.description}'): h
+      }.values.toList();
 
   /// Counts ONLY current & upcoming incomplete assignments (today and forward) —
   /// never inflates the tab badge with old past-week homework.
   int get pendingHomeworksCount {
-    final todayIso = MeshDateUtils.toIsoDate(DateTime.now());
-    return _homeworks
-        .where((h) => !h.isDone && h.dueDate.compareTo(todayIso) >= 0)
-        .length;
+    return homeworks.where(HomeworkView(DateTime.now()).pending).length;
   }
 
   List<SubjectMarksSummary> get subjects => _subjects;
   MealBalance? get mealBalance => _mealBalance;
+
+  Iterable<LessonItem> get cachedLessons =>
+      _lessonsByDate.values.expand((day) => day);
+
+  Map<String, List<String>> _dayOrders = {};
+  String get dayOrderOwner =>
+      isDemo ? 'demo' : '${_profile?.profileId}:${activeChild?.id}';
+  List<String> orderForDay(String iso) =>
+      _dayOrders['$dayOrderOwner/$iso'] ?? const [];
+  Future<void> setDayOrder(String owner, String iso, List<String> keys) async {
+    if (owner != dayOrderOwner || activeChild == null) return;
+    final key = '$owner/$iso';
+    final next = Map.of(_dayOrders)..remove(key);
+    if (keys.isNotEmpty) next[key] = List.of(keys);
+    if (next.length > 120) next.remove(next.keys.first);
+    _dayOrders = next;
+    notifyListeners();
+    await _storage.saveDayOrders(next);
+  }
 
   List<LessonItem> lessonsForDate(String isoDate) {
     final raw = _lessonsByDate[isoDate] ?? const [];
@@ -286,17 +444,15 @@ class AppController extends ChangeNotifier {
       _virtualMarks.values.any((list) => list.isNotEmpty);
 
   int get _effectiveStudentId {
-    final fromProf = _profile?.effectiveStudentId ?? 0;
-    if (fromProf > 0) return fromProf;
+    final p = _profile;
+    if (p != null) return p.effectiveStudentId;
     final s = _session;
     if (s == null) return 0;
     return s.studentId > 0 ? s.studentId : s.profileId;
   }
 
   String get _effectiveGuid {
-    final fromProf = _profile?.effectiveGuid ?? '';
-    if (fromProf.isNotEmpty) return fromProf;
-    return _session?.personGuid ?? '';
+    return _profile?.effectiveGuid ?? _session?.personGuid ?? '';
   }
 
   Future<void> init() async {
@@ -305,10 +461,12 @@ class AppController extends ChangeNotifier {
       _storage.loadCustomEvents(),
       _storage.loadTrackedOlympiads(),
       _storage.loadPinnedMaterials(),
+      _storage.loadDayOrders(),
     ]);
     _customEvents = localLists[0] as List<CustomEvent>;
     _trackedOlympiads = localLists[1] as List<TrackedOlympiad>;
     _pinnedMaterials = localLists[2] as List<PinnedMaterial>;
+    _dayOrders = localLists[3] as Map<String, List<String>>;
 
     // Load security & OS status in parallel for instant startup
     final secResults = await Future.wait<Object?>([
@@ -332,15 +490,20 @@ class AppController extends ChangeNotifier {
       } else {
         if (_settings.offlineCacheEnabled) {
           final cache = await _storage.loadCache();
-          _profile = cache.profile;
-          _lessonsByDate.addAll(cache.lessonsByDate);
-          _homeworks = cache.homeworks;
-          _subjects = cache.subjects;
-          _mealsByDate.addAll(cache.mealsByDate);
-          _mealBalance = cache.mealBalance;
-          _olympiads = cache.olympiads;
-          _lastSyncedAtMs = cache.updatedAtMs;
-          _cacheSizeBytes = cache.sizeBytes;
+          if (cache.matchesSession(_session!)) {
+            _profile = cache.profile;
+            _nativeFeeds.addAll(cache.nativeFeeds);
+            _visits = cache.visits;
+            visitsAsOf = cache.visitsAsOf;
+            _lessonsByDate.addAll(cache.lessonsByDate);
+            _homeworks = cache.homeworks;
+            _subjects = cache.subjects;
+            _mealsByDate.addAll(cache.mealsByDate);
+            _mealBalance = cache.mealBalance;
+            _olympiads = cache.olympiads;
+            _lastSyncedAtMs = cache.updatedAtMs;
+            _cacheSizeBytes = cache.sizeBytes;
+          }
         }
         unawaited(
           NativeBridge.syncSessionCookies(
@@ -368,6 +531,8 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> updateSettings(AppSettings next) async {
+    final passEnabled =
+        !_settings.showProfileSchoolPassPill && next.showProfileSchoolPassPill;
     final foodToggledOn = !_settings.food.enabled && next.food.enabled;
     final secureChanged = _settings.hideInRecents != next.hideInRecents;
     final notifChanged =
@@ -390,6 +555,7 @@ class AppController extends ChangeNotifier {
     } else if (cacheEnabled && isAuthenticated && !isDemo) {
       unawaited(_persistCache(markSyncedNow: false));
     }
+    if (passEnabled) unawaited(refreshSchoolVisits());
     if (foodToggledOn && isAuthenticated && !isDemo) {
       unawaited(_loadMealsForWeek(_selectedDate));
     }
@@ -647,6 +813,7 @@ class AppController extends ChangeNotifier {
       notifyListeners();
     }
 
+    final epoch = _nativeEpoch;
     try {
       final guid = _effectiveGuid;
       final fresh = await _api.fetchOlympiadsSnapshot(
@@ -654,7 +821,7 @@ class AppController extends ChangeNotifier {
         personGuid: guid,
         previous: _olympiads,
       );
-      if (_session?.token != s.token) return;
+      if (epoch != _nativeEpoch || _session?.token != s.token) return;
       _olympiads = fresh;
       _olympiadCatalogPage = 0;
       if (!fresh.contestsAvailable &&
@@ -673,8 +840,10 @@ class AppController extends ChangeNotifier {
             'Не удалось обновить олимпиады МЭШ. Проверьте подключение к сети.';
       }
     } finally {
-      _isOlympiadsLoading = false;
-      notifyListeners();
+      if (epoch == _nativeEpoch) {
+        _isOlympiadsLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -687,6 +856,7 @@ class AppController extends ChangeNotifier {
       return;
     }
 
+    final epoch = _nativeEpoch;
     _isLoadingMoreCatalog = true;
     notifyListeners();
     try {
@@ -694,9 +864,9 @@ class AppController extends ChangeNotifier {
       final res = await _api.fetchContestsOverview(
         s,
         pageNumber: nextPage,
-        pageSize: 50,
+        pageSize: 10,
       );
-      if (_session?.token != s.token) return;
+      if (epoch != _nativeEpoch || _session?.token != s.token) return;
       if (res.ok && res.items.isNotEmpty) {
         final seen = <String>{
           for (final c in _olympiads.catalogContests) c.contestId,
@@ -709,21 +879,62 @@ class AppController extends ChangeNotifier {
         _olympiadCatalogPage = nextPage;
         _olympiads = _olympiads.copyWith(
           catalogContests: appended,
-          catalogTotal:
-              res.total >= appended.length ? res.total : appended.length,
+          catalogTotal: appended.length > _olympiads.catalogContests.length &&
+                  res.total >= appended.length
+              ? res.total
+              : appended.length,
         );
         unawaited(_persistCache());
       } else if (res.ok && res.items.isEmpty) {
         _olympiads = _olympiads.copyWith(
           catalogTotal: _olympiads.catalogContests.length,
         );
+      } else {
+        _olympiadsError = 'Не удалось загрузить следующую страницу каталога';
       }
     } catch (_) {
-      // Keep current catalog intact on transient network failure.
+      if (epoch == _nativeEpoch)
+        _olympiadsError = 'Не удалось загрузить следующую страницу каталога';
     } finally {
-      _isLoadingMoreCatalog = false;
-      notifyListeners();
+      if (epoch == _nativeEpoch) {
+        _isLoadingMoreCatalog = false;
+        notifyListeners();
+      }
     }
+  }
+
+  Future<bool> refreshContestRegistrations(
+      Iterable<OlympiadContestItem> catalog) async {
+    final s = _session, epoch = _nativeEpoch;
+    if (s == null || s.isDemo) return true;
+    final rows = catalog.where((c) => c.isMeshContest).toList();
+    final updates = <String, OlympiadContestItem?>{};
+    var complete = true;
+    for (var i = 0; i < rows.length; i += 4) {
+      if (epoch != _nativeEpoch) return false;
+      await Future.wait(rows.skip(i).take(4).map((c) async {
+        try {
+          updates[c.contestId] = await _api.isContestRegistered(s, c.contestId)
+              ? c.copyWith(isMyContest: true)
+              : null;
+        } catch (_) {
+          complete = false;
+        }
+      }));
+    }
+    if (epoch != _nativeEpoch || _session?.token != s.token) return false;
+    final merged = {for (final c in _olympiads.myContests) c.contestId: c};
+    for (final e in updates.entries) {
+      if (e.value == null) {
+        merged.remove(e.key);
+      } else {
+        merged[e.key] = e.value!;
+      }
+    }
+    _olympiads = _olympiads.copyWith(myContests: merged.values.toList());
+    notifyListeners();
+    await _persistCache();
+    return complete;
   }
 
   Future<OlympiadContestDetail?> loadContestDetail(
@@ -733,6 +944,7 @@ class AppController extends ChangeNotifier {
     if (contestId.isEmpty || !OlympiadParsing.isSafePathSegmentId(contestId)) {
       return null;
     }
+    final epoch = _nativeEpoch;
     final cached = _olympiads.cachedDetails[contestId];
     final s = _session;
     if (s == null || !s.isAuthenticated) return cached;
@@ -744,14 +956,15 @@ class AppController extends ChangeNotifier {
 
     try {
       final detail = await _api.fetchContestDetail(s, contestId);
-      if (_session?.token == s.token) {
-        _olympiads = _olympiads.withCachedDetail(detail);
-        notifyListeners();
-        unawaited(_persistCache());
-      }
+      if (epoch != _nativeEpoch || _session?.token != s.token) return null;
+      _olympiads = _olympiads.withCachedDetail(detail);
+      notifyListeners();
+      unawaited(_persistCache());
       return detail;
     } catch (_) {
-      return cached;
+      return epoch == _nativeEpoch && _session?.token == s.token
+          ? cached
+          : null;
     }
   }
 
@@ -785,9 +998,6 @@ class AppController extends ChangeNotifier {
       );
       if (resolved != null && resolved.isNotEmpty) return resolved;
     } catch (_) {}
-    if (OlympiadParsing.isSafePathSegmentId(contestId)) {
-      return 'https://school.mos.ru/contests/$contestId/result';
-    }
     return null;
   }
 
@@ -936,6 +1146,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> clearOfflineCache() async {
+    _resetNativeData();
     await _storage.clearCache();
     _cacheSizeBytes = 0;
     notifyListeners();
@@ -980,6 +1191,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> enterDemoMode() async {
+    _resetNativeData();
     _session = AuthSession(
       token: 'demo',
       isDemo: true,
@@ -1000,6 +1212,10 @@ class AppController extends ChangeNotifier {
 
   void _populateDemoData(DateTime anchor) {
     _profile = DemoData.profile();
+    final now = DateTime.now();
+    _lastSyncedAtMs = now.millisecondsSinceEpoch;
+    _visits = DemoData.schoolVisits(now);
+    visitsAsOf = MeshDateUtils.toIsoDate(now);
     _lessonsByDate
       ..clear()
       ..addAll(DemoData.weekLessons(anchor));
@@ -1034,26 +1250,12 @@ class AppController extends ChangeNotifier {
         profileId: prof.profileId > 0 ? prof.profileId : newSession.profileId,
         role: prof.role,
         studentId: prof.effectiveStudentId,
-        personGuid: prof.effectiveGuid.isNotEmpty
-            ? prof.effectiveGuid
-            : newSession.personGuid,
+        personGuid: prof.effectiveGuid,
       );
+      _clearChildDiary();
       _session = enriched;
       _profile = prof;
-      _lessonsByDate.clear();
-      _mealsByDate.clear();
-      _homeworks = [];
-      _subjects = [];
-      _mealBalance = null;
-      _olympiads = const OlympiadsSnapshot();
-      _olympiadsError = null;
-      _olympiadCatalogPage = 0;
-      _lastSyncedAtMs = 0;
-      _cacheSizeBytes = 0;
-      _loadedWeeks.clear();
-      _loadingWeeks.clear();
-      _prefetchingDays.clear();
-      _virtualMarks.clear();
+      await _storage.clearCache();
       await _storage.saveSession(enriched);
       unawaited(
         NativeBridge.syncSessionCookies(
@@ -1073,23 +1275,10 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _clearChildDiary();
     _session = null;
     _profile = null;
-    _lessonsByDate.clear();
-    _loadedWeeks.clear();
-    _loadingWeeks.clear();
-    _prefetchingDays.clear();
-    _homeworks = [];
-    _subjects = [];
-    _mealsByDate.clear();
-    _mealBalance = null;
-    _olympiads = const OlympiadsSnapshot();
     _demoTrackedOlympiads = [];
-    _isOlympiadsLoading = false;
-    _isLoadingMoreCatalog = false;
-    _olympiadCatalogPage = 0;
-    _olympiadsError = null;
-    _virtualMarks.clear();
     _authExpiredNotice = false;
     _isOfflineBanner = false;
     _isAppLocked = false;
@@ -1112,26 +1301,17 @@ class AppController extends ChangeNotifier {
     final p = _profile;
     if (p == null || index < 0 || index >= p.children.length) return;
     if (index == p.selectedChildIndex) return;
+    _clearChildDiary();
+    final epoch = _nativeEpoch;
     _profile = p.copyWith(selectedChildIndex: index);
     final child = _profile!.activeChild;
-    if (_session != null && child != null) {
-      _session = _session!.copyWith(
-        studentId: child.id,
-        personGuid: child.contingentGuid,
-      );
-      await _storage.saveSession(_session);
-    }
-    _lessonsByDate.clear();
-    _mealsByDate.clear();
-    _olympiads = const OlympiadsSnapshot();
-    _olympiadCatalogPage = 0;
-    _olympiadsError = null;
-    _loadedWeeks.clear();
-    _loadingWeeks.clear();
-    _prefetchingDays.clear();
-    _virtualMarks.clear();
-    _scheduleError = null;
+    _session = _session?.copyWith(
+        studentId: child?.id ?? 0, personGuid: child?.contingentGuid ?? '');
     notifyListeners();
+    await _storage.clearCache();
+    if (epoch != _nativeEpoch) return;
+    await _storage.saveSession(_session);
+    if (epoch != _nativeEpoch) return;
     await refreshAll(skipProfileReload: true);
   }
 
@@ -1184,6 +1364,7 @@ class AppController extends ChangeNotifier {
       return;
     }
 
+    var epoch = _nativeEpoch;
     _isLoading = true;
     _lastError = null;
     _scheduleError = null;
@@ -1191,13 +1372,21 @@ class AppController extends ChangeNotifier {
 
     try {
       if (!skipProfileReload || _profile == null || _effectiveGuid.isEmpty) {
-        final prevChildIdx = _profile?.selectedChildIndex ?? 0;
+        final oldChild = activeChild;
         final freshProfile = await _api.fetchProfile(s);
-        final safeIdx = freshProfile.children.isEmpty
-            ? 0
-            : prevChildIdx.clamp(0, freshProfile.children.length - 1);
-        _profile = freshProfile.copyWith(selectedChildIndex: safeIdx);
-
+        if (epoch != _nativeEpoch) return;
+        final match = freshProfile.children
+            .indexWhere((c) => c.id == (oldChild?.id ?? s.studentId));
+        final selected =
+            freshProfile.copyWith(selectedChildIndex: match < 0 ? 0 : match);
+        if (oldChild != null &&
+            (oldChild.id != selected.activeChild?.id ||
+                oldChild.contingentGuid !=
+                    selected.activeChild?.contingentGuid)) {
+          _clearChildDiary();
+          epoch = _nativeEpoch;
+        }
+        _profile = selected;
         final activeSession = s.copyWith(
           profileId: _profile!.profileId > 0 ? _profile!.profileId : s.profileId,
           role: _profile!.role,
@@ -1206,9 +1395,11 @@ class AppController extends ChangeNotifier {
         );
         _session = activeSession;
         await _storage.saveSession(activeSession);
+        if (epoch != _nativeEpoch) return;
         _authExpiredNotice = false;
       }
 
+      unawaited(refreshSchoolVisits());
       final activeSession = _session!;
       final studentId = _effectiveStudentId;
       final guid = _effectiveGuid;
@@ -1252,6 +1443,7 @@ class AppController extends ChangeNotifier {
               activeSession,
               studentId: studentId,
             );
+            if (epoch != _nativeEpoch) return;
             if (res.isNotEmpty || _subjects.isEmpty) {
               _subjects = res;
             }
@@ -1266,9 +1458,9 @@ class AppController extends ChangeNotifier {
               from: hwFrom,
               to: hwTo,
             );
-            if (res.isNotEmpty || _homeworks.isEmpty) {
-              _homeworks = res;
-            }
+            if (epoch != _nativeEpoch) return;
+            _homeworks = _mergeHomework(
+                _homeworks.where((h) => h.dueDate.compareTo(hwFrom) < 0), res);
           } catch (_) {}
         }(),
         () async {
@@ -1280,6 +1472,7 @@ class AppController extends ChangeNotifier {
               from: monStr,
               to: sunStr,
             );
+            if (epoch != _nativeEpoch) return;
             if (res.isNotEmpty) {
               _mealsByDate.addAll(res);
             }
@@ -1292,12 +1485,14 @@ class AppController extends ChangeNotifier {
               activeSession,
               personGuid: guid,
             );
+            if (epoch != _nativeEpoch) return;
             if (bal != null) _mealBalance = bal;
           } catch (_) {}
         }(),
       ];
 
       await Future.wait(futures);
+      if (epoch != _nativeEpoch) return;
 
       var anyNetworkSuccess = !skipProfileReload;
       if (eventsResult != null) {
@@ -1333,6 +1528,7 @@ class AppController extends ChangeNotifier {
         unawaited(refreshOlympiads(silent: true));
       }
     } on MeshApiException catch (e) {
+      if (epoch != _nativeEpoch) return;
       if (e.isUnauthorized) {
         _authExpiredNotice = true;
       } else {
@@ -1342,10 +1538,13 @@ class AppController extends ChangeNotifier {
         }
       }
     } catch (_) {
+      if (epoch != _nativeEpoch) return;
       _isOfflineBanner = true;
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (epoch == _nativeEpoch) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -1399,7 +1598,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> loadWeek(DateTime anchor, {bool force = false}) async {
-    final s = _session;
+    final s = _session, epoch = _nativeEpoch;
     if (s == null || !s.isAuthenticated || s.isDemo) return;
 
     final monday = MeshDateUtils.mondayOf(anchor);
@@ -1415,7 +1614,16 @@ class AppController extends ChangeNotifier {
     try {
       var guid = _effectiveGuid;
       if (guid.isEmpty) {
-        final fresh = await _api.fetchProfile(s);
+        final profile = await _api.fetchProfile(s);
+        if (epoch != _nativeEpoch) return;
+        final selected =
+            profile.children.indexWhere((c) => c.id == s.studentId);
+        if (s.studentId > 0 && selected < 0) {
+          _scheduleError = 'Состав профиля изменился. Обновите дневник.';
+          return;
+        }
+        final fresh =
+            profile.copyWith(selectedChildIndex: selected < 0 ? 0 : selected);
         _profile = fresh;
         guid = _effectiveGuid;
         if (guid.isNotEmpty) {
@@ -1454,6 +1662,7 @@ class AppController extends ChangeNotifier {
 
       final events = await eventsFuture;
       final meals = await mealsFuture;
+      if (epoch != _nativeEpoch) return;
 
       _storeWeekEvents(monday, events);
       if (meals.isNotEmpty) {
@@ -1468,6 +1677,7 @@ class AppController extends ChangeNotifier {
       unawaited(_persistCache(markSyncedNow: true));
       unawaited(prefetchDayLessonDetails(MeshDateUtils.toIsoDate(anchor)));
     } on MeshApiException catch (e) {
+      if (epoch != _nativeEpoch) return;
       if (MeshApiClient.isNetworkError(e)) {
         _isOfflineBanner = true;
         final anchorIso = MeshDateUtils.toIsoDate(anchor);
@@ -1480,6 +1690,7 @@ class AppController extends ChangeNotifier {
         unawaited(_handlePotentialAuthError(e));
       }
     } catch (e) {
+      if (epoch != _nativeEpoch) return;
       _isOfflineBanner = true;
       final anchorIso = MeshDateUtils.toIsoDate(anchor);
       final hasCached = _lessonsByDate[anchorIso]?.isNotEmpty ?? false;
@@ -1487,13 +1698,15 @@ class AppController extends ChangeNotifier {
           ? null
           : 'Нет подключения к интернету — расписание на эту неделю не сохранено в офлайн-кэше.';
     } finally {
-      _loadingWeeks.remove(monStr);
-      notifyListeners();
+      if (epoch == _nativeEpoch) {
+        _loadingWeeks.remove(monStr);
+        notifyListeners();
+      }
     }
   }
 
   Future<void> _loadMealsForWeek(DateTime anchor) async {
-    final s = _session;
+    final s = _session, epoch = _nativeEpoch;
     final guid = _effectiveGuid;
     if (s == null || s.isDemo || guid.isEmpty) return;
     final monday = MeshDateUtils.mondayOf(anchor);
@@ -1504,7 +1717,7 @@ class AppController extends ChangeNotifier {
       from: MeshDateUtils.toIsoDate(monday),
       to: MeshDateUtils.toIsoDate(sunday),
     );
-    if (meals.isNotEmpty) {
+    if (epoch == _nativeEpoch && meals.isNotEmpty) {
       _mealsByDate.addAll(meals);
       notifyListeners();
       await _persistCache();
@@ -1514,7 +1727,7 @@ class AppController extends ChangeNotifier {
   /// Automatically enriches lessons of [isoDate] in the background (max 3 at a time)
   /// so teachers, inline ЦДЗ launch buttons, LRS scores, and attachments show up on cards.
   Future<void> prefetchDayLessonDetails(String isoDate) async {
-    final s = _session;
+    final s = _session, epoch = _nativeEpoch;
     final studentId = _effectiveStudentId;
     final guid = _effectiveGuid;
     if (s == null || s.isDemo || studentId <= 0) return;
@@ -1537,7 +1750,7 @@ class AppController extends ChangeNotifier {
       const batchSize = 3;
       var anyUpdated = false;
       for (var i = 0; i < pending.length; i += batchSize) {
-        if (_session?.token != s.token) return;
+        if (epoch != _nativeEpoch || _session?.token != s.token) return;
         final chunk = pending.skip(i).take(batchSize).toList();
         final enrichedChunk = await Future.wait(
           chunk.map(
@@ -1552,6 +1765,7 @@ class AppController extends ChangeNotifier {
                 .catchError((_) => lesson),
           ),
         );
+        if (epoch != _nativeEpoch) return;
         final dayList = _lessonsByDate[isoDate];
         if (dayList != null) {
           for (final rich in enrichedChunk) {
@@ -1568,12 +1782,12 @@ class AppController extends ChangeNotifier {
         unawaited(_persistCache());
       }
     } finally {
-      _prefetchingDays.remove(isoDate);
+      if (epoch == _nativeEpoch) _prefetchingDays.remove(isoDate);
     }
   }
 
   Future<LessonItem> ensureLessonDetails(LessonItem lesson) async {
-    final s = _session;
+    final s = _session, epoch = _nativeEpoch;
     final studentId = _effectiveStudentId;
     if (s == null || s.isDemo || studentId <= 0) return lesson;
     if (lesson.detailsLoaded &&
@@ -1588,6 +1802,7 @@ class AppController extends ChangeNotifier {
       personGuid: _effectiveGuid,
       loadLrs: true,
     );
+    if (epoch != _nativeEpoch) return lesson;
     final dayList = _lessonsByDate[lesson.date];
     if (dayList != null) {
       final idx = dayList.indexWhere((l) => l.id == lesson.id);
@@ -1601,7 +1816,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> refreshLessonLrs(LessonItem lesson) async {
-    final s = _session;
+    final s = _session, epoch = _nativeEpoch;
     final guid = _effectiveGuid;
     if (s == null || s.isDemo || guid.isEmpty || lesson.testMaterials.isEmpty) {
       return;
@@ -1611,7 +1826,7 @@ class AppController extends ChangeNotifier {
       lesson: lesson,
       personGuid: guid,
     );
-    if (map.isEmpty) return;
+    if (epoch != _nativeEpoch || map.isEmpty) return;
     final dayList = _lessonsByDate[lesson.date];
     if (dayList != null) {
       final idx = dayList.indexWhere((l) => l.id == lesson.id);
@@ -2240,20 +2455,23 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _persistCache({bool markSyncedNow = false}) async {
-    if (isDemo) return;
-    if (markSyncedNow || _lastSyncedAtMs == 0) {
+    if (!isAuthenticated || isDemo) return;
+    if (markSyncedNow) {
       _lastSyncedAtMs = DateTime.now().millisecondsSinceEpoch;
     }
     if (!_settings.offlineCacheEnabled) return;
     final bytes = await _storage.saveCache(
       CachedDiarySnapshot(
         profile: _profile,
-        lessonsByDate: _lessonsByDate,
+        lessonsByDate: Map.of(_lessonsByDate),
         homeworks: _homeworks,
         subjects: _subjects,
-        mealsByDate: _mealsByDate,
+        mealsByDate: Map.of(_mealsByDate),
         mealBalance: _mealBalance,
         olympiads: _olympiads,
+        nativeFeeds: Map.of(_nativeFeeds),
+        visits: _visits,
+        visitsAsOf: visitsAsOf,
         updatedAtMs: _lastSyncedAtMs,
       ),
     );
