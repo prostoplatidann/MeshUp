@@ -43,18 +43,20 @@ class _StudioSurfaceState extends State<StudioSurface> {
         });
   }
 
-  /// A context attached to the root Navigator. The surface may sit BELOW the
-  /// Navigator (tests, embedded use — its own context works) or ABOVE it in
-  /// MaterialApp.builder, where sheets pushed with its own context fail with
-  /// "context does not include a Navigator". In that case walk down the live
-  /// element tree to the root Navigator.
+  /// A context attached to a route-capable Navigator. The surface may sit
+  /// BELOW the Navigator (tests, embedded use — its own context works) or
+  /// ABOVE it in MaterialApp.builder, where sheets pushed with its own
+  /// context fail with "context does not include a Navigator". In that case
+  /// walk down the live element tree to the root Navigator and hand back the
+  /// context of the element just UNDER it: Navigator.of() looks the Navigator
+  /// up among ANCESTORS, so the Navigator's own context would throw.
   BuildContext? _sheetContext() {
     if (Navigator.maybeOf(context) != null) return context;
     BuildContext? found;
     void visit(Element e) {
       if (found != null) return;
       if (e is StatefulElement && e.state is NavigatorState) {
-        found = e;
+        e.visitChildElements((Element under) => found ??= under);
         return;
       }
       e.visitChildElements(visit);
