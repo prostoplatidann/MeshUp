@@ -178,7 +178,7 @@ class _MarksScreenState extends State<MarksScreen> {
           ),
         ],
       ),
-      body: StudioHost(ctrl:ctrl,area:'marks.${_mode.name}',local:[if(_mode==_MarksTabMode.bySubject)StudioAction('tab.byDate','По датам',()=>setState(()=>_mode=_MarksTabMode.byDate),priority:98) else StudioAction('tab.bySubject','По предметам',()=>setState(()=>_mode=_MarksTabMode.bySubject),priority:98)],child:Column(
+      body: StudioHost(ctrl:ctrl,area:'marks.${_mode.name}',onUnboundSwipe:(side)=>setState(()=>_mode=side==SwipeSide.left?_MarksTabMode.byDate:_MarksTabMode.bySubject),local:[if(_mode==_MarksTabMode.bySubject)StudioAction('tab.byDate','По датам',()=>setState(()=>_mode=_MarksTabMode.byDate),priority:98) else StudioAction('tab.bySubject','По предметам',()=>setState(()=>_mode=_MarksTabMode.bySubject),priority:98)],child:Column(
         children: [
           // Official «Дневник МЭШ» dual-mode switch: По предметам | По датам
           Container(
@@ -212,9 +212,9 @@ class _MarksScreenState extends State<MarksScreen> {
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => ctrl.refreshAll(),
-              child: _mode == _MarksTabMode.bySubject
+              child: AnimatedSwitcher(duration:const Duration(milliseconds:200),child:KeyedSubtree(key:ValueKey(_mode),child: _mode == _MarksTabMode.bySubject
                   ? _buildBySubjectList(context, subjects, periodTitles)
-                  : _buildByDateList(context, subjects),
+                  : _buildByDateList(context, subjects))),
             ),
           ),
         ],
@@ -984,7 +984,7 @@ class _MarksScreenState extends State<MarksScreen> {
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: FrameCell(ctrl: ctrl, target: FrameTarget.marks, day: dt, now: now, builder: (frame) => StudioBlock(id:'day-${InteractionStyle.elementKey(dayIso)}',role:'day',label:leftTitle,builder:(bg)=>Card(color:bg,
+              child: FrameCell(ctrl: ctrl, target: FrameTarget.marks, day: dt, now: now, builder: (frame) => StudioBlock(id:'day-${InteractionStyle.elementKey(dayIso)}',role:'day',family:'marks/day',day:dayIso,label:leftTitle,builder:(bg)=>Card(color:bg,
                 clipBehavior: Clip.antiAlias,
                 shape: MeshTheme.blockShape(s, frame: frame),
                 child: Column(

@@ -140,7 +140,8 @@ void main() {
     await w.pumpAndSettle();
     final k =
         'section.classRating.0/rank-${InteractionStyle.elementKey('Физика')}';
-    expect(c.settings.interactions.colors, {'$k/title': 0xff076abc});
+    expect(c.settings.interactions.rules.single.selector, endsWith('$k/title'));
+    expect(c.settings.interactions.rules.single.color,0xff076abc);
     expect(w.widget<Text>(find.text('Физика')).style?.color,
         const Color(0xff076abc));
     await w.tap(find.text('Физика'));
@@ -149,7 +150,7 @@ void main() {
     await w.pumpAndSettle();
     await w.tap(find.text('Отмена'));
     await w.pumpAndSettle();
-    expect(c.settings.interactions.colors.length, 1);
+    expect(c.settings.interactions.rules.length, 1);
     await w.tap(find.text('Готово'));
     await w.pumpAndSettle();
     await w.tap(find.text('Физика'));

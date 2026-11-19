@@ -1,3 +1,4 @@
+import '../widgets/section_fade.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/theme/mesh_theme.dart';
@@ -269,10 +270,10 @@ class HomeShellState extends State<HomeShell> {
               ),
             ),
           Expanded(
-            child: IndexedStack(
+            child: SectionFade(section:_activeTab,child:IndexedStack(
               index: selectedIdx,
               children: tabs.map(_buildScreenFor).toList(),
-            ),
+            )),
           ),
         ],
       ),

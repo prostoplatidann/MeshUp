@@ -1,3 +1,6 @@
+import '../studio/studio_host.dart';
+import '../studio/studio_block.dart';
+import '../../core/models/interaction_style.dart';
 import 'package:flutter/material.dart';
 import '../../features/homework_answer/answer_target.dart';
 import '../../features/homework_answer/answer_button.dart';
@@ -23,7 +26,7 @@ Future<void> showLessonDetailSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => LessonDetailSheet(ctrl: ctrl, initialLesson: initialLesson),
+    builder: (_) => ListenableBuilder(listenable:ctrl,builder:(c,_)=>StudioScope(ctrl,'schedule',ctrl.settings.interactions,ctrl.studioMode,child:LessonDetailSheet(ctrl: ctrl, initialLesson: initialLesson))),
   );
 }
 
@@ -127,13 +130,12 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        _lesson.subjectName,
+                      StudioBlock(id:'lesson-${InteractionStyle.elementKey(_lesson.id)}',role:'lesson',label:_lesson.subjectName,day:_lesson.date,builder:(bg)=>ColoredBox(color:bg??Colors.transparent,child:StudioText('title',_lesson.subjectName,lesson:true,
                         style: const TextStyle(
                           fontSize: 21,
                           fontWeight: FontWeight.w800,
                         ),
-                      ),
+                      ))),
                       const SizedBox(height: 4),
                       Text(
                         [
@@ -343,7 +345,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                       style: const TextStyle(fontSize: 14.5, height: 1.4),
                     ),
             ),
-            AnswerButton(widget.ctrl,AnswerTarget.forLesson(_lesson.scheduleItemId,source:_lesson.source,hasAssignment:_lesson.homeworkText.isNotEmpty || _lesson.homeworkEntryId!=null || _lesson.homeworkEntryStudentId!=null)),
+            StudioBlock(id:'answer-${InteractionStyle.elementKey(_lesson.id)}',role:'answer',label:'Кнопка ответа',day:_lesson.date,builder:(bg)=>ColoredBox(color:bg??Colors.transparent,child:AnswerButton(widget.ctrl,AnswerTarget.forLesson(_lesson.scheduleItemId,source:_lesson.source,hasAssignment:_lesson.homeworkText.isNotEmpty || _lesson.homeworkEntryId!=null || _lesson.homeworkEntryStudentId!=null)))),
             if (_lesson.attachments.isNotEmpty) ...[
               const SizedBox(height: 18),
               const _SheetLabel('ПРИКРЕПЛЁННЫЕ ФАЙЛЫ'),

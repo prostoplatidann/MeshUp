@@ -37,7 +37,7 @@ class ScheduleScreen extends StatefulWidget {
 }
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
-  static const int _initialPage = 500;
+  static const int _initialPage = 4096;
   late final DateTime _anchorToday;
   late final PageController _pageCtrl;
   bool _syncingPage = false;
@@ -47,7 +47,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   void initState() {
     super.initState();
     _anchorToday = MeshDateUtils.dateOnly(DateTime.now());
-    final offset = widget.ctrl.selectedDate.difference(_anchorToday).inDays;
+    final offset = _offset(widget.ctrl.selectedDate);
     _pageCtrl = PageController(initialPage: _initialPage + offset);
     // Refresh live lesson countdown once per minute
     _clockTimer = Timer.periodic(const Duration(seconds: 45), (_) {
@@ -64,16 +64,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     super.dispose();
   }
 
-  DateTime _dateForPage(int page) =>
-      _anchorToday.add(Duration(days: page - _initialPage));
+  int _offset(DateTime d) => DateTime.utc(d.year,d.month,d.day).difference(DateTime.utc(_anchorToday.year,_anchorToday.month,_anchorToday.day)).inDays;
+  DateTime _dateForPage(int page) => DateTime(_anchorToday.year,_anchorToday.month,_anchorToday.day+page-_initialPage);
 
   void _jumpToDate(DateTime target) {
     final clean = MeshDateUtils.dateOnly(target);
-    final targetPage = _initialPage + clean.difference(_anchorToday).inDays;
+    final targetPage = _initialPage + _offset(clean);
     _syncingPage = true;
     widget.ctrl.selectDate(clean);
     if (_pageCtrl.hasClients) {
-      _pageCtrl.jumpToPage(targetPage);
+      if (((_pageCtrl.page??targetPage)-targetPage).abs() <= 1) {
+        _pageCtrl.animateToPage(targetPage,duration:const Duration(milliseconds:220),curve:Curves.easeOutCubic);
+      } else { _pageCtrl.jumpToPage(targetPage); }
     }
     _syncingPage = false;
   }
@@ -173,7 +175,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
     return Scaffold(
       backgroundColor: cs.surface,
-      body: StudioHost(ctrl:ctrl,area:'schedule',onUnboundSwipe:(side)=>_jumpToDate(selected.add(Duration(days:side==SwipeSide.left?1:-1))),local:[StudioAction('day.prev','Предыдущий день',()=>_jumpToDate(selected.subtract(const Duration(days:1)))),StudioAction('day.next','Следующий день',()=>_jumpToDate(selected.add(const Duration(days:1))))],child:Column(
+      body: StudioHost(ctrl:ctrl,area:'schedule',onUnboundSwipe:(side)=>_jumpToDate(DateTime(selected.year,selected.month,selected.day+(side==SwipeSide.left?1:-1))),local:[StudioAction('day.prev','Предыдущий день',()=>_jumpToDate(DateTime(selected.year,selected.month,selected.day-1))),StudioAction('day.next','Следующий день',()=>_jumpToDate(DateTime(selected.year,selected.month,selected.day+1)))],child:Column(
         children: [
           // Official «Дневник МЭШ»-style unified header + 7-day week strip
           Container(
@@ -949,7 +951,6 @@ class _LessonCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final AppSettings s = ctrl.settings;
     final tests = lesson.testMaterials;
     final secondaries = lesson.secondaryMaterials;
@@ -981,7 +982,7 @@ class _LessonCard extends StatelessWidget {
             showCountersFallback ||
             lesson.attachments.isNotEmpty);
 
-    return StudioBlock(id:'lesson-${InteractionStyle.elementKey(lesson.id)}',role:'lesson',label:lesson.subjectName,open:()=>showLessonDetailSheet(context,ctrl,lesson),builder:(bg)=>Card(color:bg,
+    return StudioBlock(id:'lesson-${InteractionStyle.elementKey(lesson.id)}',role:'lesson',day:lesson.date,label:lesson.subjectName,open:()=>showLessonDetailSheet(context,ctrl,lesson),builder:(bg){final cs=StudioBlock.palette(context,bg);return Card(color:bg,
       clipBehavior: Clip.antiAlias,
       shape: MeshTheme.blockShape(
         s,
@@ -1092,7 +1093,7 @@ class _LessonCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             StudioText('title',
-                              lesson.subjectName,
+                              lesson.subjectName,lesson:true,
                               style: TextStyle(
                                 fontSize: s.compactCards ? 15.5 : 16.5,
                                 fontWeight: FontWeight.w800,
@@ -1450,7 +1451,7 @@ class _LessonCard extends StatelessWidget {
           ],
         ),
       ),
-    ));
+    );});
   }
 }
 
@@ -1496,7 +1497,10 @@ class _InlineCdzPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final tint = isTest ? cs.primary : cs.secondary;
+    final base=isTest?cs.primary:cs.secondary;
+    final bg=StudioBlock.backgroundOf(context);
+    final fill=bg==null?base.withValues(alpha:.12):Color.alphaBlend(base.withValues(alpha:.12),bg);
+    final tint=bg==null?base:readableOn(base,fill);
     final done = lrs?.isCompleted == true;
 
     Color scoreTint = MeshTheme.markThree;
@@ -1517,7 +1521,7 @@ class _InlineCdzPill extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: tint.withValues(alpha: 0.12),
+          color: fill,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: tint.withValues(alpha: 0.34)),
         ),
@@ -1533,10 +1537,11 @@ class _InlineCdzPill extends StatelessWidget {
             ),
             const SizedBox(width: 5),
             Flexible(
-              child: Text(
+              child: StudioText('cdz-${InteractionStyle.elementKey(material.id+material.uuid+material.title)}',
                 isTest
                     ? (done ? material.title : 'Пройти: ${material.title}')
                     : material.title,
+                similar:isTest?'action/cdz-test':'action/cdz-material',backdrop:bg==null?null:fill,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

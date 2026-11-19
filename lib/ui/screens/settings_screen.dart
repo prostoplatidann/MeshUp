@@ -271,7 +271,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             AppearanceSettingsPage(ctrl: ctrl),
           ),
         ),
-        _MenuTile(icon:Icons.touch_app_outlined,iconColor:MeshTheme.markThree,title:'Жесты и окрашивание',keywords:'обучение свайп действие текст фон цвет блока режим',subtitle:'Назначить действие свайпом или цвет касанием',onTap:()=>_open(context,StudioSettings(ctrl))),
+        _MenuTile(icon:Icons.touch_app_outlined,iconColor:MeshTheme.markThree,title:'Жесты, цвета и подписи',keywords:'обучение свайп действие текст фон цвет блока режим окрашивание название урока подписи',subtitle:'Обучение свайпам, окрашивание и переименование касанием',onTap:()=>_open(context,StudioSettings(ctrl))),
         _MenuTile(
           icon: Icons.crop_square_rounded,
           iconColor: MeshTheme.defaultDarkFrame,
@@ -3701,7 +3701,7 @@ class AppLockSettingsPage extends StatelessWidget {
                         subtitle: Text(
                           ctrl.isBiometricSupported
                               ? 'Быстрая разблокировка через системный сканер Android'
-                              : 'Добавьте отпечаток пальца в настройках Android',
+                              : 'Нужна сильная биометрия Android. Иначе используйте ПИН.',
                         ),
                         value: s.biometricUnlockEnabled &&
                             ctrl.isBiometricSupported,

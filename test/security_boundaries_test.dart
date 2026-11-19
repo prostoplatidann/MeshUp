@@ -21,7 +21,8 @@ class _FileClient extends http.BaseClient {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final api = MeshApiClient();
+  late MeshApiClient api;
+  setUp(()=>api=MeshApiClient());
   const session =
       AuthSession(token: 'fixture', cookieHeader: 'example=fixture');
   test(

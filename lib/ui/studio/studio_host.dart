@@ -23,7 +23,7 @@ class StudioScope extends InheritedWidget {
       ctrl != old.ctrl;
 }
 
-/// No recognizer when the studio is off and this subview has no binding. Only
+/// Install a recognizer only for training, custom actions or a default. Only
 /// horizontal drags enter the arena: taps, vertical scrolling and long press
 /// keep their ordinary owners. Child scrollables keep their own drag gestures.
 class StudioHost extends StatefulWidget {
@@ -108,9 +108,17 @@ class _StudioHostState extends State<StudioHost> {
                       title: const Text('Снять назначение'),
                       onTap: () => Navigator.pop(sheet, 'reset'))
               ])),
-              TextButton(
-                  onPressed: () => Navigator.pop(sheet),
-                  child: const Text('Отмена'))
+              SafeArea(
+                  top: false,
+                  minimum: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                  child: SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8))),
+                          onPressed: () => Navigator.pop(sheet),
+                          child: const Text('Отмена'))))
             ])));
     asking = false;
     if (!mounted ||
@@ -131,7 +139,8 @@ class _StudioHostState extends State<StudioHost> {
             mode = c.studioMode;
         Widget child = widget.child;
         if (mode == StudioMode.gestures ||
-            mode == StudioMode.off && style.hasArea(widget.area))
+            mode == StudioMode.off &&
+                (style.hasArea(widget.area) || widget.onUnboundSwipe != null))
           child = GestureDetector(
               behavior: HitTestBehavior.translucent,
               excludeFromSemantics: true,
@@ -147,21 +156,25 @@ class _StudioHostState extends State<StudioHost> {
               },
               child: child);
         if (mode != StudioMode.off)
-          child = Column(children: [
-            Material(
-                color: Theme.of(context).colorScheme.secondaryContainer,
-                child: Row(children: [
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: Text(mode == StudioMode.gestures
-                          ? 'Обучение: проведите влево или вправо'
-                          : 'Цвет: коснитесь текста или плитки')),
-                  TextButton(
-                      onPressed: () => c.setStudioMode(StudioMode.off),
-                      child: const Text('Готово'))
-                ])),
-            Expanded(child: child)
-          ]);
+          child = SafeArea(
+              bottom: false,
+              child: Column(children: [
+                Material(
+                    color: Theme.of(context).colorScheme.secondaryContainer,
+                    child: Row(children: [
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: Text(mode == StudioMode.gestures
+                              ? 'Обучение: проведите влево или вправо'
+                              : mode == StudioMode.labels
+                                  ? 'Подписи: коснитесь названия или кнопки'
+                                  : 'Цвет: коснитесь текста или плитки')),
+                      TextButton(
+                          onPressed: () => c.setStudioMode(StudioMode.off),
+                          child: const Text('Готово'))
+                    ])),
+                Expanded(child: child)
+              ]));
         return StudioScope(c, widget.area, style, mode, child: child);
       });
 }

@@ -1,38 +1,125 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import '../../core/models/app_settings.dart';
-import 'paint_dialogs.dart';
+import '../../core/utils/date_utils.dart';
+import 'scoped_editor.dart';
 import 'studio_actions.dart';
 import 'studio_host.dart';
 
+Color readableOn(Color ink, Color bg) {
+  double ratio(Color a, Color b) {
+    final x = a.computeLuminance() + .05, y = b.computeLuminance() + .05;
+    return x > y ? x / y : y / x;
+  }
+
+  if (ratio(Color.alphaBlend(ink, bg), bg) >= 4.5) return ink;
+  return ratio(Colors.black, bg) > ratio(Colors.white, bg)
+      ? Colors.black
+      : Colors.white;
+}
+
+class _Element {
+  final DisplayTarget target;
+  final String legacy, label, similar;
+  final bool text, lesson;
+  const _Element(this.target, this.legacy, this.label, this.similar,
+      {this.text = false, this.lesson = false});
+}
+
 class _BlockScope extends InheritedWidget {
-  final String path;
-  const _BlockScope(this.path, {required super.child});
+  final String path, family, day, owner;
+  final Color? balancedBg;
+  const _BlockScope(
+      this.path, this.family, this.day, this.owner, this.balancedBg,
+      {required super.child});
+  DisplayTarget target(String part, {String? similar}) => DisplayTarget(
+      '$owner/$path/$part', '$owner/${similar ?? '$family/$part'}', day);
   @override
-  bool updateShouldNotify(_BlockScope old) => path != old.path;
+  bool updateShouldNotify(_BlockScope old) =>
+      path != old.path ||
+      day != old.day ||
+      family != old.family ||
+      owner != old.owner ||
+      balancedBg != old.balancedBg;
 }
 
 class StudioText extends StatelessWidget {
   final String part, text;
+  final String? similar, legacyPath;
+  final bool lesson;
+  final Color? backdrop;
   final TextStyle? style;
-  const StudioText(this.part, this.text, {super.key, this.style});
+  final int? maxLines;
+  final TextOverflow? overflow;
+  const StudioText(this.part, this.text,
+      {super.key,
+      this.style,
+      this.similar,
+      this.legacyPath,
+      this.lesson = false,
+      this.backdrop,
+      this.maxLines,
+      this.overflow});
   @override
   Widget build(BuildContext context) {
     final scope = StudioScope.of(context),
-        block = context.dependOnInheritedWidgetOfExactType<_BlockScope>();
-    if (scope == null || block == null) return Text(text, style: style);
-    final key = '${block.path}/$part', color = scope.style.colors[key];
-    return MetaData(
-        metaData: PaintTarget(key, 'Текст «$text»'),
-        child: Text(text,
-            style: color == null
-                ? style
-                : (style ?? const TextStyle()).copyWith(color: Color(color))));
+        b = context.dependOnInheritedWidgetOfExactType<_BlockScope>();
+    if (scope == null || b == null)
+      return Text(text, style: style, maxLines: maxLines, overflow: overflow);
+    final element = _Element(b.target(part, similar: similar),
+        legacyPath ?? '${b.path}/$part', text, 'Такие подписи: «$text»',
+        text: true, lesson: lesson);
+    final c = scope.style.resolve(element.target, DisplayEffect.color)?.color ??
+        scope.style.colors[element.legacy];
+    final alias = scope.style.resolve(element.target, DisplayEffect.label);
+    final ink = c != null
+        ? Color(c)
+        : style?.color ??
+            DefaultTextStyle.of(context).style.color ??
+            Theme.of(context).colorScheme.onSurface;
+    final rendered = (style ?? const TextStyle()).copyWith(
+        color: b.balancedBg == null
+            ? ink
+            : readableOn(ink, backdrop ?? b.balancedBg!));
+    Widget label = Text(alias?.label ?? text,
+        style: rendered, maxLines: maxLines, overflow: overflow);
+    if (lesson && alias?.showOriginal == true && alias?.label != text)
+      label = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            label,
+            Text(text,
+                style: rendered.copyWith(
+                    fontSize: 11, fontWeight: FontWeight.normal))
+          ]);
+    return MetaData(metaData: element, child: label);
+  }
+}
+
+/// Includes icon and padding in the editable caption hit area, not only glyphs.
+class StudioCaptionHit extends StatelessWidget {
+  final String part, text, similar;
+  final Widget child;
+  const StudioCaptionHit(this.part, this.text, this.similar,
+      {super.key, required this.child});
+  @override
+  Widget build(BuildContext context) {
+    final b = context.dependOnInheritedWidgetOfExactType<_BlockScope>();
+    return b == null
+        ? child
+        : MetaData(
+            metaData: _Element(b.target(part, similar: similar),
+                '${b.path}/$part', text, 'Такие кнопки: «$text»',
+                text: true),
+            behavior: HitTestBehavior.translucent,
+            child: child);
   }
 }
 
 class StudioBlock extends StatelessWidget {
   final String id, role, label;
+  final String? family, day;
   final VoidCallback? open;
   final Widget Function(Color? color) builder;
   const StudioBlock(
@@ -40,56 +127,127 @@ class StudioBlock extends StatelessWidget {
       required this.id,
       required this.label,
       required this.role,
+      this.family,
+      this.day,
       this.open,
       required this.builder});
+  static Color? backgroundOf(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<_BlockScope>()?.balancedBg;
+  static ColorScheme palette(BuildContext context, Color? bg) {
+    final cs = Theme.of(context).colorScheme;
+    if (bg == null || StudioScope.of(context)?.style.autoContrast != true)
+      return cs;
+    Color ink(Color c) => readableOn(c, bg);
+    return cs.copyWith(
+        onSurface: ink(cs.onSurface),
+        onSurfaceVariant: ink(cs.onSurfaceVariant),
+        primary: ink(cs.primary),
+        secondary: ink(cs.secondary),
+        outline: ink(cs.outline));
+  }
+
   Future<void> _pick(BuildContext context, StudioScope scope, GlobalKey content,
-      Offset global, String path) async {
+      Offset global) async {
     final box = content.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return;
     final hits = BoxHitTestResult();
     box.hitTest(hits, position: box.globalToLocal(global));
-    final text = hits.path
+    final labels = scope.mode == StudioMode.labels;
+    final seen = <String>{};
+    final elements = hits.path
         .map((e) => e.target)
         .whereType<RenderMetaData>()
-        .map((e) => e.metaData)
-        .whereType<PaintTarget>()
-        .firstOrNull;
-    final candidates = [
-      if (text != null) text,
-      PaintTarget('$path/bg', 'Фон блока «$label»')
-    ];
-    final target = await showModalBottomSheet<PaintTarget>(
-        context: context,
-        useSafeArea: true,
-        builder: (s) => SingleChildScrollView(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const ListTile(title: Text('Что окрасить?')),
-              for (final t in candidates)
-                ListTile(
-                    title: Text(t.label), onTap: () => Navigator.pop(s, t)),
-              TextButton(
-                  onPressed: () => Navigator.pop(s),
-                  child: const Text('Отмена'))
-            ])));
+        .map((m) => m.metaData)
+        .whereType<_Element>()
+        .where((e) => (!labels || e.text) && seen.add(e.target.occurrence))
+        .toList();
+    if (elements.isEmpty) return;
+    final ctrl = scope.ctrl, owner = ctrl.dayOrderOwner;
+    final target = labels
+        ? elements.first
+        : await showModalBottomSheet<_Element>(
+            context: context,
+            useSafeArea: true,
+            builder: (s) => SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const ListTile(title: Text('Что окрасить?')),
+                  for (final e in elements)
+                    ListTile(
+                        title: Text(e.text
+                            ? 'Текст «${e.label}»'
+                            : 'Фон блока «${e.label}»'),
+                        onTap: () => Navigator.pop(s, e)),
+                  TextButton(
+                      onPressed: () => Navigator.pop(s),
+                      child: const Text('Отмена'))
+                ]))));
     if (target == null ||
         !context.mounted ||
-        scope.ctrl.studioMode != StudioMode.colors) return;
-    final c = scope.ctrl;
-    final pick = await pickElementColor(
-        context, target.label, c.settings.interactions.colors[target.key]);
-    if (pick != null && context.mounted && c.studioMode == StudioMode.colors)
-      await c.updateSettings(c.settings.copyWith(
-          interactions: c.settings.interactions.paint(target.key, pick.color)));
+        ctrl.studioMode != scope.mode ||
+        owner != ctrl.dayOrderOwner) return;
+    final style = ctrl.settings.interactions,
+        effect = labels ? DisplayEffect.label : DisplayEffect.color;
+    final picked = await showDialog<DisplayPick>(
+        context: context,
+        builder: (_) => ScopedEditor(
+            title: target.label,
+            similar: target.similar,
+            target: target.target,
+            isLabel: labels,
+            lesson: target.lesson,
+            current: style.resolve(target.target, effect),
+            legacyColor: labels ? null : style.colors[target.legacy]));
+    if (picked == null ||
+        !context.mounted ||
+        ctrl.studioMode != scope.mode ||
+        owner != ctrl.dayOrderOwner) return;
+    var updated = ctrl.settings.interactions.setRule(
+        target.target, picked.window, effect,
+        color: picked.color,
+        label: picked.alias,
+        showOriginal: picked.original);
+    if (!labels &&
+        picked.color == null &&
+        picked.window.period == DisplayPeriod.occurrence)
+      updated = updated.paint(target.legacy, null);
+    await ctrl.updateSettings(ctrl.settings.copyWith(interactions: updated));
   }
 
   @override
   Widget build(BuildContext context) {
     final scope = StudioScope.of(context);
     if (scope == null) return builder(null);
-    final path = '${scope.area}/$id', color = scope.style.colors['$path/bg'];
-    final body =
-        _BlockScope(path, child: builder(color == null ? null : Color(color)));
-    if (scope.mode != StudioMode.colors)
+    final parent = context.dependOnInheritedWidgetOfExactType<_BlockScope>();
+    final path = '${scope.area}/$id',
+        owner = InteractionStyle.elementKey(scope.ctrl.dayOrderOwner);
+    final rowDay = MeshDateUtils.strictIsoDay(day ?? '') != null
+        ? day!
+        : parent?.day ?? MeshDateUtils.toIsoDate(DateTime.now());
+    final group = family ??
+        '${scope.area}/$role-${InteractionStyle.elementKey(label.trim().toLowerCase())}';
+    final target = DisplayTarget('$owner/$path/bg', '$owner/$group/bg', rowDay);
+    final color = scope.style.resolve(target, DisplayEffect.color)?.color ??
+        scope.style.colors['$path/bg'];
+    final bg = color == null ? null : Color(color),
+        balanced = scope.style.autoContrast ? bg ?? parent?.balancedBg : null;
+    final elem = _Element(target, '$path/bg', label, 'Такие блоки: «$label»');
+    Widget body =
+        _BlockScope(path, group, rowDay, owner, balanced, child: builder(bg));
+    if (bg != null && balanced != null) {
+      final theme = Theme.of(context), cs = palette(context, bg);
+      body = Theme(
+          data: theme.copyWith(
+              colorScheme: cs,
+              textTheme: theme.textTheme
+                  .apply(bodyColor: cs.onSurface, displayColor: cs.onSurface)),
+          child: body);
+    }
+    body = MetaData(
+        metaData: elem, behavior: HitTestBehavior.translucent, child: body);
+    if ((scope.mode != StudioMode.colors && scope.mode != StudioMode.labels) ||
+        parent != null)
       return MetaData(
           metaData: BlockHit(role, label, open),
           behavior: HitTestBehavior.translucent,
@@ -100,8 +258,7 @@ class StudioBlock extends StatelessWidget {
       Positioned.fill(
           child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTapUp: (d) =>
-                  _pick(context, scope, content, d.globalPosition, path)))
+              onTapUp: (d) => _pick(context, scope, content, d.globalPosition)))
     ]);
   }
 }

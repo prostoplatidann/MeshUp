@@ -1,3 +1,4 @@
+import '../../ui/studio/studio_block.dart';
 import 'package:flutter/material.dart';
 import '../../state/app_controller.dart';
 import '../../ui/widgets/cdz_browser_sheet.dart';
@@ -16,9 +17,9 @@ class AnswerButton extends StatelessWidget {
         : 'Открыть урок в МЭШ';
     return Align(
         alignment: Alignment.centerLeft,
-        child: TextButton.icon(
+        child: StudioCaptionHit('answer',label,target.hasAssignment?'action/attach-homework':'action/open-lesson',child: TextButton.icon(
             icon: const Icon(Icons.attach_file),
-            label: Text(label),
+            label: StudioText('answer',label,similar:target.hasAssignment?'action/attach-homework':'action/open-lesson'),
             onPressed: () async {
               final owner = ctrl.dayOrderOwner;
               final open = await showDialog<bool>(
@@ -51,6 +52,6 @@ class AnswerButton extends StatelessWidget {
                   (ctrl.profile?.role ?? ctrl.session?.normalizedRole) == 'student' && AnswerTarget.isOfficialForm(target.uri)) {
                 await launchExternalUrl(context, '${target.uri}');
               }
-            }));
+            })));
   }
 }
