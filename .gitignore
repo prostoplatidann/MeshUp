@@ -18,3 +18,6 @@ Thumbs.db
 *.aab
 __pycache__/
 МЭШап-apk-source.zip
+
+# Локальные зеркала Drive-файлов, не часть репозитория
+google_drive/
