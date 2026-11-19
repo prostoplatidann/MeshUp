@@ -52,13 +52,17 @@ class StudioChromeText extends StatelessWidget {
         child: ListenableBuilder(
             listenable: ctrl,
             builder: (context, _) {
-              final c = ctrl.settings.interactions
+              final style1 = ctrl.settings.interactions;
+              final c = style1
                   .resolve(element.target, DisplayEffect.color)
                   ?.color;
-              if (c == null) return Text(text,
-                  style: style, maxLines: maxLines, overflow: overflow);
-              return Text(text,
-                  style: (style ?? const TextStyle()).copyWith(color: Color(c)),
+              final alias = style1
+                  .resolve(element.target, DisplayEffect.label)
+                  ?.label;
+              return Text(alias ?? text,
+                  style: c == null
+                      ? style
+                      : (style ?? const TextStyle()).copyWith(color: Color(c)),
                   maxLines: maxLines,
                   overflow: overflow);
             }));
