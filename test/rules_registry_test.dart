@@ -160,4 +160,53 @@ void main() {
     await w.pumpAndSettle();
     expect(pressed, 2);
   });
+
+  testWidgets('coloring mode works when the surface sits above the navigator',
+      (w) async {
+    // The real app installs StudioSurface in MaterialApp.builder, above the
+    // root Navigator; sheets must still open from a context below it.
+    final c = AppController(storage: _Memory())..setStudioMode(StudioMode.colors);
+    var pressed = 0;
+    await w.pumpWidget(MaterialApp(
+        builder: (_, child) =>
+            StudioSurface(ctrl: c, child: child ?? const SizedBox.shrink()),
+        home: Scaffold(
+            body: Center(
+                child: TextButton(
+                    onPressed: () => pressed++,
+                    child: const Text('Кнопка'))))));
+    await w.tap(find.text('Кнопка'));
+    await w.pumpAndSettle();
+    expect(find.text('Покрасить или нажать кнопку?'), findsOneWidget);
+    await w.tap(find.text('Нажать кнопку под пальцем'));
+    await w.pumpAndSettle();
+    await w.pump(const Duration(milliseconds: 120));
+    await w.pumpAndSettle();
+    expect(pressed, 1);
+  });
+
+  testWidgets('chrome title long press renames through the shared editor',
+      (w) async {
+    final c = AppController(storage: _Memory());
+    await w.pumpWidget(MaterialApp(
+        home: Scaffold(
+            appBar: AppBar(
+                title: ChromeTitle(c, 'homeworks', 'Задания',
+                    style: const TextStyle(fontSize: 20))),
+            body: const SizedBox.shrink())));
+    await w.longPress(find.text('Задания'));
+    await w.pumpAndSettle();
+    expect(find.text('Что сделать с «Задания»?'), findsOneWidget);
+    await w.tap(find.text('Переименовать текст…'));
+    await w.pumpAndSettle();
+    await w.enterText(find.byType(TextField), 'Мои задания');
+    await w.pump();
+    await w.tap(find.text('Применить'));
+    await w.pumpAndSettle();
+    final rule = c.settings.interactions.rules.single;
+    expect(rule.effect, DisplayEffect.label);
+    expect(rule.label, 'Мои задания');
+    expect(rule.selector, 'chrome/appbar/homeworks');
+    expect(find.text('Мои задания'), findsOneWidget);
+  });
 }

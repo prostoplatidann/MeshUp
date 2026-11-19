@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../studio/studio_host.dart';
 import '../studio/studio_block.dart';
+import '../studio/studio_pick.dart';
 import 'marks_shortcuts.dart';
 import 'frame_rules_editor.dart';
 import '../../core/models/app_settings.dart';
@@ -161,10 +162,9 @@ class _MarksScreenState extends State<MarksScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Оценки',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-        ),
+        title: ChromeTitle(ctrl, 'marks', 'Оценки',
+            style: const TextStyle(
+                fontSize: 20, fontWeight: FontWeight.w800)),
         actions: [
           if (ctrl.hasAnyVirtualMarks)
             TextButton(

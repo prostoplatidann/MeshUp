@@ -325,6 +325,17 @@ class HomeShellState extends State<HomeShell> {
                       ctrl.settings.showsBadge(DiaryBadge.homeworkCount);
                   return InkWell(
                     onTap: () => setState(() => _activeTab = id),
+                    onLongPress: () => showChromeMenu(
+                        context,
+                        ctrl,
+                        StudioChromeText.elementFor(
+                            'nav', 'tab.${id.name}', meta.label,
+                            allLabel: 'Все кнопки нижней панели'),
+                        reorderLabel: 'Поменять вкладки местами',
+                        onReorder: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    NavigationCustomizationPage(ctrl: ctrl)))),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [

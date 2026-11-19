@@ -135,10 +135,9 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text(
-              'Олимпиады',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-            ),
+            title: ChromeTitle(ctrl, 'olympiads', 'Олимпиады',
+                style: const TextStyle(
+                    fontSize: 19, fontWeight: FontWeight.w800)),
             actions: [
               IconButton(
                 tooltip: 'Добавить событие с напоминанием',

@@ -43,9 +43,35 @@ class _StudioSurfaceState extends State<StudioSurface> {
         });
   }
 
+  /// A context INSIDE the root Navigator. The surface itself lives in
+  /// MaterialApp.builder, above the Navigator, so sheets and dialogs pushed
+  /// with its own context would fail with "context does not include a
+  /// Navigator" on every tap. Walk down the live element tree instead.
+  BuildContext? _sheetContext() {
+    BuildContext? found;
+    void visit(Element e) {
+      if (found != null) return;
+      if (e is StatefulElement && e.state is NavigatorState) {
+        found = e;
+        return;
+      }
+      e.visitChildElements(visit);
+    }
+
+    context.visitChildElements(visit);
+    return found;
+  }
+
   Future<void> _ask(BuildContext context, Offset global) async {
+    final sheetContext = _sheetContext();
+    if (sheetContext == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Режим окраски готов, но экран ещё не открылся. '
+              'Попробуйте ещё раз.')));
+      return;
+    }
     final choice = await showModalBottomSheet<String>(
-        context: context,
+        context: sheetContext,
         useSafeArea: true,
         builder: (s) => SafeArea(
             top: false,
@@ -83,10 +109,11 @@ class _StudioSurfaceState extends State<StudioSurface> {
                   'Здесь нет подписей для окраски. Используйте «Нажать кнопку».')));
           return;
         }
-        final element = await pickStudioElement(context, elements,
+        final element = await pickStudioElement(sheetContext, elements,
             labelMode: false);
-        if (element == null || !mounted) return;
-        await showStudioEditor(context, widget.ctrl, element, labelMode: false);
+        if (element == null || !sheetContext.mounted) return;
+        await showStudioEditor(sheetContext, widget.ctrl, element,
+            labelMode: false);
         return;
       case 'press':
         await _replayTap(global);

@@ -29,30 +29,105 @@ class StudioChromeText extends StatelessWidget {
   final TextOverflow? overflow;
   const StudioChromeText(this.ctrl, this.group, this.part, this.text,
       {super.key, this.allLabel, this.style, this.maxLines, this.overflow});
-  StudioElement _element(DisplayTarget target) =>
-      StudioElement(target, '', text, allLabel ?? 'Этот текст', text: true);
-  @override
-  Widget build(BuildContext context) {
+
+  /// The same element the widget paints with, for long-press menus: one
+  /// factory so chrome captions and their menus never diverge.
+  static StudioElement elementFor(String group, String part, String text,
+      {String? allLabel}) {
     final path = 'chrome/$group/$part';
-    final target = DisplayTarget(path, path,
-        MeshDateUtils.toIsoDate(DateTime.now()),
+    final target = DisplayTarget(path, path, MeshDateUtils.toIsoDate(DateTime.now()),
         alternatives: {
           if (allLabel != null) 'chrome/$group/all': allLabel!,
         });
-    final style0 = ctrl.settings.interactions;
-    final c = style0.resolve(target, DisplayEffect.color)?.color;
-    final element = _element(target);
-    if (c == null)
-      return MetaData(
-          metaData: element,
-          child:
-              Text(text, style: style, maxLines: maxLines, overflow: overflow));
+    return StudioElement(target, '', text, allLabel ?? 'Этот текст', text: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final element = elementFor(group, part, text, allLabel: allLabel);
+    // Chrome sits outside any StudioScope, so it listens to the controller
+    // itself: a new rule must recolor/rename the caption immediately.
     return MetaData(
         metaData: element,
-        child: Text(text,
-            style: (style ?? const TextStyle()).copyWith(color: Color(c)),
-            maxLines: maxLines,
-            overflow: overflow));
+        child: ListenableBuilder(
+            listenable: ctrl,
+            builder: (context, _) {
+              final c = ctrl.settings.interactions
+                  .resolve(element.target, DisplayEffect.color)
+                  ?.color;
+              if (c == null) return Text(text,
+                  style: style, maxLines: maxLines, overflow: overflow);
+              return Text(text,
+                  style: (style ?? const TextStyle()).copyWith(color: Color(c)),
+                  maxLines: maxLines,
+                  overflow: overflow);
+            }));
+  }
+}
+
+/// Long-press menu for app chrome (navigation tabs, filter chips, screen
+/// titles): the same rule editor as diary blocks, plus an optional structural
+/// action such as tab reordering. The menu itself is reachable in any mode;
+/// its paint and rename effects stay behind the explicit studio toggles.
+Future<void> showChromeMenu(
+    BuildContext context, AppController ctrl, StudioElement element,
+    {String? reorderLabel, VoidCallback? onReorder}) async {
+  final action = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      builder: (s) => SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+                title: Text('Что сделать с «${element.label}»?'),
+                subtitle: const Text(
+                    'Правила меняют только вид приложения, данные МЭШ не трогают.')),
+            ListTile(
+                leading: const Icon(Icons.palette_outlined),
+                title: const Text('Раскрасить элемент…'),
+                onTap: () => Navigator.pop(s, 'paint')),
+            ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Переименовать текст…'),
+                onTap: () => Navigator.pop(s, 'rename')),
+            if (reorderLabel != null && onReorder != null)
+              ListTile(
+                  leading: const Icon(Icons.swap_vert_rounded),
+                  title: Text('$reorderLabel…'),
+                  onTap: () => Navigator.pop(s, 'reorder')),
+            TextButton(
+                onPressed: () => Navigator.pop(s),
+                child: const Text('Отмена'))
+          ]))));
+  if (!context.mounted || action == null) return;
+  if (action == 'reorder') {
+    onReorder!();
+    return;
+  }
+  await showStudioEditor(context, ctrl, element,
+      labelMode: action == 'rename');
+}
+
+/// Screen title with the shared chrome rules; long press opens the chrome
+/// menu (paint, rename) directly on the title.
+class ChromeTitle extends StatelessWidget {
+  final AppController ctrl;
+  final String part, text;
+  final TextStyle? style;
+  final int? maxLines;
+  const ChromeTitle(this.ctrl, this.part, this.text,
+      {super.key, this.style, this.maxLines});
+  @override
+  Widget build(BuildContext context) {
+    final element = StudioChromeText.elementFor(
+        'appbar', part, text,
+        allLabel: 'Заголовки экранов');
+    return GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onLongPress: () => showChromeMenu(context, ctrl, element),
+        child: StudioChromeText(ctrl, 'appbar', part, text,
+            allLabel: 'Заголовки экранов', style: style, maxLines: maxLines));
   }
 }
 
