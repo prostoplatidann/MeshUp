@@ -34,7 +34,12 @@ jobs:
       # One-time bootstrap on a read-only runner; only the public package lock is exported.
       - name: Resolve application lock for review
         run: |
-          echo "::notice title=Resolved pubspec.lock::$(gzip -cn pubspec.lock | base64 -w0)"
+          i=0
+          while read -r chunk; do
+            echo "::notice title=Dependency lock $i::$chunk"
+            i=$((i + 1))
+          done < <(gzip -cn pubspec.lock | base64 -w 3000)
+          echo "::notice title=Lock digest::$(sha256sum pubspec.lock | cut -d" " -f1)"
 
       - name: Static analysis
         shell: bash
