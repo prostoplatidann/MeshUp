@@ -5,21 +5,22 @@
 Вам НЕ нужно ставить Android Studio, Flutter или Android SDK на компьютер.
 Всё соберёт сам GitHub в облаке и выдаст готовый файл .apk.
 
-Проверенная сборка 1.6.3+10 (ARM64):
-https://github.com/prostoplatidann/MeshUp/actions/runs/44567136780/artifacts/14552114014
+Проверенная сборка 1.6.4+11 (ARM64):
+https://github.com/prostoplatidann/MeshUp/actions/runs/44579033502/artifacts/14558522214
 Требуется вход в GitHub с доступом к репозиторию.
-Исходники именно этой сборки: https://github.com/prostoplatidann/MeshUp/tree/f67714ec179483134e7f2e4fa7180bed1f4e0a7b
-Проверки: https://github.com/prostoplatidann/MeshUp/actions/runs/44567136780
+Исходники именно этой сборки: https://github.com/prostoplatidann/MeshUp/tree/b32626c2ddf20ecfd7fd59390f6c0301e8bc2b3c
+Проверки: https://github.com/prostoplatidann/MeshUp/actions/runs/44579033502
 Архив `МЭШап-apk-source.zip` на Google Диске относится к 1.6.1+8.
-Для воспроизведения новой сборки нужны `version: 1.6.3+10` и каталог
-`assets/olympiads` наряду с остальными исходниками.
+Берите полный снимок исходников по ссылке выше: `version: 1.6.4+11`,
+`pubspec.lock`, `assets/olympiads` и остальные файлы. В CI установка
+пакетов выполняется с `--enforce-lockfile`.
 
 ------------------------------------------------------------------------
 ШАГ 1. Распакуйте исходники (если качали ZIP)
 ------------------------------------------------------------------------
 1. Используйте исходники именно нужной версии из репозитория.
 2. Распакуйте его в любую папку (например, на Рабочий стол в `meshup-app`).
-3. Убедитесь, что внутри лежат `pubspec.yaml`, папка `lib`, папка
+3. Убедитесь, что внутри лежат `pubspec.yaml`, `pubspec.lock`, папка `lib`, папка
    `android_overlay` и папка `.github` (на Windows включите в Проводнике
    «Вид → Показать → Скрытые элементы», чтобы видеть `.github`).
 
@@ -42,8 +43,8 @@ https://github.com/prostoplatidann/MeshUp/actions/runs/44567136780/artifacts/145
   2. Откройте папку с распакованным проектом и перетащите ВСЕ файлы и
      папки внутрь окна браузера:
      `.github`, `.gitignore`, `README.md`, `ТЗ.md`,
-     `ИНСТРУКЦИЯ_СБОРКИ.txt`, `analysis_options.yaml`, `pubspec.yaml`,
-     `android_overlay`, `assets`, `lib`, `test`, `tool`.
+     `ИНСТРУКЦИЯ_СБОРКИ.txt`, `analysis_options.yaml`, `pubspec.yaml`, `pubspec.lock`,
+     `android_overlay`, `assets`, `docs`, `lib`, `test`, `tool`.
      (Важно: перетаскивайте именно содержимое папки, а не саму папку
      целиком, чтобы `pubspec.yaml` и `.github` оказались в корне!)
   3. Внизу нажмите `Commit changes`.
@@ -72,5 +73,12 @@ https://github.com/prostoplatidann/MeshUp/actions/runs/44567136780/artifacts/145
    (При первом запуске можно сразу нажать «Открыть демо-режим» или
    «Войти через mos.ru» для работы с настоящим дневником).
 
-Если при сборке вдруг появится ошибка на каком-то шаге — просто скопируйте
-текст ошибки из лога GitHub Actions и пришлите сюда, сразу поправим!
+Артефакт ветки — тестовый. Android не установит обновление поверх APK с
+другой подписью. Удаление приложения с телефона сотрёт локальные данные.
+Перед публикацией релиза по тегу workflow требует отдельные
+секреты release-keystore, пароли и ожидаемый отпечаток сертификата (см.
+.github/workflows/build-apk.yml). Не добавляйте их в репозиторий или чат.
+
+Если при сборке вдруг появится ошибка на каком-то шаге — сохраните номер запуска
+и шага. Можно поделиться коротким текстом ошибки без ключей, cookies,
+токенов, переменных окружения и персональных данных.
