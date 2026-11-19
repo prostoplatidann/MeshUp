@@ -535,7 +535,7 @@ List<String> areaActionIds(String area) {
   }
 }
 
-({String area, String role, SwipeSide side})? parseBindingKey(String key) {
+({String area, String? role, SwipeSide side})? parseBindingKey(String key) {
   final colon = key.lastIndexOf(':');
   if (colon <= 0) return null;
   final side = SwipeSide.values
