@@ -6,9 +6,20 @@ class DisplayPick {
   final RuleWindow window;
   final int? color;
   final String? alias, family;
+
+  /// When set, the rule with this exact key is removed (Снять правило).
+  final String? removeKey;
+
+  /// When set, the legacy per-element color under this path is cleared.
+  final String? removeLegacyPath;
   final bool original;
   const DisplayPick(this.window,
-      {this.color, this.alias, this.family, this.original = true});
+      {this.color,
+      this.alias,
+      this.family,
+      this.original = true,
+      this.removeKey,
+      this.removeLegacyPath});
 }
 
 class ScopedEditor extends StatefulWidget {
@@ -16,6 +27,9 @@ class ScopedEditor extends StatefulWidget {
   final DisplayTarget target;
   final DisplayRule? current;
   final int? legacyColor;
+
+  /// Legacy per-element color path to clear when replacing it with a rule.
+  final String? legacyPath;
   final bool isLabel, lesson;
   const ScopedEditor(
       {super.key,
@@ -25,19 +39,25 @@ class ScopedEditor extends StatefulWidget {
       required this.isLabel,
       required this.lesson,
       this.current,
-      this.legacyColor});
+      this.legacyColor,
+      this.legacyPath});
   @override
   State<ScopedEditor> createState() => _ScopedEditorState();
 }
 
 class _ScopedEditorState extends State<ScopedEditor> {
   late final now = DateTime.now();
-  late RuleWindow window =
-      widget.current?.window ?? const RuleWindow(DisplayPeriod.occurrence);
+
+  /// Renames (labels) are meant to stick: a new rename starts as
+  /// «Все похожие · всегда», not as a one-off element that silently reverts.
+  late RuleWindow window = widget.current?.window ??
+      (widget.isLabel
+          ? const RuleWindow(DisplayPeriod.always)
+          : const RuleWindow(DisplayPeriod.occurrence));
   late String family = widget.current != null &&
           widget.target.hasFamily(widget.current!.selector)
       ? widget.current!.selector
-      : widget.target.family;
+      : (widget.target.defaultSelector ?? widget.target.family);
   late bool original = widget.current?.showOriginal ?? true;
   late final input = TextEditingController(
       text: widget.isLabel
@@ -168,7 +188,13 @@ class _ScopedEditorState extends State<ScopedEditor> {
             if (widget.current != null || widget.legacyColor != null)
               TextButton(
                   onPressed: () => Navigator.pop(
-                      context, DisplayPick(window, family: family)),
+                      context,
+                      DisplayPick(window,
+                          family: family,
+                          removeKey: widget.current?.key,
+                          removeLegacyPath: widget.current == null
+                              ? widget.legacyPath
+                              : null)),
                   child: const Text('Снять правило')),
             TextButton(
                 onPressed: () => Navigator.pop(context),
@@ -182,6 +208,12 @@ class _ScopedEditorState extends State<ScopedEditor> {
                         context,
                         DisplayPick(window,
                             family: family,
+                            // Editing replaces the rule (and any legacy color
+                            // of the same element) instead of stacking rules.
+                            removeKey: widget.current?.key,
+                            removeLegacyPath: widget.current == null
+                                ? widget.legacyPath
+                                : null,
                             color: widget.isLabel ? null : color,
                             alias: widget.isLabel ? input.text.trim() : null,
                             original: original)),

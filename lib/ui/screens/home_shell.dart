@@ -1,4 +1,5 @@
 import '../widgets/section_fade.dart';
+import '../studio/studio_pick.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/theme/mesh_theme.dart';
@@ -277,34 +278,99 @@ class HomeShellState extends State<HomeShell> {
           ),
         ],
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: cs.outline, width: 1)),
-        ),
-        child: NavigationBar(
-          selectedIndex: selectedIdx,
-          onDestinationSelected: (idx) {
-            if (idx >= 0 && idx < tabs.length) {
-              setState(() => _activeTab = tabs[idx]);
-            }
-          },
-          destinations: tabs.map((id) {
-            final meta = navTabMeta(id);
-            if (id == NavTabId.homeworks &&
-                ctrl.settings.showsBadge(DiaryBadge.homeworkCount)) {
-              return NavigationDestination(
-                icon: _badgedHwIcon(Icon(meta.icon), pendingHw, cs),
-                selectedIcon:
-                    _badgedHwIcon(Icon(meta.selectedIcon), pendingHw, cs),
-                label: meta.label,
-              );
-            }
-            return NavigationDestination(
-              icon: Icon(meta.icon),
-              selectedIcon: Icon(meta.selectedIcon),
-              label: meta.label,
+      bottomNavigationBar: _bottomBar(context, ctrl, cs, tabs, selectedIdx, pendingHw),
+    );
+  }
+
+  /// Bottom navigation with paintable/renamable captions (StudioChromeText):
+  /// the same rules as diary blocks apply to the app chrome. Visual style
+  /// follows the NavigationBar theme so the look stays familiar.
+  Widget _bottomBar(BuildContext context, AppController ctrl, ColorScheme cs,
+      List<NavTabId> tabs, int selectedIdx, int pendingHw) {
+    final theme = NavigationBarTheme.of(context);
+    final height = (theme.height ?? 66.0).toDouble();
+    final bg = theme.backgroundColor ?? cs.surface;
+    final indicator =
+        theme.indicatorColor ?? cs.secondaryContainer.withValues(alpha: 0.35);
+    TextStyle labelStyle(bool selected) =>
+        theme.labelTextStyle?.resolve({if (selected) WidgetState.selected}) ??
+            TextStyle(
+              fontSize: 11.5,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? cs.primary : cs.onSurfaceVariant,
             );
-          }).toList(),
+    IconThemeData iconStyle(bool selected) =>
+        theme.iconTheme?.resolve({if (selected) WidgetState.selected}) ??
+            IconThemeData(
+              size: 22,
+              color: selected ? cs.onSecondaryContainer : cs.onSurfaceVariant,
+            );
+    final showAllLabels = ctrl.settings.showNavLabels;
+    return Container(
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(top: BorderSide(color: cs.outline, width: 1)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: height,
+          child: Row(
+            children: [
+              for (final (i, id) in tabs.indexed)
+                Expanded(child: Builder(builder: (context) {
+                  final meta = navTabMeta(id);
+                  final selected = i == selectedIdx;
+                  final badged = id == NavTabId.homeworks &&
+                      ctrl.settings.showsBadge(DiaryBadge.homeworkCount);
+                  return InkWell(
+                    onTap: () => setState(() => _activeTab = id),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: selected ? indicator : Colors.transparent,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: IconTheme(
+                            data: iconStyle(selected),
+                            child: badged
+                                ? _badgedHwIcon(
+                                    Icon(selected
+                                        ? meta.selectedIcon
+                                        : meta.icon,
+                                        size: 22),
+                                    pendingHw,
+                                    cs)
+                                : Icon(
+                                    selected
+                                        ? meta.selectedIcon
+                                        : meta.icon,
+                                    size: 22),
+                          ),
+                        ),
+                        if (showAllLabels || selected) ...[
+                          const SizedBox(height: 6),
+                          StudioChromeText(
+                            ctrl,
+                            'nav',
+                            'tab.${id.name}',
+                            meta.label,
+                            allLabel: 'Все кнопки нижней панели',
+                            style: labelStyle(selected),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                })),
+            ],
+          ),
         ),
       ),
     );

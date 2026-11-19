@@ -10,8 +10,14 @@ class DisplayTarget {
   final String occurrence, family, day;
   final String familyLabel;
   final Map<String, String> alternatives;
+
+  /// Pre-selected scope for new rules (e.g. a subject name known everywhere in
+  /// the diary), so a rename does not silently stay limited to one section.
+  final String? defaultSelector;
   const DisplayTarget(this.occurrence, this.family, this.day,
-      {this.familyLabel = 'Похожие элементы', this.alternatives = const {}});
+      {this.familyLabel = 'Похожие элементы',
+      this.alternatives = const {},
+      this.defaultSelector});
   bool hasFamily(String selector) =>
       selector == family || alternatives.containsKey(selector);
 }
@@ -40,8 +46,12 @@ class DisplayRule {
   final int? color;
   final String? label;
   final bool showOriginal;
+
+  /// Human-readable target description shown in the rules registry, e.g.
+  /// «Текст «Алгебра»». Never used for matching.
+  final String? note;
   const DisplayRule(this.effect, this.selector, this.window,
-      {this.color, this.label, this.showOriginal = true});
+      {this.color, this.label, this.showOriginal = true, this.note});
   String get key =>
       '${effect.name}|$selector|${window.period.name}|${window.from}|${window.to}';
   bool matches(DisplayTarget t) =>
@@ -57,6 +67,7 @@ class DisplayRule {
         'to': window.to,
         if (color != null) 'color': color!,
         if (label != null) 'label': label!,
+        if (note != null) 'note': note!,
         'original': showOriginal
       };
   static String? cleanLabel(Object? v) {
@@ -94,6 +105,7 @@ class DisplayRule {
     return DisplayRule(effect, id, RuleWindow(period, from, to),
         color: effect == DisplayEffect.color ? color : null,
         label: effect == DisplayEffect.label ? label : null,
+        note: cleanLabel(v['note']),
         showOriginal: v['original'] != false);
   }
 }

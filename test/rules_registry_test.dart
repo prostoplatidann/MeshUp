@@ -1,0 +1,159 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:meshup_app/core/models/app_settings.dart';
+import 'package:meshup_app/core/services/settings_service.dart';
+import 'package:meshup_app/state/app_controller.dart';
+import 'package:meshup_app/ui/screens/rules_registry_screen.dart';
+import 'package:meshup_app/ui/studio/scoped_editor.dart';
+import 'package:meshup_app/ui/studio/studio_pick.dart';
+import 'package:meshup_app/ui/studio/studio_surface.dart';
+
+class _Memory extends SettingsService {
+  @override
+  Future<void> saveSettings(AppSettings settings) async {}
+}
+
+void main() {
+  test('rename rules keep their readable note and can be replaced or removed', () {
+    const first = DisplayTarget('p/a/title', 'p/subject/xyz/title', '2026-11-19',
+        defaultSelector: 'p/subject/xyz/title',
+        alternatives: {
+          'p/subject/xyz/title': 'Название «Алгебра» во всём дневнике'
+        });
+    final style = const InteractionStyle().setRule(
+        first, const RuleWindow(DisplayPeriod.always), DisplayEffect.label,
+        label: 'Математика',
+        note: 'Текст «Алгебра»',
+        family: first.defaultSelector);
+    final saved = InteractionStyle.fromJson(style.toJson());
+    final rule = saved.rules.single;
+    expect(rule.note, 'Текст «Алгебра»');
+    expect(rule.selector, 'p/subject/xyz/title');
+    expect(saved.resolve(first, DisplayEffect.label)?.label, 'Математика');
+    expect(saved.removeRule(rule.key).rules, isEmpty);
+    final swapped = saved.setRule(
+        first,
+        const RuleWindow(DisplayPeriod.day, '2026-11-19', '2026-11-19'),
+        DisplayEffect.label,
+        label: 'Матем', replaceKey: rule.key);
+    expect(swapped.rules, hasLength(1));
+    expect(swapped.rules.single.window.period, DisplayPeriod.day);
+    expect(swapped.rules.single.note, 'Текст «Алгебра»');
+  });
+
+  test('gesture assignment can be unbound by its stored key', () {
+    final style = const InteractionStyle()
+        .bind('schedule', SwipeSide.right, null, 'day.next')
+        .bind('olympiads', SwipeSide.left, 'lesson', 'hit.open');
+    final key = InteractionStyle.bindingKey('schedule', SwipeSide.right);
+    expect(style.unbindKey(key).bindings,
+        {'olympiads/lesson:left': 'hit.open'});
+    expect(style.unbindKey('nope/lesson:right').bindings, style.bindings);
+  });
+
+  test('registry decodes stored keys, actions and selectors', () {
+    final parsed = parseBindingKey('olympiads/lesson:left');
+    expect(parsed!.area, 'olympiads');
+    expect(parsed.role, 'lesson');
+    expect(parsed.side, SwipeSide.left);
+    expect(parseBindingKey('broken'), isNull);
+    expect(actionLabel('day.next'), contains('следующий день'));
+    expect(actionLabel('tab.1'), 'Вкладка 2');
+    expect(actionLabel('filter.tomorrow'), 'Задания: На завтра');
+    expect(areaLabel('schedule'), 'Расписание');
+    expect(areaLabel('section.classRating.0'), 'Разделы МЭШ');
+    expect(windowLabel(const RuleWindow(DisplayPeriod.always)),
+        'Все похожие · всегда');
+    expect(windowLabel(const RuleWindow(DisplayPeriod.occurrence)),
+        'Только этот элемент');
+    expect(describeSelector('123/schedule/lesson-abc/bg'),
+        'Фон блока · Расписание');
+    expect(describeSelector('schedule/lesson-abc/bg'), 'Фон блока · Расписание');
+    expect(describeSelector('chrome/nav/tab.school'), 'Подпись · нижняя панель');
+    expect(areaActionIds('olympiads'), ['tab.0', 'tab.1', 'tab.2']);
+    expect(areaActionIds('school'), isEmpty);
+  });
+
+  testWidgets('rename editor defaults to «всегда» and diary-wide scope', (w) async {
+    const target = DisplayTarget(
+        'p/schedule/lesson-a/title', 'p/schedule/lesson-abc/title', '2026-11-19',
+        defaultSelector: 'p/subject/alg/title',
+        alternatives: {
+          'p/subject/alg/title': 'Название «Алгебра» во всём дневнике'
+        });
+    await w.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ScopedEditor(
+                title: 'Алгебра',
+                similar: 'Такие подписи: «Алгебра»',
+                target: target,
+                isLabel: true,
+                lesson: true))));
+    expect(find.text('Все похожие · всегда'), findsOneWidget);
+    expect(find.text('Название «Алгебра» во всём дневнике'), findsOneWidget);
+    await w.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ScopedEditor(
+                title: 'Алгебра',
+                similar: 'Такие подписи: «Алгебра»',
+                target: target,
+                isLabel: false,
+                lesson: false))));
+    expect(find.text('Только этот элемент'), findsOneWidget);
+  });
+
+  testWidgets('chrome caption follows the shared color rules', (w) async {
+    final c = AppController(storage: _Memory());
+    await c.updateSettings(c.settings.copyWith(
+        interactions: const InteractionStyle().setRule(
+            DisplayTarget('chrome/nav/tab.school', 'chrome/nav/tab.school',
+                '2026-11-19',
+                alternatives: {'chrome/nav/all': 'Все кнопки нижней панели'}),
+            const RuleWindow(DisplayPeriod.always),
+            DisplayEffect.color,
+            color: 0xff00cc66,
+            family: 'chrome/nav/tab.school')));
+    await w.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: StudioChromeText(
+                c, 'nav', 'tab.school', 'Школа',
+                allLabel: 'Все кнопки нижней панели'))));
+    expect(w.widget<Text>(find.text('Школа')).style?.color,
+        const Color(0xff00cc66));
+    final unpainted = AppController(storage: _Memory());
+    await w.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: StudioChromeText(
+                unpainted, 'nav', 'tab.school', 'Школа',
+                allLabel: 'Все кнопки нижней панели'))));
+    expect(w.widget<Text>(find.text('Школа')).style?.color, isNull);
+  });
+
+  testWidgets('coloring mode asks paint-or-press and can press the button',
+      (w) async {
+    final c = AppController(storage: _Memory())..setStudioMode(StudioMode.colors);
+    var pressed = 0;
+    await w.pumpWidget(MaterialApp(
+        home: StudioSurface(
+            ctrl: c,
+            child: Scaffold(
+                body: Center(
+                    child: TextButton(
+                        onPressed: () => pressed++,
+                        child: const Text('Кнопка')))))));
+    await w.tap(find.text('Кнопка'));
+    await w.pumpAndSettle();
+    expect(find.text('Покрасить или нажать кнопку?'), findsOneWidget);
+    expect(pressed, 0);
+    await w.tap(find.text('Нажать кнопку под пальцем'));
+    await w.pumpAndSettle();
+    await w.pump(const Duration(milliseconds: 120));
+    await w.pumpAndSettle();
+    expect(pressed, 1);
+    c.setStudioMode(StudioMode.off);
+    await w.pumpAndSettle();
+    await w.tap(find.text('Кнопка'));
+    await w.pumpAndSettle();
+    expect(pressed, 2);
+  });
+}

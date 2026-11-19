@@ -320,6 +320,9 @@ void main() {
     Future<void> open() async {
       await t.longPress(find.text('Алгебра'));
       await t.pumpAndSettle();
+      // The long-press menu now lists frame, paint and rename entries.
+      await t.tap(find.text('Правило рамки…'));
+      await t.pumpAndSettle();
     }
 
     await open();

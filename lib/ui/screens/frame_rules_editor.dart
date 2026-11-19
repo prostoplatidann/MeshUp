@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderBox;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import '../../core/models/app_settings.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
+import '../studio/studio_pick.dart';
 
-/// A long press on a calendar block opens the same editor as Settings, with
-/// a date and a slot already filled. No second button or parallel rule store.
-class FrameCell extends StatelessWidget {
+/// A long press on a calendar block opens a small menu: frame rule, coloring
+/// or renaming of any caption in the block. Every entry leads to the same
+/// editor as Settings. No second button or parallel rule store.
+class FrameCell extends StatefulWidget {
   final AppController ctrl;
   final FrameTarget target;
   final DateTime? day;
@@ -29,43 +32,112 @@ class FrameCell extends StatelessWidget {
       this.active = false});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-      listenable: ctrl, builder: (context, _) => _body(context));
+  State<FrameCell> createState() => _FrameCellState();
+}
+
+class _FrameCellState extends State<FrameCell> {
+  final GlobalKey content = GlobalKey();
+  AppController get ctrl => widget.ctrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = widget.ctrl;
+    return ListenableBuilder(
+        listenable: ctrl, builder: (context, _) => _body(context));
+  }
 
   Widget _body(BuildContext context) {
-    final d = day;
-    if (d == null) return builder(null);
+    final d = widget.day;
+    if (d == null) return widget.builder(null);
     final s = ctrl.settings;
-    final child = builder(MeshTheme.frameFor(s, target, d,
-        now: now,
-        number: number,
-        title: title,
-        startTime: startTime,
-        active: active));
-    void edit() {
-      final event = target == FrameTarget.personalEvent ||
-          target == FrameTarget.meshEvent;
-      final time = startTime.padLeft(5, '0');
-      final draft = BlockFrameRule(target, FrameWhen.once,
-          dateIso: MeshDateUtils.toIsoDate(d),
-          number: target.hasNumber ? number : null,
-          title: event ? title : '',
-          startTime: event && BlockFrameRule.validTime(time) ? time : '');
-      final existing = ctrl.settings.blockFrameRules
-          .where((r) => r.condition == draft.condition)
-          .firstOrNull;
-      _openEditor(context, ctrl, original: existing, draft: draft);
-    }
-
+    final child = widget.builder(MeshTheme.frameFor(s, widget.target, d,
+        now: widget.now,
+        number: widget.number,
+        title: widget.title,
+        startTime: widget.startTime,
+        active: widget.active));
+    void edit() => _editFrame(context);
     return Semantics(
         customSemanticsActions: {
-          const CustomSemanticsAction(label: 'Настроить рамку'): edit
+          const CustomSemanticsAction(label: 'Настроить рамку'): edit,
+          if (widget.title.isNotEmpty)
+            const CustomSemanticsAction(label: 'Изменить или раскрасить'):
+                () => _openMenu(context, null),
         },
         child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            onLongPress: edit,
-            child: child));
+            onLongPressStart: (d) =>
+                _openMenu(context, d.globalPosition),
+            onLongPress: () => _openMenu(context, null),
+            child: RepaintBoundary(key: content, child: child)));
+  }
+
+  void _editFrame(BuildContext context) {
+    final event = widget.target == FrameTarget.personalEvent ||
+        widget.target == FrameTarget.meshEvent;
+    final time = widget.startTime.padLeft(5, '0');
+    final draft = BlockFrameRule(widget.target, FrameWhen.once,
+        dateIso: MeshDateUtils.toIsoDate(widget.day!),
+        number: widget.target.hasNumber ? widget.number : null,
+        title: event ? widget.title : '',
+        startTime: event && BlockFrameRule.validTime(time) ? time : '');
+    final existing = ctrl.settings.blockFrameRules
+        .where((r) => r.condition == draft.condition)
+        .firstOrNull;
+    _openEditor(context, ctrl, original: existing, draft: draft);
+  }
+
+  Future<void> _openMenu(BuildContext context, Offset? global) async {
+    final box = content.currentContext?.findRenderObject() as RenderBox?;
+    final at = global ?? box?.localToGlobal(box.paintBounds.center);
+    final elements =
+        at == null ? const <StudioElement>[] : studioElementsAt(content, at);
+    final hasTexts = elements.any((e) => e.text);
+    final action = await showModalBottomSheet<String>(
+        context: context,
+        useSafeArea: true,
+        builder: (s) => SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+              ListTile(
+                  title: Text(widget.title.isEmpty
+                      ? 'Действия с блоком'
+                      : 'Что сделать с «${widget.title}»?'),
+                  subtitle: const Text(
+                      'Правила меняют только вид дневника, данные МЭШ не трогают.')),
+              ListTile(
+                  leading: const Icon(Icons.crop_square_rounded),
+                  title: const Text('Правило рамки…'),
+                  onTap: () => Navigator.pop(s, 'frame')),
+              if (elements.isNotEmpty)
+                ListTile(
+                    leading: const Icon(Icons.palette_outlined),
+                    title: const Text('Раскрасить элемент…'),
+                    onTap: () => Navigator.pop(s, 'paint')),
+              if (hasTexts)
+                ListTile(
+                    leading: const Icon(Icons.edit_outlined),
+                    title: const Text('Переименовать текст…'),
+                    onTap: () => Navigator.pop(s, 'rename')),
+              TextButton(
+                  onPressed: () => Navigator.pop(s),
+                  child: const Text('Отмена'))
+            ]))));
+    if (!context.mounted || action == null) return;
+    if (action == 'frame') {
+      _editFrame(context);
+      return;
+    }
+    final labelMode = action == 'rename';
+    // Renaming applies to captions only; painting may target a block too.
+    final picked = await pickStudioElement(
+        context,
+        labelMode ? elements.where((e) => e.text).toList() : elements,
+        labelMode: labelMode);
+    if (picked == null || !context.mounted) return;
+    await showStudioEditor(context, ctrl, picked, labelMode: labelMode);
   }
 }
 

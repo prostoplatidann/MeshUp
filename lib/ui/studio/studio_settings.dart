@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/models/app_settings.dart';
 import '../../state/app_controller.dart';
+import '../screens/rules_registry_screen.dart';
 
 class StudioSettings extends StatelessWidget {
   final AppController ctrl;
@@ -13,6 +14,16 @@ class StudioSettings extends StatelessWidget {
         return Scaffold(
             appBar: AppBar(title: const Text('Жесты, цвета и подписи')),
             body: ListView(padding: const EdgeInsets.all(16), children: [
+              ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.rule_rounded),
+                  title: const Text('Реестр правил'),
+                  subtitle: Text(
+                      'Просмотр и правка всех правил: ${style.bindings.length} жестов, ${style.colors.length + style.rules.where((r) => r.effect == DisplayEffect.color).length} цветов, ${style.rules.where((r) => r.effect == DisplayEffect.label).length} подписей'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                          builder: (_) => RulesRegistryScreen(ctrl: ctrl)))),
               const Text(
                   'Включите режим, затем перейдите в дневник. «Готово» завершает настройку; подписи, цвета и действия сохраняются.'),
               SwitchListTile(

@@ -96,10 +96,7 @@ void main() {
                 ])))));
     await w.tap(find.text('Физика').first);
     await w.pumpAndSettle();
-    await w.tap(find.text('Только этот элемент'));
-    await w.pumpAndSettle();
-    await w.tap(find.text('Все похожие · всегда').last);
-    await w.pumpAndSettle();
+    // Renames now default to «Все похожие · всегда», no dropdown needed.
     await w.enterText(find.byType(TextField), 'Механика');
     await w.tap(find.text('Применить'));
     await w.pumpAndSettle();

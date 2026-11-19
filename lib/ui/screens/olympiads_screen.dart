@@ -9,6 +9,8 @@ import '../../core/services/mesh_api_client.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
+import '../studio/studio_host.dart';
+import '../studio/studio_pick.dart';
 import '../widgets/cdz_browser_sheet.dart';
 
 part 'contest_portal.dart';
@@ -159,7 +161,21 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                   )
                 : null,
           ),
-          body: Column(
+          body: StudioHost(
+            ctrl: ctrl,
+            area: 'olympiads',
+            local: [
+              for (final (i, label) in const [
+                'Актуальные',
+                'Результаты',
+                'Награды'
+              ].indexed)
+                StudioAction('tab.$i', 'Вкладка «$label»',
+                    () => setState(() => _tabIndex = i), priority: 96),
+            ],
+            onUnboundSwipe: (side) => setState(() => _tabIndex =
+                (_tabIndex + (side == SwipeSide.left ? 1 : -1)).clamp(0, 2)),
+            child: Column(
             children: [
               // Clean 3-segment switcher: Актуальные | Результаты | Награды
               Padding(
@@ -175,6 +191,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                     children: [
                       Expanded(
                         child: _TopTabChip(
+                          ctrl: ctrl,
+                          part: 'tab-0',
                           label: 'Актуальные',
                           badge: activeCount > 0 ? '$activeCount' : null,
                           dotColor:
@@ -185,6 +203,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                       ),
                       Expanded(
                         child: _TopTabChip(
+                          ctrl: ctrl,
+                          part: 'tab-1',
                           label: 'Результаты',
                           badge:
                               allResults.isNotEmpty ? '${allResults.length}' : null,
@@ -197,6 +217,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                       ),
                       Expanded(
                         child: _TopTabChip(
+                          ctrl: ctrl,
+                          part: 'tab-2',
                           label: 'Награды',
                           badge:
                               diplomasCount > 0 ? '$diplomasCount' : null,
@@ -220,6 +242,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
               ),
             ],
           ),
+        ),
         );
       },
     );
@@ -862,6 +885,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
 // ===================== REUSABLE CARDS & PILLS =====================
 
 class _TopTabChip extends StatelessWidget {
+  final AppController ctrl;
+  final String part;
   final String label;
   final String? badge;
   final Color? dotColor;
@@ -869,6 +894,8 @@ class _TopTabChip extends StatelessWidget {
   final VoidCallback onTap;
 
   const _TopTabChip({
+    required this.ctrl,
+    required this.part,
     required this.label,
     this.badge,
     this.dotColor,
@@ -902,8 +929,12 @@ class _TopTabChip extends StatelessWidget {
                 const SizedBox(width: 5),
               ],
               Flexible(
-                child: Text(
+                child: StudioChromeText(
+                  ctrl,
+                  'olympiads',
+                  part,
                   label,
+                  allLabel: 'Верхние вкладки «Олимпиад»',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

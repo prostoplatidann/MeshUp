@@ -32,7 +32,12 @@ class InteractionStyle {
           .where((r) => r.effect == effect && r.matches(target))
           .firstOrNull;
   InteractionStyle setRule(DisplayTarget t, RuleWindow w, DisplayEffect effect,
-      {int? color, String? label, String? family, bool showOriginal = true}) {
+      {int? color,
+      String? label,
+      String? family,
+      bool showOriginal = true,
+      String? note,
+      String? replaceKey}) {
     if (family != null && !t.hasFamily(family)) return this;
     final r = DisplayRule(
         effect,
@@ -42,8 +47,10 @@ class InteractionStyle {
         w,
         color: color,
         label: label,
-        showOriginal: showOriginal);
-    final next = rules.where((e) => e.key != r.key).toList();
+        showOriginal: showOriginal,
+        note: note == null ? null : DisplayRule.cleanLabel(note));
+    final next =
+        rules.where((e) => e.key != r.key && e.key != replaceKey).toList();
     if (color != null || label != null) {
       if (DisplayRule.parse(r.toJson()) == null) return this;
       next.add(r);
@@ -51,6 +58,20 @@ class InteractionStyle {
     return copyWith(
         rules: List.unmodifiable(next
             .skip(next.length > maxEntries ? next.length - maxEntries : 0)));
+  }
+
+  /// Removes rules by their exact identity; used by the rules registry and by
+  /// «Снять правило» when the visible window differs from the saved one.
+  InteractionStyle removeRule(String key) =>
+      copyWith(rules: List.unmodifiable(rules.where((r) => r.key != key)));
+
+  /// Removes one gesture assignment by its stored key, e.g.
+  /// `schedule/lesson:right`. Unknown keys change nothing.
+  InteractionStyle unbindKey(String key) {
+    final bindings = {...this.bindings}..remove(key);
+    return bindings.length == this.bindings.length
+        ? this
+        : copyWith(bindings: Map.unmodifiable(bindings));
   }
 
   static const maxEntries = 300;
