@@ -68,7 +68,7 @@ class _SubscriptionFeedState extends State<SubscriptionFeed> {
                   Padding(
                       padding: const EdgeInsets.all(20),
                       child: Text(lib.following.isEmpty
-                          ? 'Сначала отметьте олимпиады звездой в каталоге.'
+                          ? 'Включите подписку на публикации в карточке олимпиады.'
                           : 'В выбранных источниках пока нет таких публикаций.'))
               ]);
             }));

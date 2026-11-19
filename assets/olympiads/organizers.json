@@ -78,7 +78,11 @@
           "kind": "material",
           "title": "Основы бизнеса, 9 класс · задания 2025/26",
           "url": "https://olymp.hse.ru/mirror/pubs/share/1127201936.pdf",
-          "date": ""
+          "date": "",
+          "practice": true,
+          "grades": [
+            9
+          ]
         }
       ]
     },
@@ -138,7 +142,47 @@
           "kind": "material",
           "title": "Физика, 7 класс · отборочный этап 2026/27",
           "url": "https://sesc.nsu.ru/upload/iblock/cde/erukti0qge71uc42hawr4w140l14zply/7%20%D0%BA%D0%BB%20(2)%20(1).pdf",
-          "date": ""
+          "date": "",
+          "practice": true,
+          "grades": [
+            7
+          ]
+        },
+        {
+          "kind": "material",
+          "title": "Физика, 8 класс · задания отбора 2026/27",
+          "url": "https://sesc.nsu.ru/upload/iblock/b29/7iiybfsaf05se0em25as9zds116scc7r/8%20%D0%BA%D0%BB%20(3).pdf",
+          "grades": [
+            8
+          ],
+          "practice": true
+        },
+        {
+          "kind": "material",
+          "title": "Физика, 9 класс · задания отбора 2026/27",
+          "url": "https://sesc.nsu.ru/upload/iblock/0ec/mh4nwwlnk944egbmd63ays1pwdd7fq0y/9%20%D0%BA%D0%BB%20(3)%20(1).pdf",
+          "grades": [
+            9
+          ],
+          "practice": true
+        },
+        {
+          "kind": "material",
+          "title": "Физика, 10 класс · задания отбора 2026/27",
+          "url": "https://sesc.nsu.ru/upload/iblock/57c/p7nfipga9uwoouu3nrql37ent83yontv/10%20%D0%BA%D0%BB%20(3).pdf",
+          "grades": [
+            10
+          ],
+          "practice": true
+        },
+        {
+          "kind": "material",
+          "title": "Физика, 11 класс · задания отбора 2026/27",
+          "url": "https://sesc.nsu.ru/upload/iblock/df5/h43oo8dkn3wpep9786eh80oa3j1cuprq/11%20%D0%BA%D0%BB%20(4).pdf",
+          "grades": [
+            11
+          ],
+          "practice": true
         }
       ]
     },
@@ -352,7 +396,11 @@
           "kind": "material",
           "title": "Математика, 7 класс · решения финала 2017/18",
           "url": "https://old.olimpiadakurchatov.ru/2018/final/kurchatov-2018-math-7-sol.pdf",
-          "date": ""
+          "date": "",
+          "practice": true,
+          "grades": [
+            7
+          ]
         }
       ]
     },
@@ -530,7 +578,8 @@
           "kind": "material",
           "title": "Задания прошлых лет · папка организатора",
           "url": "https://disk.yandex.ru/d/8UEnCtfIbObadg",
-          "date": ""
+          "date": "",
+          "practice": true
         },
         {
           "kind": "material",
@@ -581,14 +630,15 @@
     {
       "id": "rsosh-2026-51",
       "title": "Отраслевая олимпиада Газпром",
-      "subjects": "инженерное дело, информатика, физика",
+      "subjects": "математика, физика, химия, информатика, экономика, инженерное дело",
       "sites": [
+        "https://unecon.ru/priem/prof-rabota/olimpiady/olimpiady-otraslevaya-olimpiada-gazprom/",
         "https://olympiad.gazprom.ru/"
       ],
       "pages": [
         {
           "kind": "discover",
-          "url": "https://olympiad.gazprom.ru/"
+          "url": "https://unecon.ru/priem/prof-rabota/olimpiady/olimpiady-otraslevaya-olimpiada-gazprom/"
         }
       ]
     },
@@ -676,7 +726,7 @@
     {
       "id": "vsosh",
       "title": "Всероссийская олимпиада школьников (ВсОШ)",
-      "subjects": "школьный, муниципальный, региональный и заключительный этапы · 24 предмета",
+      "subjects": "математика, русский язык, иностранный язык, информатика, физика, химия, биология, экология, география, астрономия, литература, история, обществознание, экономика, право, искусство, физическая культура, труд (технология), основы безопасности и защиты Родины",
       "sites": [
         "https://vserosolimp.edsoo.ru/"
       ],

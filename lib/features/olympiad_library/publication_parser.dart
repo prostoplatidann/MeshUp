@@ -1,3 +1,4 @@
+import '../../core/models/practice_grade.dart';
 import 'package:html/parser.dart' as html;
 import 'package:html/dom.dart' show Element;
 import 'package:xml/xml.dart';
@@ -68,6 +69,12 @@ class PublicationParser {
                   .contains(label.toLowerCase())))
         label = u.pathSegments.where((s) => s.isNotEmpty).lastOrNull ?? '';
       if (label.isEmpty || !material && label.length < 5) continue;
+      // Do not inherit a previous article's grade just because a heading preceded this link.
+      final task = material &&
+          RegExp(r'задани|условия|решения|вариант', caseSensitive: false)
+              .hasMatch(label);
+      final grades =
+          task ? PracticeGrade.explicitCaption(label) : const <int>[];
       if (material &&
           kind == PageKind.materials &&
           heading.isNotEmpty &&
@@ -76,7 +83,8 @@ class PublicationParser {
       final bucket = material ? files : news;
       if (bucket.length < (kind == PageKind.discover ? 20 : 40))
         bucket.add(Publication(_label(label), u,
-            material ? PublicationKind.material : PublicationKind.news));
+            material ? PublicationKind.material : PublicationKind.news,
+            practice: task, grades: grades));
     }
     return (entries: [...news, ...files].take(40).toList(), feed: feed);
   }
@@ -111,6 +119,12 @@ class PublicationParser {
           kind == PageKind.materials
               ? PublicationKind.material
               : PublicationKind.news,
+          practice: kind == PageKind.materials &&
+              RegExp(r'задани|условия|решения|вариант', caseSensitive: false)
+                  .hasMatch(title),
+          grades: kind == PageKind.materials
+              ? PracticeGrade.explicitCaption(title)
+              : const [],
           date: _label([text('published'), text('pubDate'), text('updated')]
                   .where((s) => s.isNotEmpty)
                   .firstOrNull ??

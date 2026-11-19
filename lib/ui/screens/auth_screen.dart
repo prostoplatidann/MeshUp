@@ -1,3 +1,4 @@
+import '../widgets/browser_file_policy.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -386,7 +387,7 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
             final raw = req.url.trim();
             if (raw == 'about:blank') return NavigationDecision.navigate;
             final uri = Uri.tryParse(raw);
-            if (uri == null || uri.scheme.toLowerCase() != 'https') {
+            if (uri == null || uri.scheme.toLowerCase() != 'https' || uri.port != 443 || uri.authority.contains('@')) {
               return NavigationDecision.prevent;
             }
             if (req.isMainFrame) {
@@ -429,8 +430,8 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
             }
           },
         ),
-      )
-      ..loadRequest(Uri.parse(_loginUrl));
+      );
+    loadWithoutFileAccess(_controller,Uri.parse(_loginUrl));
 
     // Unconditional periodic cookie + URL poll so OAuth 302 chains, SPA routes,
     // or delayed Set-Cookie writes can never leave the browser stuck on MESH.

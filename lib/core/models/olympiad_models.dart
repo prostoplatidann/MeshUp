@@ -1,3 +1,4 @@
+import 'practice_grade.dart';
 import 'dart:convert';
 import '../services/native_bridge.dart';
 import '../utils/date_utils.dart';
@@ -1648,6 +1649,7 @@ class OlympiadContestDetail {
   final String groupId;
   final String descriptionRaw;
   final List<String> testContestUrls;
+  final Map<String,List<int>> trialGrades;
   final OlympiadAppealConfig? appealConfig;
   final OlympiadParticipantInfo? participant;
   final OlympiadResultModel? result;
@@ -1679,6 +1681,7 @@ class OlympiadContestDetail {
     this.groupId = '',
     this.descriptionRaw = '',
     this.testContestUrls = const [],
+    this.trialGrades=const {},
     this.appealConfig,
     this.participant,
     this.result,
@@ -1741,6 +1744,7 @@ class OlympiadContestDetail {
         (addInfo['testContests'] ?? json['testContestUrls']) as List? ??
             const [];
     final testUrls = <String>[];
+    final trialGrades=<String,List<int>>{};
     for (final entry in rawTests) {
       final rawUrl = entry is Map
           ? OlympiadParsing.cleanStr(entry['url'] ?? entry['link'])
@@ -1749,6 +1753,12 @@ class OlympiadContestDetail {
           OlympiadParsing.sanitizeHttpUrl(rawUrl, allowBareDomain: true);
       if (safe.isNotEmpty && !testUrls.contains(safe)) {
         testUrls.add(safe);
+        // Read only metadata of this test entry. Contest-wide parallelIds are not task grades.
+        if(entry is Map){
+          final grades=PracticeGrade.numbers(entry['grades']??entry['classNumber']??entry['classLevel']);
+          trialGrades[safe]=grades.isNotEmpty?grades:PracticeGrade.explicitCaption(OlympiadParsing.cleanStr(entry['title']??entry['name']));
+        } else if(json['trialGrades'] is Map) {trialGrades[safe]=PracticeGrade.numbers(json['trialGrades'][safe]);}
+
       }
     }
 
@@ -1820,6 +1830,7 @@ class OlympiadContestDetail {
         addInfo['contestDescription'] ?? json['descriptionRaw'],
       ),
       testContestUrls: testUrls,
+      trialGrades:trialGrades,
       appealConfig: (appeal != null && appeal.hasAnyInfo) ? appeal : null,
       participant: cachedParticipant,
       result: cachedResult,
@@ -1854,6 +1865,7 @@ class OlympiadContestDetail {
         'groupId': groupId,
         'descriptionRaw': descriptionRaw,
         'testContestUrls': testContestUrls,
+        'trialGrades':trialGrades,
         if (appealConfig != null) 'appealConfig': appealConfig!.toJson(),
         if (participant != null) 'participant': participant!.toJson(),
         if (result != null) 'result': result!.toJson(),

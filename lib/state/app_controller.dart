@@ -199,6 +199,7 @@ class AppController extends ChangeNotifier {
   bool _isPinEnabled = false;
   bool _isAppLocked = false;
   bool _isBiometricSupported = false;
+  final _lifecycleClock=Stopwatch()..start();
   int? _pausedAtMs;
   bool _suppressLifecycleLock = false;
 
@@ -1108,7 +1109,7 @@ class AppController extends ChangeNotifier {
 
   void handleLifecyclePaused() {
     if (!_isPinEnabled || !isAuthenticated || _suppressLifecycleLock) return;
-    _pausedAtMs ??= DateTime.now().millisecondsSinceEpoch;
+    _pausedAtMs ??= _lifecycleClock.elapsedMilliseconds;
     if (_settings.autoLockSeconds <= 0 && !_isAppLocked) {
       _isAppLocked = true;
       notifyListeners();
@@ -1122,7 +1123,7 @@ class AppController extends ChangeNotifier {
     _pausedAtMs = null;
     if (paused == null || _isAppLocked) return;
     final elapsedSec =
-        (DateTime.now().millisecondsSinceEpoch - paused) ~/ 1000;
+        (_lifecycleClock.elapsedMilliseconds - paused) ~/ 1000;
     if (elapsedSec >= _settings.autoLockSeconds) {
       _isAppLocked = true;
       notifyListeners();
@@ -1132,8 +1133,7 @@ class AppController extends ChangeNotifier {
   /// Safe PIN recovery: wipes PIN AND completely logs out (erases encrypted
   /// mos.ru token, cookies, and offline cache) so no stranger can bypass PIN.
   Future<void> forgotPinResetAll() async {
-    await disablePin();
-    await logout();
+    await logout(); // Wipe the session before removing its unlock barrier.
   }
 
   // ---------------- GITHUB RELEASES AUTO-UPDATER STUB ----------------
@@ -1299,12 +1299,12 @@ class AppController extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
 
-    await NativeBridge.clearAppPin();
-    _isPinEnabled = false;
-    _syncWindowSecureFlag();
     await _storage.saveSession(null);
     await _storage.clearCache();
     await NativeBridge.clearAndroidCookies();
+    await NativeBridge.clearAppPin();
+    _isPinEnabled = false;
+    _syncWindowSecureFlag();
   }
 
   Future<void> selectChild(int index) async {

@@ -23,6 +23,7 @@ class LibraryController extends ChangeNotifier {
   String season = '';
   bool ready = false, _alive = true;
   final sources = <String, Organizer>{},
+      favorites = <String>{},
       following = <String>{},
       extraPages = <String, List<SourcePage>>{};
   final cache = <String, PageSnapshot>{}, errors = <String, String>{};
@@ -59,6 +60,10 @@ class LibraryController extends ChangeNotifier {
         .take(50)) {
       sources[s.id] = s;
     }
+    if (state['favorites'] is List)
+      favorites.addAll((state['favorites'] as List)
+          .whereType<String>()
+          .where(sources.containsKey));
     if (state['following'] is List)
       following.addAll((state['following'] as List)
           .whereType<String>()
@@ -88,6 +93,7 @@ class LibraryController extends ChangeNotifier {
     await _prefs.setString(
         _key,
         jsonEncode({
+          'favorites': favorites.toList(),
           'following': following.toList(),
           'own': sources.values
               .where((s) => s.personal)
@@ -96,6 +102,16 @@ class LibraryController extends ChangeNotifier {
           'pages': extraPages
               .map((id, l) => MapEntry(id, l.map((p) => p.toJson()).toList()))
         }));
+  }
+
+  Future<void> favorite(Organizer s, bool value) async {
+    if (!ready || !_alive || !sources.containsKey(s.id)) return;
+    if (value) {
+      favorites.add(s.id);
+    } else {
+      favorites.remove(s.id);
+    }
+    await _save(); // bookmarking never fetches or subscribes
   }
 
   Future<void> follow(Organizer s, bool value) async {
@@ -128,6 +144,7 @@ class LibraryController extends ChangeNotifier {
   Future<void> removeOwn(Organizer s) async {
     if (!s.personal) return;
     sources.remove(s.id);
+    favorites.remove(s.id);
     following.remove(s.id);
     extraPages.remove(s.id);
     cache.removeWhere((k, _) => k.startsWith('${s.id}|'));

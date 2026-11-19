@@ -1,3 +1,4 @@
+import '../../core/models/practice_grade.dart';
 import '../../core/models/olympiad_models.dart';
 
 /// Only public web links belong in this library. Never route these through a
@@ -100,9 +101,18 @@ class Publication {
   final Uri url;
   final PublicationKind kind;
   final String date;
-  const Publication(this.title, this.url, this.kind, {this.date = ''});
-  Map<String, String> toJson() =>
-      {'title': title, 'url': '$url', 'kind': kind.name, 'date': date};
+  final List<int> grades;
+  final bool practice;
+  const Publication(this.title, this.url, this.kind,
+      {this.date = '', this.grades = const [], this.practice = false});
+  Map<String, Object> toJson() => {
+        'title': title,
+        'url': '$url',
+        'kind': kind.name,
+        'date': date,
+        if (practice) 'practice': true,
+        if (grades.isNotEmpty) 'grades': grades
+      };
   static Publication? parse(Object? raw) {
     if (raw is! Map) return null;
     final uri = publicLink('${raw['url'] ?? ''}'),
@@ -111,7 +121,10 @@ class Publication {
         PublicationKind.values.where((k) => k.name == raw['kind']).firstOrNull;
     return uri == null || title.isEmpty || kind == null
         ? null
-        : Publication(title, uri, kind, date: '${raw['date'] ?? ''}');
+        : Publication(title, uri, kind,
+            date: '${raw['date'] ?? ''}',
+            practice: raw['practice'] == true,
+            grades: PracticeGrade.numbers(raw['grades']));
   }
 }
 

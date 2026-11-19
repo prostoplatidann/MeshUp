@@ -1,3 +1,6 @@
+import 'catalogue_topics.dart';
+import 'practice_tasks.dart';
+import '../../core/models/practice_grade.dart';
 import 'package:flutter/material.dart';
 import '../../state/app_controller.dart';
 import '../../ui/widgets/cdz_browser_sheet.dart' show launchExternalUrl;
@@ -7,7 +10,7 @@ import 'organizer_card.dart';
 import 'source_editor.dart';
 import 'subscription_feed.dart';
 
-enum _View { catalogue, subscriptions, feed }
+enum _View { catalogue, favorites, practice, subscriptions, feed }
 
 Future<void> openOlympiadLibrary(BuildContext context, AppController ctrl) =>
     Navigator.of(context).push(MaterialPageRoute<void>(
@@ -22,12 +25,15 @@ Future<void> openOlympiadLibrary(BuildContext context, AppController ctrl) =>
                         child: Text('Для подписок выберите профиль ученика')));
               final owner =
                   ctrl.isDemo ? 'demo' : '${profile!.profileId}.${child!.id}';
-              return _LibraryScreen(owner, key: ValueKey(owner));
+              return _LibraryScreen(
+                  owner, PracticeGrade.profile(child?.className),
+                  key: ValueKey(owner));
             })));
 
 class _LibraryScreen extends StatefulWidget {
   final String owner;
-  const _LibraryScreen(this.owner, {super.key});
+  final int? profileGrade;
+  const _LibraryScreen(this.owner, this.profileGrade, {super.key});
   @override
   State<_LibraryScreen> createState() => _LibraryScreenState();
 }
@@ -35,7 +41,8 @@ class _LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<_LibraryScreen> {
   late final library = LibraryController(widget.owner);
   late final load = library.init();
-  String query = '';
+  String query = '', subject = '', direction = '';
+  int? gradeOverride;
   _View view = _View.catalogue;
   final search = TextEditingController();
   bool get onlyFollowed => view == _View.subscriptions;
@@ -71,12 +78,49 @@ class _LibraryScreenState extends State<_LibraryScreen> {
           listenable: library,
           builder: (context, _) {
             String norm(String s) => s.toLowerCase().replaceAll('ё', 'е');
-            final shown = library.sources.values
+            final all = library.sources.values;
+            final subjects =
+                all.expand(CatalogueTopics.subjects).toSet().toList()..sort();
+            final shown = all
                 .where((s) =>
                     (!onlyFollowed || library.following.contains(s.id)) &&
+                    (view != _View.favorites ||
+                        library.favorites.contains(s.id)) &&
+                    (subject.isEmpty ||
+                        CatalogueTopics.subjects(s).contains(subject)) &&
+                    (direction.isEmpty ||
+                        CatalogueTopics.groups(s).contains(direction)) &&
                     norm('${s.title} ${s.subjects} ${s.sites.join(' ')}')
                         .contains(norm(query.trim())))
-                .toList();
+                .toList()
+              ..sort((a, b) => a.title.compareTo(b.title));
+            final groups = <String, List<Organizer>>{};
+            for (final s in shown)
+              (groups[CatalogueTopics.section(s)] ??= []).add(s);
+            final sections = [
+              for (final title in [
+                ...CatalogueTopics.directions.keys,
+                'Многопрофильные',
+                'Без направления'
+              ])
+                if (groups[title] != null) ...<Object>[title, ...groups[title]!]
+            ];
+            final topicBrowser = view != _View.feed && view != _View.practice;
+            Widget filter(String value, String hint, Iterable<String> items,
+                    ValueChanged<String> change) =>
+                DropdownButton<String>(
+                    isExpanded: true,
+                    value: value,
+                    onChanged: (v) {
+                      if (v != null) setState(() => change(v));
+                    },
+                    items: [
+                      for (final key in ['', ...items])
+                        DropdownMenuItem(
+                            value: key,
+                            child: Text(key.isEmpty ? hint : key,
+                                overflow: TextOverflow.ellipsis))
+                    ]);
             return Scaffold(
                 appBar: AppBar(title: const Text('Каталог олимпиад'), actions: [
                   IconButton(
@@ -90,69 +134,128 @@ class _LibraryScreenState extends State<_LibraryScreen> {
                             ? const Text(
                                 'Не удалось прочитать локальный каталог')
                             : const CircularProgressIndicator())
-                    : Column(children: [
-                        if (view != _View.feed)
-                          Padding(
+                    : SafeArea(
+                        top: false,
+                        child: Column(children: [
+                          SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
                               padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
-                              child: TextFormField(
-                                  controller: search,
-                                  decoration: const InputDecoration(
-                                      prefixIcon: Icon(Icons.search),
-                                      labelText: 'Название, предмет или сайт'),
-                                  onChanged: (s) => setState(() => query = s))),
-                        Wrap(spacing: 8, children: [
-                          ChoiceChip(
-                              label: Text('Все · ${library.sources.length}'),
-                              selected: view == _View.catalogue,
-                              onSelected: (_) =>
-                                  setState(() => view = _View.catalogue)),
-                          ChoiceChip(
-                              label: Text(
-                                  'Подписки · ${library.following.length}'),
-                              selected: onlyFollowed,
-                              onSelected: (_) =>
-                                  setState(() => view = _View.subscriptions)),
-                          ChoiceChip(
-                              label: const Text('Лента'),
-                              selected: view == _View.feed,
-                              onSelected: (_) =>
-                                  setState(() => view = _View.feed))
-                        ]),
-                        Expanded(
-                            child: view == _View.feed
-                                ? SubscriptionFeed(library)
-                                : RefreshIndicator(
-                                    onRefresh: () =>
-                                        library.refreshFollowing(force: true),
-                                    child: ListView.builder(
-                                        physics:
-                                            const AlwaysScrollableScrollPhysics(),
-                                        padding: const EdgeInsets.fromLTRB(
-                                            12, 4, 12, 24),
-                                        itemCount: shown.length + 1,
-                                        itemBuilder: (context, i) {
-                                          if (i > 0)
-                                            return OrganizerCard(
-                                                library, shown[i - 1],
-                                                key: ValueKey(shown[i - 1].id));
-                                          return Column(children: [
-                                            if (!onlyFollowed)
-                                              TextButton(
-                                                  onPressed: () =>
-                                                      launchExternalUrl(context,
-                                                          'https://rsr-olymp.ru/'),
-                                                  child: Text(
-                                                      'Перечень РСОШ ${library.season} · первоисточник')),
-                                            if (shown.isEmpty)
-                                              Padding(
-                                                  padding:
-                                                      const EdgeInsets.all(24),
-                                                  child: Text(query.isNotEmpty
-                                                      ? 'Ничего не найдено'
-                                                      : 'Нажмите звезду рядом с олимпиадой. Её источники будут обновляться при входе в каталог.'))
-                                          ]);
-                                        })))
-                      ]));
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              child: Row(children: [
+                                for (final v in _View.values)
+                                  Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: ChoiceChip(
+                                          label: Text(switch (v) {
+                                            _View.catalogue => 'Каталог',
+                                            _View.favorites =>
+                                              'Избранное · ${library.favorites.length}',
+                                            _View.subscriptions =>
+                                              'Подписки · ${library.following.length}',
+                                            _View.feed => 'Лента',
+                                            _View.practice => 'Практика'
+                                          }),
+                                          selected: v == view,
+                                          onSelected: (_) =>
+                                              setState(() => view = v)))
+                              ])),
+                          Expanded(
+                              child: view == _View.feed
+                                  ? SubscriptionFeed(library)
+                                  : !topicBrowser
+                                      ? PracticeTasks(library,
+                                          grade: gradeOverride ??
+                                              widget.profileGrade ??
+                                              0,
+                                          profile: widget.profileGrade,
+                                          onGrade: (n) =>
+                                              setState(() => gradeOverride = n))
+                                      : RefreshIndicator(
+                                          onRefresh: () => library
+                                              .refreshFollowing(force: true),
+                                          child: ListView.builder(
+                                              key: PageStorageKey(view),
+                                              physics:
+                                                  const AlwaysScrollableScrollPhysics(),
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                      12, 4, 12, 20),
+                                              itemCount: sections.length + 1,
+                                              itemBuilder: (context, i) {
+                                                if (i == 0)
+                                                  return Column(children: [
+                                                    TextField(
+                                                        controller: search,
+                                                        decoration:
+                                                            const InputDecoration(
+                                                                prefixIcon:
+                                                                    Icon(Icons
+                                                                        .search),
+                                                                labelText:
+                                                                    'Название, предмет или сайт'),
+                                                        onChanged: (v) =>
+                                                            setState(() =>
+                                                                query = v)),
+                                                    Row(children: [
+                                                      Expanded(
+                                                          child: filter(
+                                                              direction,
+                                                              'Все направления',
+                                                              CatalogueTopics
+                                                                  .directions
+                                                                  .keys,
+                                                              (v) => direction =
+                                                                  v)),
+                                                      const SizedBox(width: 12),
+                                                      Expanded(
+                                                          child: filter(
+                                                              subject,
+                                                              'Все предметы',
+                                                              subjects,
+                                                              (v) =>
+                                                                  subject = v))
+                                                    ]),
+                                                    if (view == _View.catalogue)
+                                                      TextButton(
+                                                          onPressed: () =>
+                                                              launchExternalUrl(
+                                                                  context,
+                                                                  'https://rsr-olymp.ru/'),
+                                                          child: Text(
+                                                              'Перечень РСОШ ${library.season} · первоисточник')),
+                                                    if (shown.isEmpty)
+                                                      Padding(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .all(18),
+                                                          child: Text(query
+                                                                      .isNotEmpty ||
+                                                                  subject
+                                                                      .isNotEmpty ||
+                                                                  direction
+                                                                      .isNotEmpty
+                                                              ? 'Нет олимпиад с такими фильтрами'
+                                                              : onlyFollowed
+                                                                  ? 'Включите подписку в карточке олимпиады.'
+                                                                  : 'Нажмите звезду у нужной олимпиады в каталоге.'))
+                                                  ]);
+                                                final row = sections[i - 1];
+                                                if (row is String)
+                                                  return Padding(
+                                                      padding: const EdgeInsets
+                                                          .fromLTRB(
+                                                          4, 18, 4, 4),
+                                                      child: Text(
+                                                          '$row · ${groups[row]!.length}',
+                                                          style: Theme.of(
+                                                                  context)
+                                                              .textTheme
+                                                              .titleMedium));
+                                                final source = row as Organizer;
+                                                return OrganizerCard(
+                                                    library, source,
+                                                    key: ValueKey(source.id));
+                                              })))
+                        ])));
           }));
 }

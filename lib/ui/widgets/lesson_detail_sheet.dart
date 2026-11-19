@@ -152,6 +152,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                     ],
                   ),
                 ),
+                PopupMenuButton<StudioMode>(tooltip:'Оформление урока',icon:const Icon(Icons.edit_outlined),onSelected:widget.ctrl.setStudioMode,itemBuilder:(_)=>const [PopupMenuItem(value:StudioMode.labels,child:Text('Изменять подписи')),PopupMenuItem(value:StudioMode.colors,child:Text('Изменять цвета')),PopupMenuItem(value:StudioMode.off,child:Text('Закончить настройку'))]),
                 if (_lesson.isCanceled)
                   _StatusBadge(label: 'Отменён', color: cs.error)
                 else if (_lesson.isMissed)

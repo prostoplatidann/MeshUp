@@ -37,21 +37,34 @@ class OrganizerCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis),
             leading: IconButton(
-                tooltip: followed ? 'Отписаться' : 'Подписаться',
-                onPressed: () => library.follow(source, !followed),
-                icon: Icon(followed ? Icons.star : Icons.star_border)),
+                tooltip: library.favorites.contains(source.id)
+                    ? 'Убрать из избранного'
+                    : 'В избранное',
+                onPressed: () => library.favorite(
+                    source, !library.favorites.contains(source.id)),
+                icon: Icon(library.favorites.contains(source.id)
+                    ? Icons.star
+                    : Icons.star_border)),
             onExpansionChanged: (v) {
               if (v) library.refresh(source);
             },
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             children: [
+          SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: followed,
+              title: const Text('Подписка на публикации'),
+              onChanged: (v) => library.follow(source, v)),
           for (final u in source.sites)
             TextButton.icon(
                 onPressed: () => launchExternalUrl(context, '$u'),
                 icon: const Icon(Icons.open_in_new, size: 16),
-                label: Text(
-                    'Сайт · ${u.host}${source.sites.length > 1 ? u.path : ''}')),
+                label: Text(u.host == 'unecon.ru'
+                    ? 'Страница соорганизатора · СПбГЭУ'
+                    : u.host == 'olympiad.gazprom.ru'
+                        ? 'Регистрация · основной сайт Газпрома'
+                        : 'Сайт · ${u.host}${source.sites.length > 1 ? u.path : ''}')),
           if (pages.isEmpty)
             const Text(
                 'Сайт есть в каталоге. Лента не подключена: можно добавить страницу новостей или заданий.'),

@@ -1,3 +1,4 @@
+import 'browser_file_policy.dart';
 import '../../core/services/mesh_api_client.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -222,7 +223,7 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
         ),
       );
     final uri = Uri.tryParse(widget.initialUrl);
-    if (uri != null && MeshApiClient.isTrustedMeshUri(uri)) _controller.loadRequest(uri);
+    if (uri != null && MeshApiClient.isTrustedMeshUri(uri)) loadWithoutFileAccess(_controller,uri);
   }
 
   Future<void> _safeClose() async {
