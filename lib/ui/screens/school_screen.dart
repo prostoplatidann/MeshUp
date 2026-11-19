@@ -1168,12 +1168,6 @@ class _OlympiadsHubCard extends StatelessWidget {
                         : 'Результаты',
                     onTap: () => _openTab(context, 1),
                   ),
-                  if (diplomas > 0)
-                    _HubShortcutChip(
-                      icon: Icons.workspace_premium_outlined,
-                      label: 'Награды ($diplomas)',
-                      onTap: () => _openTab(context, 2),
-                    ),
                   _HubShortcutChip(
                     icon: Icons.add_alert_outlined,
                     label: '+ Своя',

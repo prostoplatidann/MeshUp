@@ -527,7 +527,7 @@ List<String> areaActionIds(String area) {
     case 'marks.byDate':
       return const ['tab.bySubject'];
     case 'olympiads':
-      return const ['tab.0', 'tab.1', 'tab.2'];
+      return const ['tab.0', 'tab.1'];
     default:
       if (area.startsWith('section.'))
         return const ['tab.0', 'tab.1', 'tab.2', 'tab.3', 'tab.4', 'tab.5'];

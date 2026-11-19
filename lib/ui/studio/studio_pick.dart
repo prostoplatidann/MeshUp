@@ -37,7 +37,7 @@ class StudioChromeText extends StatelessWidget {
     final path = 'chrome/$group/$part';
     final target = DisplayTarget(path, path, MeshDateUtils.toIsoDate(DateTime.now()),
         alternatives: {
-          if (allLabel != null) 'chrome/$group/all': allLabel!,
+          if (allLabel != null) 'chrome/$group/all': allLabel,
         });
     return StudioElement(target, '', text, allLabel ?? 'Этот текст', text: true);
   }

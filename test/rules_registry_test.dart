@@ -72,7 +72,7 @@ void main() {
         'Фон блока · Расписание');
     expect(describeSelector('schedule/lesson-abc/bg'), 'Фон блока · Расписание');
     expect(describeSelector('chrome/nav/tab.school'), 'Подпись · нижняя панель');
-    expect(areaActionIds('olympiads'), ['tab.0', 'tab.1', 'tab.2']);
+    expect(areaActionIds('olympiads'), ['tab.0', 'tab.1']);
     expect(areaActionIds('school'), isEmpty);
   });
 

@@ -134,7 +134,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                       checked: filter == f,
                       child: StudioChromeText(
                           ctrl, 'hw', 'filter.${f.name}', label(f),
-                          allLabel: 'Фильтры заданий')))
+                          allLabel: 'Фильтры заданий'))
               ],
               onSelected: select,
             ),
