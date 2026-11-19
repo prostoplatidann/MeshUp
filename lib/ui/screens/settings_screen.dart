@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../studio/studio_settings.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/models/native_section.dart';
@@ -270,6 +271,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             AppearanceSettingsPage(ctrl: ctrl),
           ),
         ),
+        _MenuTile(icon:Icons.touch_app_outlined,iconColor:MeshTheme.markThree,title:'Жесты и окрашивание',keywords:'обучение свайп действие текст фон цвет блока режим',subtitle:'Назначить действие свайпом или цвет касанием',onTap:()=>_open(context,StudioSettings(ctrl))),
         _MenuTile(
           icon: Icons.crop_square_rounded,
           iconColor: MeshTheme.defaultDarkFrame,
@@ -1858,6 +1860,8 @@ class MarksSettingsPage extends StatelessWidget {
                       onChanged: (v) =>
                           ctrl.updateSettings(s.copyWith(colorizeAverages: v)),
                     ),
+                    Divider(height: 1, color: cs.outlineVariant),
+                    SwitchListTile(title: const Text('Показывать общий средний балл'),subtitle: const Text('Только сводная карточка, не оценки по предметам'),value:s.showOverallGpa,onChanged:(v)=>ctrl.updateSettings(s.copyWith(showOverallGpa:v))),
                     Divider(height: 1, color: cs.outlineVariant),
                     SwitchListTile(
                       title: const Text('Показывать единичный вес (1)'),

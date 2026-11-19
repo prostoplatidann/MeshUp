@@ -1,3 +1,4 @@
+import 'shortcut_placement_editor.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/pinned_material.dart';
@@ -341,20 +342,6 @@ class AttestationSettingsPage extends StatelessWidget {
                                 s.copyWith(showGpaSubtextWhenFinalPosted: v),
                               )
                           : null,
-                    ),
-                    Divider(height: 1, color: cs.outlineVariant),
-                    SwitchListTile(
-                      title: const Text(
-                        'Плашка «Итоговые оценки» во вкладке «Оценки»',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      value: s.showFinalMarksBanner,
-                      onChanged: (v) => ctrl.updateSettings(
-                        s.copyWith(showFinalMarksBanner: v),
-                      ),
                     ),
                   ],
                 ),
@@ -870,39 +857,8 @@ class OptionalMeshExtrasPage extends StatelessWidget {
                 ),
               ),
               WebFallbackSwitch(ctrl: ctrl),
-              const _SectionCap(
-                  'БЫСТРЫЕ ПЛАШКИ В ОЦЕНКАХ, ЗАДАНИЯХ И РАСПИСАНИИ'),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: List.generate(MeshExtraShortcut.all.length, (i) {
-                    final item = MeshExtraShortcut.all[i];
-                    final enabled = s.isMeshExtraEnabled(item.id);
-                    return Column(
-                      children: [
-                        if (i > 0)
-                          Divider(height: 1, color: cs.outlineVariant),
-                        SwitchListTile(
-                          title: Text(
-                            item.title,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          subtitle: Text(
-                            item.subtitle,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          value: enabled,
-                          onChanged: (v) =>
-                              ctrl.setMeshExtraEnabled(item.id, v),
-                        ),
-                      ],
-                    );
-                  }),
-                ),
-              ),
+              const _SectionCap('ГДЕ ПОКАЗЫВАТЬ ЯРЛЫКИ'),
+              Card(child:Column(children:[for(final t in SchoolTileId.values.where((t)=>t.isOptionalMeshExtra)) ListTile(title:Text(t.title),subtitle:Text(shortcutLocation(s,t)),trailing:const Icon(Icons.edit_location_alt_outlined),onTap:()=>chooseShortcutPlacement(context,ctrl,t))])),
               const _SectionCap('ПЛИТКИ ВО ВКЛАДКЕ «ШКОЛА»'),
               Card(
                   child: ListTile(

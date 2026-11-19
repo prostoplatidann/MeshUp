@@ -1,4 +1,7 @@
+import 'shortcut_placement_editor.dart';
 import 'package:flutter/material.dart';
+import '../studio/studio_host.dart';
+import '../studio/studio_block.dart';
 import 'native_sections.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
@@ -181,14 +184,14 @@ Future<void> showSchoolTilesCustomizerSheet(
                                 children: [
                                   IconButton(
                                     visualDensity: VisualDensity.compact,
-                                    tooltip: 'Скрыть плитку',
+                                    tooltip: tile.isOptionalMeshExtra ? 'Настроить размещение' : 'Скрыть плитку',
                                     icon: Icon(
                                       Icons.remove_circle_outline_rounded,
                                       size: 19,
                                       color: cs.error,
                                     ),
                                     onPressed: () =>
-                                        ctrl.setSchoolTileEnabled(tile, false),
+                                        tile.isOptionalMeshExtra ? chooseShortcutPlacement(ctx,ctrl,tile) : ctrl.setSchoolTileEnabled(tile, false),
                                   ),
                                   ReorderableDragStartListener(
                                     index: i,
@@ -314,13 +317,13 @@ Future<void> showSchoolTilesCustomizerSheet(
                                     ),
                                   ),
                                   trailing: IconButton(
-                                    tooltip: 'Добавить во вкладку «Школа»',
+                                    tooltip: 'Выбрать размещение',
                                     icon: Icon(
                                       Icons.add_circle_outline_rounded,
                                       color: cs.primary,
                                     ),
                                     onPressed: () =>
-                                        ctrl.setSchoolTileEnabled(tile, true),
+                                        chooseShortcutPlacement(ctx,ctrl,tile),
                                   ),
                                 ),
                               ],
@@ -407,7 +410,7 @@ class SchoolScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: RefreshIndicator(
+      body: StudioHost(ctrl:ctrl,area:'school',child:RefreshIndicator(
         onRefresh: () => ctrl.refreshAll(),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -445,7 +448,7 @@ class SchoolScreen extends StatelessWidget {
                 url: 'https://school.mos.ru/diary/school/about-school')
           ],
         ),
-      ),
+      )),
     );
   }
 
@@ -773,7 +776,7 @@ class SchoolScreen extends StatelessWidget {
       default:
         final url = tile.meshWebUrl;
         if (url == null) return null;
-        return Card(
+        return StudioBlock(id:tile.name,role:'shortcut',label:tile.title,open:()=>openNativeSection(context,ctrl,tile),builder:(bg)=>Card(color:bg,
           clipBehavior: Clip.antiAlias,
           child: ListTile(
             contentPadding:
@@ -791,11 +794,11 @@ class SchoolScreen extends StatelessWidget {
                 size: 20,
               ),
             ),
-            title: Text(
+            title: StudioText('title',
               tile.title,
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
             ),
-            subtitle: Text(
+            subtitle: StudioText('subtitle',
               tile.subtitle,
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
@@ -803,7 +806,7 @@ class SchoolScreen extends StatelessWidget {
                 Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
             onTap: () => openNativeSection(context, ctrl, tile),
           ),
-        );
+        ));
     }
   }
 

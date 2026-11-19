@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../studio/studio_host.dart';
+import '../studio/studio_block.dart';
 import 'native_sections.dart';
 import 'frame_rules_editor.dart';
 import '../../core/models/app_settings.dart';
@@ -171,7 +173,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
     return Scaffold(
       backgroundColor: cs.surface,
-      body: Column(
+      body: StudioHost(ctrl:ctrl,area:'schedule',onUnboundSwipe:(side)=>_jumpToDate(selected.add(Duration(days:side==SwipeSide.left?1:-1))),local:[StudioAction('day.prev','Предыдущий день',()=>_jumpToDate(selected.subtract(const Duration(days:1)))),StudioAction('day.next','Следующий день',()=>_jumpToDate(selected.add(const Duration(days:1))))],child:Column(
         children: [
           // Official «Дневник МЭШ»-style unified header + 7-day week strip
           Container(
@@ -430,7 +432,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ),
           ),
           Expanded(
-            child: PageView.builder(
+            child: Builder(builder:(context){final scope=StudioScope.of(context)!;return PageView.builder(
+              physics:scope.mode==StudioMode.gestures || scope.mode==StudioMode.off && scope.style.hasArea('schedule') ? const NeverScrollableScrollPhysics() : null,
               controller: _pageCtrl,
               onPageChanged: (page) {
                 if (_syncingPage) return;
@@ -446,10 +449,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   onOpenSchoolFood: widget.onOpenSchoolFood,
                 );
               },
-            ),
+            );}),
           ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -978,7 +981,7 @@ class _LessonCard extends StatelessWidget {
             showCountersFallback ||
             lesson.attachments.isNotEmpty);
 
-    return Card(
+    return StudioBlock(id:'lesson-${InteractionStyle.elementKey(lesson.id)}',role:'lesson',label:lesson.subjectName,open:()=>showLessonDetailSheet(context,ctrl,lesson),builder:(bg)=>Card(color:bg,
       clipBehavior: Clip.antiAlias,
       shape: MeshTheme.blockShape(
         s,
@@ -1012,7 +1015,7 @@ class _LessonCard extends StatelessWidget {
                       ),
                       if (lesson.startTime.isNotEmpty) ...[
                         const SizedBox(width: 10),
-                        Text(
+                        StudioText('time',
                           '${lesson.startTime}–${lesson.endTime}',
                           style: TextStyle(
                             fontSize: emphasizeTime ? 15 : 12.5,
@@ -1088,7 +1091,7 @@ class _LessonCard extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
+                            StudioText('title',
                               lesson.subjectName,
                               style: TextStyle(
                                 fontSize: s.compactCards ? 15.5 : 16.5,
@@ -1447,7 +1450,7 @@ class _LessonCard extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 

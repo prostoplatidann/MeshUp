@@ -36,6 +36,10 @@ class DownloadOutcome {
 }
 
 class AppController extends ChangeNotifier {
+  // Editing is transient. Only the resulting UI preferences enter backups.
+  StudioMode _studioMode=StudioMode.off;
+  StudioMode get studioMode=>_studioMode;
+  void setStudioMode(StudioMode mode) { _studioMode=mode; notifyListeners(); }
   final SettingsService _storage;
   final MeshApiClient _api;
   final AppUpdaterService _updater;
@@ -60,6 +64,7 @@ class AppController extends ChangeNotifier {
   }
 
   void _clearChildDiary() {
+    _studioMode=StudioMode.off;
     _resetNativeData();
     _lessonsByDate.clear();
     _mealsByDate.clear();

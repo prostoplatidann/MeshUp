@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'block_frame_rule.dart';
+import 'interaction_style.dart';
+export 'interaction_style.dart';
 import 'homework_filters.dart';
 import 'custom_event.dart';
 import 'olympiad_models.dart';
@@ -7,6 +9,7 @@ import 'pinned_material.dart';
 
 export 'block_frame_rule.dart';
 export 'homework_filters.dart';
+part 'shortcut_placements.dart';
 
 class FoodSettings {
   final bool enabled;
@@ -346,56 +349,6 @@ extension SchoolTileMeta on SchoolTileId {
   }
 }
 
-/// Optional contextual MESH shortcuts inside Marks / Homeworks / Schedule.
-/// Every single one is DISABLED by default.
-class MeshExtraShortcut {
-  final String id;
-  final String title;
-  final String subtitle;
-  final String url;
-
-  const MeshExtraShortcut({
-    required this.id,
-    required this.title,
-    required this.subtitle,
-    required this.url,
-  });
-
-  static const String marksRating = 'marks_rating';
-  static const String marksExamsDebts = 'marks_exams_debts';
-  static const String homeworksProjects = 'homeworks_projects';
-  static const String scheduleYearCalendar = 'schedule_year_calendar';
-
-  static const List<MeshExtraShortcut> all = [
-    MeshExtraShortcut(
-      id: marksRating,
-      title: '«Рейтинг в классе» во вкладке «Оценки»',
-      subtitle: 'Плашка перехода к рейтингу ученика по классу и предметам',
-      url: 'https://school.mos.ru/diary/marks/rating',
-    ),
-    MeshExtraShortcut(
-      id: marksExamsDebts,
-      title: '«Контрольные, экзамены и навыки» в «Оценках»',
-      subtitle: 'Быстрые кнопки графика контрольных, экзаменов МЦКО/ГИА и навыков',
-      url: 'https://school.mos.ru/diary/study/test-works',
-    ),
-    MeshExtraShortcut(
-      id: homeworksProjects,
-      title: '«Проектные работы» во вкладке «Задания»',
-      subtitle: 'Плашка школьных индивидуальных и групповых проектов',
-      url: 'https://school.mos.ru/diary/homeworks/project-works',
-    ),
-    MeshExtraShortcut(
-      id: scheduleYearCalendar,
-      title: 'Кнопка «Календарь года» в «Расписании»',
-      subtitle: 'Быстрое открытие годового графика триместров и каникул',
-      url: 'https://school.mos.ru/diary/schedules/year',
-    ),
-  ];
-
-  static final Set<String> validIds = all.map((e) => e.id).toSet();
-}
-
 /// Computed attestation progress for a single subject in an active study period.
 class AttestationStatus {
   final int currentCount;
@@ -583,7 +536,8 @@ class AppSettings {
   final double targetGpa;
   final bool preferFinalMarkInSubjectCard; // show ✓ 5 итог.оценка instead of GPA
   final bool showGpaSubtextWhenFinalPosted; // optional small GPA under period
-  final bool showFinalMarksBanner; // «Итоговые оценки >» banner in Marks
+  final InteractionStyle interactions;
+  final bool showOverallGpa; // Overall GPA only; subject stats are independent.
   final bool showAttestationCounter;
   final String attestationDisplayMode; // 'deficit' | 'min_only' | 'always'
   final bool attestationAutoByWorkload;
@@ -664,7 +618,8 @@ class AppSettings {
     this.targetGpa = 4.50,
     this.preferFinalMarkInSubjectCard = true,
     this.showGpaSubtextWhenFinalPosted = false,
-    this.showFinalMarksBanner = true,
+    this.interactions = const InteractionStyle(),
+    this.showOverallGpa = true,
     this.showAttestationCounter = true,
     this.attestationDisplayMode = 'deficit',
     this.attestationAutoByWorkload = true,
@@ -820,7 +775,8 @@ class AppSettings {
     double? targetGpa,
     bool? preferFinalMarkInSubjectCard,
     bool? showGpaSubtextWhenFinalPosted,
-    bool? showFinalMarksBanner,
+    InteractionStyle? interactions,
+    bool? showOverallGpa,
     bool? showAttestationCounter,
     String? attestationDisplayMode,
     bool? attestationAutoByWorkload,
@@ -918,7 +874,8 @@ class AppSettings {
           preferFinalMarkInSubjectCard ?? this.preferFinalMarkInSubjectCard,
       showGpaSubtextWhenFinalPosted:
           showGpaSubtextWhenFinalPosted ?? this.showGpaSubtextWhenFinalPosted,
-      showFinalMarksBanner: showFinalMarksBanner ?? this.showFinalMarksBanner,
+      interactions: interactions ?? this.interactions,
+      showOverallGpa: showOverallGpa ?? this.showOverallGpa,
       showAttestationCounter:
           showAttestationCounter ?? this.showAttestationCounter,
       attestationDisplayMode:
@@ -1034,7 +991,8 @@ class AppSettings {
         'targetGpa': targetGpa,
         'preferFinalMarkInSubjectCard': preferFinalMarkInSubjectCard,
         'showGpaSubtextWhenFinalPosted': showGpaSubtextWhenFinalPosted,
-        'showFinalMarksBanner': showFinalMarksBanner,
+        'interactions':interactions.toJson(),
+        'showOverallGpa': showOverallGpa,
         'showAttestationCounter': showAttestationCounter,
         'attestationDisplayMode': attestationDisplayMode,
         'attestationAutoByWorkload': attestationAutoByWorkload,
@@ -1138,6 +1096,13 @@ class AppSettings {
           parsedExtras.add(s);
         }
       }
+    }
+
+    // Before explicit placements, the final-marks banner defaulted to true.
+    // Keep a legacy Marks-only link, but never infer a second location from that default.
+    if (json['showFinalMarksBanner'] == true && !parsedSchoolTiles.contains(SchoolTileId.finalMarks)) {
+      const legacy = MeshExtraShortcut(SchoolTileId.finalMarks, NavTabId.marks);
+      if (!parsedExtras.contains(legacy.id)) parsedExtras.add(legacy.id);
     }
 
     final hiddenKeys = (json['hiddenAfterSchoolKeys'] as List? ?? const [])
@@ -1256,7 +1221,8 @@ class AppSettings {
           readBool('preferFinalMarkInSubjectCard', true),
       showGpaSubtextWhenFinalPosted:
           readBool('showGpaSubtextWhenFinalPosted', false),
-      showFinalMarksBanner: readBool('showFinalMarksBanner', true),
+      interactions: InteractionStyle.fromJson(json['interactions']),
+      showOverallGpa: readBool('showOverallGpa', true),
       showAttestationCounter: readBool('showAttestationCounter', true),
       attestationDisplayMode: cleanAttMode,
       attestationAutoByWorkload: readBool('attestationAutoByWorkload', true),

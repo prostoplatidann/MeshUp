@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../studio/studio_host.dart';
+import '../studio/studio_block.dart';
 import '../../features/homework_answer/answer_target.dart';
 import '../../features/homework_answer/answer_button.dart';
 import 'native_sections.dart';
@@ -147,7 +149,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      body: Column(
+      body: StudioHost(ctrl:ctrl,area:'homeworks',child:Column(
         children: [
           if (layout == HomeworkFilterLayout.panel)
             SizedBox(width: double.infinity, child: SingleChildScrollView(
@@ -205,7 +207,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 
@@ -294,7 +296,7 @@ class _HomeworkDayBlock extends StatelessWidget {
     final hPad = s.compactCards ? 13.0 : 16.0;
     final isFramed = frame != null;
 
-    return Card(
+    return StudioBlock(id:'day-${InteractionStyle.elementKey(items.first.dueDate)}',role:'day',label:header.left,builder:(bg)=>Card(color:bg,
       clipBehavior: Clip.antiAlias,
       shape: MeshTheme.blockShape(s, frame: frame),
       child: Column(
@@ -304,7 +306,7 @@ class _HomeworkDayBlock extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(hPad, 13, hPad, 10),
             child: Row(
               children: [
-                Text(
+                StudioText('date',
                   header.left,
                   style: TextStyle(
                     fontSize: 12.5,
@@ -315,7 +317,7 @@ class _HomeworkDayBlock extends StatelessWidget {
                 ),
                 const Spacer(),
                 if (header.right.isNotEmpty)
-                  Text(
+                  StudioText('weekday',
                     header.right,
                     style: TextStyle(
                       fontSize: 12.5,
@@ -343,7 +345,7 @@ class _HomeworkDayBlock extends StatelessWidget {
           ],
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -388,7 +390,7 @@ class _HomeworkSubjectSection extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    StudioText('name-${InteractionStyle.elementKey(hw.id)}',
                       hw.subjectName,
                       style: TextStyle(
                         fontSize: 15.5,

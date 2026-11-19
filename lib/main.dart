@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'ui/studio/tab_destinations.dart';
 import 'package:flutter/services.dart';
 import 'core/theme/mesh_theme.dart';
 import 'state/app_controller.dart';
@@ -19,6 +20,7 @@ class MeshUpApp extends StatefulWidget {
 }
 
 class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
+  final _homeKey = GlobalKey<HomeShellState>();
   final AppController _ctrl = AppController();
 
   @override
@@ -72,7 +74,7 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
                   children: [
                     Offstage(
                       offstage: locked,
-                      child: child ?? const SizedBox.shrink(),
+                      child: TabDestinations(open:(tab)=>_homeKey.currentState?.openDestination(tab),child: child ?? const SizedBox.shrink()),
                     ),
                     if (locked)
                       AppLockScreen(
@@ -84,7 +86,7 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
               ),
             );
           },
-          home: _RootGate(ctrl: _ctrl),
+          home: _RootGate(ctrl: _ctrl, homeKey:_homeKey),
         );
       },
     );
@@ -96,7 +98,8 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
 class _RootGate extends StatelessWidget {
   final AppController ctrl;
 
-  const _RootGate({required this.ctrl});
+  final GlobalKey<HomeShellState> homeKey;
+  const _RootGate({required this.ctrl, required this.homeKey});
 
   @override
   Widget build(BuildContext context) {
@@ -124,7 +127,7 @@ class _RootGate extends StatelessWidget {
 
     if (ctrl.isAuthenticated) {
       return HomeShell(
-        key: const ValueKey('home_shell'),
+        key: homeKey,
         ctrl: ctrl,
       );
     }

@@ -1,4 +1,6 @@
 import 'dart:async';
+import '../studio/studio_host.dart';
+import '../widgets/class_rank_tiles.dart';
 import 'custom_events_screen.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/app_settings.dart';
@@ -463,7 +465,7 @@ class _SectionState extends State<_SectionScreen> {
               icon: const Icon(Icons.refresh),
               onPressed: busy ? null : () => load(force: true))
         ]),
-        body: RefreshIndicator(
+        body: StudioHost(ctrl:ctrl,area:'section.${tile.name}.$tab',local:[for(final (i,t) in widget.tabs.indexed)if(i!=tab)StudioAction('tab.$i',t.label,()=>choose(i),priority:(i-tab).abs()==1?93:75)],child:RefreshIndicator(
             onRefresh: () => load(force: true),
             child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -591,7 +593,7 @@ class _SectionState extends State<_SectionScreen> {
                   else if (tile == SchoolTileId.finalMarks && rows.isNotEmpty)
                     _FinalTable(rows)
                   else if (tile == SchoolTileId.classRating && rows.isNotEmpty)
-                    (tab == 1 ? _RankHistory(rows, date) : _RankView(rows))
+                    (tab == 1 ? _RankHistory(rows, date) : ClassRankTiles(rows))
                   else
                     for (final r in rows)
                       _RecordCard(r,
@@ -630,6 +632,6 @@ class _SectionState extends State<_SectionScreen> {
                         },
                         child: const Text('Загрузить ещё')),
                   NativeWebFallbackFooter(ctrl: ctrl, url: tile.meshWebUrl!),
-                ])));
+                ]))));
   }
 }

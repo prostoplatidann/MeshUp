@@ -1,4 +1,5 @@
 import 'package:html/parser.dart' as html;
+import 'package:html/dom.dart' show Element;
 import 'package:xml/xml.dart';
 import 'library_models.dart';
 
@@ -13,6 +14,13 @@ class PublicationParser {
       r'/(?:news|novosti|tpost|post|articles?)/[^/]+',
       caseSensitive: false);
   static final _spaces = RegExp(r'\s+');
+  static bool _insideArticle(Element link) {
+    for (var parent = link.parent; parent != null; parent = parent.parent) {
+      if (parent.localName == 'article') return true;
+    }
+    return false;
+  }
+
   static String _label(String text) {
     final s = text.replaceAll(_spaces, ' ').trim();
     return s.length > 160 ? '${s.substring(0, 157)}…' : s;
@@ -51,7 +59,7 @@ class PublicationParser {
       final newsLink = kind != PageKind.materials &&
           u.host == origin.host &&
           (_article.hasMatch(path) ||
-              kind == PageKind.news && a.closest('article') != null);
+              kind == PageKind.news && _insideArticle(a));
       if (!material && !newsLink) continue;
       var label = _label(a.text.isEmpty ? a.attributes['title'] ?? '' : a.text);
       if (material &&
