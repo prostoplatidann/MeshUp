@@ -379,7 +379,7 @@ class _HomeworkSubjectSection extends StatelessWidget {
     final hasPinned = s.showPinnedFilesOnCard &&
         ctrl.pinnedMaterialsForSubject(hw.subjectName).isNotEmpty;
 
-    return StudioBlock(id:'hw-${InteractionStyle.elementKey(hw.id)}',day:hw.dueDate,role:'homework',label:hw.subjectName,builder:(bg){final cs=StudioBlock.palette(context,bg);return ColoredBox(color:bg??Colors.transparent,child:Padding(
+    return StudioBlock(id:'hw-${InteractionStyle.elementKey(hw.id)}',day:hw.dueDate,role:'homework',subject:hw.subjectName,label:hw.subjectName,builder:(bg){final cs=StudioBlock.palette(context,bg);return ColoredBox(color:bg??Colors.transparent,child:Padding(
       padding: EdgeInsets.all(pad),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -8,7 +8,12 @@ enum DisplayEffect { color, label }
 /// dated card matches its lesson/due date even when viewed ahead of time.
 class DisplayTarget {
   final String occurrence, family, day;
-  const DisplayTarget(this.occurrence, this.family, this.day);
+  final String familyLabel;
+  final Map<String, String> alternatives;
+  const DisplayTarget(this.occurrence, this.family, this.day,
+      {this.familyLabel = 'Похожие элементы', this.alternatives = const {}});
+  bool hasFamily(String selector) =>
+      selector == family || alternatives.containsKey(selector);
 }
 
 class RuleWindow {
@@ -40,10 +45,9 @@ class DisplayRule {
   String get key =>
       '${effect.name}|$selector|${window.period.name}|${window.from}|${window.to}';
   bool matches(DisplayTarget t) =>
-      selector ==
-          (window.period == DisplayPeriod.occurrence
-              ? t.occurrence
-              : t.family) &&
+      (window.period == DisplayPeriod.occurrence
+          ? t.occurrence == selector
+          : t.hasFamily(selector)) &&
       window.includes(t.day);
   Map<String, Object> toJson() => {
         'effect': effect.name,

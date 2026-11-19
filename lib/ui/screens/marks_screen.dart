@@ -414,7 +414,7 @@ class _MarksScreenState extends State<MarksScreen> {
 
             return Padding(
               padding: EdgeInsets.only(bottom: s.compactCards ? 8 : 10),
-              child: StudioBlock(id:'subject-${subj.subjectId}',role:'subject',label:subj.subjectName,open:()=>_showSubjectDetailSheet(context,subj),builder:(bg)=>Card(color:bg,
+              child: StudioBlock(id:'subject-${subj.subjectId}',role:'subject',subject:subj.subjectName,label:subj.subjectName,open:()=>_showSubjectDetailSheet(context,subj),builder:(bg)=>Card(color:bg,
                 shape: MeshTheme.blockShape(s),
                 child: Padding(
                   padding: EdgeInsets.all(pad),
@@ -434,7 +434,7 @@ class _MarksScreenState extends State<MarksScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   StudioText('title',
-                                    subj.subjectName,
+                                    subj.subjectName,lesson:true,
                                     style: TextStyle(
                                       fontSize: s.compactCards ? 15 : 16,
                                       fontWeight: FontWeight.w800,

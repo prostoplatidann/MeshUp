@@ -141,33 +141,29 @@ class AuthSession {
   /// Matches extension v2.2.0 priority (`aupd_token` first) and safely handles
   /// numeric `aupd_current_role` values (such as `4:1` or `2:1`).
   static AuthSession? parseFromCookies(Map<String, String> cookiesByUrl) {
-    final schoolKv = <String, String>{};
-    final otherKv = <String, String>{};
+    final kv = <String,String>{};
 
     cookiesByUrl.forEach((url, raw) {
       if (raw.trim().isEmpty) return;
-      final isSchool = url.contains('school.mos.ru') ||
-          url.contains('dnevnik.mos.ru') ||
-          url.contains('uchebnik.mos.ru');
-      final bucket = isSchool ? schoolKv : otherKv;
+      final origin=Uri.tryParse(url);
+      if(origin==null || origin.scheme!='https' || origin.host!='school.mos.ru' || origin.port!=443 || origin.authority.contains('@')) return;
       for (final part in raw.split(';')) {
         final idx = part.indexOf('=');
         if (idx <= 0) continue;
         final name = part.substring(0, idx).trim();
         final value = part.substring(idx + 1).trim();
         if (name.isEmpty || value.isEmpty) continue;
-        bucket[name] = value;
+        kv[name] = value;
       }
     });
 
-    final kv = <String, String>{...otherKv, ...schoolKv};
 
     String pickCookie(List<String> keys) {
       for (final key in keys) {
-        final direct = schoolKv[key] ?? kv[key];
+        final direct = kv[key];
         if (direct == null) continue;
         final cleaned = _safeDecode(direct).replaceAll('"', '').trim();
-        if (cleaned.length >= 20 && cleaned != 'null' && cleaned != 'undefined') {
+        if (cleaned.length >= 20 && cleaned.length<=16384 && !RegExp(r'[\x00-\x20\x7f;]').hasMatch(cleaned)) {
           return cleaned;
         }
       }
@@ -224,7 +220,7 @@ class AuthSession {
     }
 
     // Filter out analytics/tracker cookies and CRLF characters; keep only MESH auth/session cookies.
-    final headerSource = schoolKv.isNotEmpty ? schoolKv : kv;
+    final headerSource = kv;
     const trackerPrefixes = [
       '_ym_',
       '_ga',

@@ -32,10 +32,17 @@ class InteractionStyle {
           .where((r) => r.effect == effect && r.matches(target))
           .firstOrNull;
   InteractionStyle setRule(DisplayTarget t, RuleWindow w, DisplayEffect effect,
-      {int? color, String? label, bool showOriginal = true}) {
-    final r = DisplayRule(effect,
-        w.period == DisplayPeriod.occurrence ? t.occurrence : t.family, w,
-        color: color, label: label, showOriginal: showOriginal);
+      {int? color, String? label, String? family, bool showOriginal = true}) {
+    if (family != null && !t.hasFamily(family)) return this;
+    final r = DisplayRule(
+        effect,
+        w.period == DisplayPeriod.occurrence
+            ? t.occurrence
+            : family ?? t.family,
+        w,
+        color: color,
+        label: label,
+        showOriginal: showOriginal);
     final next = rules.where((e) => e.key != r.key).toList();
     if (color != null || label != null) {
       if (DisplayRule.parse(r.toJson()) == null) return this;

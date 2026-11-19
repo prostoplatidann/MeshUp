@@ -130,6 +130,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "deleteSecureSession" -> {
                     try {
                         deleteEncryptedEntry(VAULT_PREFS, VAULT_SESSION_KEY)
+                        resetKeystoreKey(SESSION_KEY_ALIAS)
                         result.success(true)
                     } catch (_: Exception) {
                         result.success(false)
@@ -183,14 +184,13 @@ class MainActivity : FlutterFragmentActivity() {
                 }
 
                 "getPinLockoutSec" -> {
-                    val rec = loadPinRecord()
-                    result.success(remainingLockoutSeconds(rec))
+                    result.success(storedLockoutSeconds())
                 }
 
                 "setAppPin" -> {
                     val pin = call.argument<String>("pin") ?: ""
-                    if (!VALID_PIN_RE.matches(pin)) {
-                        result.error("INVALID_PIN", "PIN must be 4-8 digits", null)
+                    if (!VALID_PIN_RE.matches(pin) || pin.length < 6) {
+                        result.error("INVALID_PIN", "New PIN must be 6-8 digits", null)
                         return@setMethodCallHandler
                     }
                     Thread {
@@ -208,7 +208,9 @@ class MainActivity : FlutterFragmentActivity() {
                 "verifyAppPin" -> {
                     val pin = call.argument<String>("pin") ?: ""
                     Thread {
-                        val response = verifyPinAttempt(pin)
+                        val response = try { verifyPinAttempt(pin) } catch (_: Exception) {
+                            mapOf("ok" to false, "failedAttempts" to 0, "lockoutSec" to 30)
+                        }
                         runOnUiThread { result.success(response) }
                     }.start()
                 }
@@ -544,25 +546,17 @@ class MainActivity : FlutterFragmentActivity() {
         if (record.optLong("lockUntil",0L) <= 0L) return 0
         val epoch = bootEpoch()
         val now = android.os.SystemClock.elapsedRealtime()
-        if (record.optString("bootEpoch") != epoch) {
+        val sameBoot = record.optString("bootEpoch") == epoch
+        val until = PinPenalty.deadline(record.optLong("lockUntil"), record.optInt("fails"), sameBoot, now)
+        if (!sameBoot) {
             record.put("bootEpoch", epoch)
-            record.put("lockUntil", now + lockoutDurationMs(record.optInt("fails")))
+            record.put("lockUntil", until)
             saveEncryptedEntry(PIN_KEY_ALIAS, PIN_PREFS, PIN_RECORD_KEY, record.toString())
         }
-        val diffMs = record.optLong("lockUntil") - now
-        if (diffMs <= 0L) return 0
-        return ((diffMs + 999L) / 1000L).toInt()
+        return PinPenalty.secondsLeft(until, now)
     }
 
-    private fun lockoutDurationMs(failedAttempts: Int): Long {
-        return when {
-            failedAttempts < 5 -> 0L
-            failedAttempts == 5 -> 30_000L
-            failedAttempts <= 7 -> 120_000L
-            failedAttempts <= 9 -> 600_000L
-            else -> 1_800_000L
-        }
-    }
+    @Synchronized private fun storedLockoutSeconds(): Int = remainingLockoutSeconds(loadPinRecord())
 
     @Synchronized private fun verifyPinAttempt(pin: String): Map<String, Any> {
         val rec = loadPinRecord()
@@ -604,7 +598,7 @@ class MainActivity : FlutterFragmentActivity() {
                 mapOf("ok" to true, "failedAttempts" to 0, "lockoutSec" to 0)
             } else {
                 val fails = rec.optInt("fails", 0) + 1
-                val penaltyMs = lockoutDurationMs(fails)
+                val penaltyMs = PinPenalty.delayMillis(fails)
                 val until = if (penaltyMs > 0L) android.os.SystemClock.elapsedRealtime() + penaltyMs else 0L
                 rec.put("fails", fails)
                 rec.put("bootEpoch", bootEpoch())

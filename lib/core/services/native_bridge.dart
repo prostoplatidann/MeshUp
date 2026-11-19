@@ -87,8 +87,8 @@ class NativeBridge {
 
   static Future<void> deleteSecureSession() async {
     try {
-      await _channel.invokeMethod<bool>('deleteSecureSession');
-    } catch (_) {}
+      if (await _channel.invokeMethod<bool>('deleteSecureSession')!=true) throw StateError('Не удалось удалить защищённую сессию');
+    } on MissingPluginException { /* No native session on this platform. */ }
   }
 
   static Future<void> setSecureScreen(bool enabled) async {
@@ -285,8 +285,8 @@ class NativeBridge {
 
   static Future<void> clearAndroidCookies() async {
     try {
-      await _channel.invokeMethod('clearCookies');
-    } catch (_) {}
+      if(await _channel.invokeMethod<bool>('clearCookies')!=true) throw StateError('Не удалось очистить данные авторизации');
+    } on MissingPluginException { /* No native browser on this platform. */ }
   }
 
   static Future<SaveDownloadResult?> saveToDownloads({

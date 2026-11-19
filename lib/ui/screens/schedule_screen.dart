@@ -982,7 +982,7 @@ class _LessonCard extends StatelessWidget {
             showCountersFallback ||
             lesson.attachments.isNotEmpty);
 
-    return StudioBlock(id:'lesson-${InteractionStyle.elementKey(lesson.id)}',role:'lesson',day:lesson.date,label:lesson.subjectName,open:()=>showLessonDetailSheet(context,ctrl,lesson),builder:(bg){final cs=StudioBlock.palette(context,bg);return Card(color:bg,
+    return StudioBlock(id:'lesson-${InteractionStyle.elementKey(lesson.id)}',role:'lesson',subject:lesson.subjectName,day:lesson.date,label:lesson.subjectName,open:()=>showLessonDetailSheet(context,ctrl,lesson),builder:(bg){final cs=StudioBlock.palette(context,bg);return Card(color:bg,
       clipBehavior: Clip.antiAlias,
       shape: MeshTheme.blockShape(
         s,

@@ -130,7 +130,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      StudioBlock(id:'lesson-${InteractionStyle.elementKey(_lesson.id)}',role:'lesson',label:_lesson.subjectName,day:_lesson.date,builder:(bg)=>ColoredBox(color:bg??Colors.transparent,child:StudioText('title',_lesson.subjectName,lesson:true,
+                      StudioBlock(id:'lesson-${InteractionStyle.elementKey(_lesson.id)}',role:'lesson',subject:_lesson.subjectName,label:_lesson.subjectName,day:_lesson.date,builder:(bg)=>ColoredBox(color:bg??Colors.transparent,child:StudioText('title',_lesson.subjectName,lesson:true,
                         style: const TextStyle(
                           fontSize: 21,
                           fontWeight: FontWeight.w800,
@@ -346,7 +346,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                       style: const TextStyle(fontSize: 14.5, height: 1.4),
                     ),
             ),
-            StudioBlock(id:'answer-${InteractionStyle.elementKey(_lesson.id)}',role:'answer',label:'Кнопка ответа',day:_lesson.date,builder:(bg)=>ColoredBox(color:bg??Colors.transparent,child:AnswerButton(widget.ctrl,AnswerTarget.forLesson(_lesson.scheduleItemId,source:_lesson.source,hasAssignment:_lesson.homeworkText.isNotEmpty || _lesson.homeworkEntryId!=null || _lesson.homeworkEntryStudentId!=null)))),
+            StudioBlock(id:'answer-${InteractionStyle.elementKey(_lesson.id)}',role:'answer',subject:_lesson.subjectName,label:'Кнопка ответа',day:_lesson.date,builder:(bg)=>ColoredBox(color:bg??Colors.transparent,child:AnswerButton(widget.ctrl,AnswerTarget.forLesson(_lesson.scheduleItemId,source:_lesson.source,hasAssignment:_lesson.homeworkText.isNotEmpty || _lesson.homeworkEntryId!=null || _lesson.homeworkEntryStudentId!=null)))),
             if (_lesson.attachments.isNotEmpty) ...[
               const SizedBox(height: 18),
               const _SheetLabel('ПРИКРЕПЛЁННЫЕ ФАЙЛЫ'),

@@ -22,9 +22,20 @@ class _FileClient extends http.BaseClient {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late MeshApiClient api;
-  setUp(()=>api=MeshApiClient());
+  setUp(() => api = MeshApiClient());
   const session =
       AuthSession(token: 'fixture', cookieHeader: 'example=fixture');
+  test('cookie parser never merges an unrelated jar into a diary session', () {
+    const raw = 'aupd_token=fixture_only_for_unit_tests';
+    expect(
+        AuthSession.parseFromCookies({'https://login.mos.ru/': raw}), isNull);
+    final session = AuthSession.parseFromCookies({
+      'https://school.mos.ru/': raw,
+      'https://uchebnik.mos.ru/': 'other=value',
+      'https://outside.example/school.mos.ru': 'another=cookie'
+    });
+    expect(session!.cookieHeader, raw);
+  });
   test(
       'attachment origin, not domain suffix, owns credentials, also after redirects',
       () async {

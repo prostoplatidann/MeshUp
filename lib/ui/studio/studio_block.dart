@@ -29,17 +29,39 @@ class _Element {
 class _BlockScope extends InheritedWidget {
   final String path, family, day, owner;
   final Color? balancedBg;
-  const _BlockScope(
-      this.path, this.family, this.day, this.owner, this.balancedBg,
+  final String? subject;
+  const _BlockScope(this.path, this.family, this.day, this.owner,
+      this.balancedBg, this.subject,
       {required super.child});
-  DisplayTarget target(String part, {String? similar}) => DisplayTarget(
-      '$owner/$path/$part', '$owner/${similar ?? '$family/$part'}', day);
+  DisplayTarget target(String part, {String? similar, bool lesson = false}) {
+    final base = '$owner/${similar ?? '$family/$part'}',
+        area = path.split('/').first;
+    final subj = subject == null
+        ? null
+        : InteractionStyle.elementKey(subject!.trim().toLowerCase());
+    return DisplayTarget('$owner/$path/$part', base, day,
+        familyLabel: similar != null
+            ? 'Такие кнопки во всём дневнике'
+            : 'Похожие в этом разделе',
+        alternatives: {
+          if (similar != null)
+            '$owner/$area/$similar': 'Такие кнопки в этом разделе',
+          if (similar != null && subj != null)
+            '$owner/$subj/$similar':
+                'Такие кнопки только по предмету «$subject»',
+          if (lesson && subj != null)
+            '$owner/subject/$subj/title':
+                'Название «$subject» во всём дневнике',
+        });
+  }
+
   @override
   bool updateShouldNotify(_BlockScope old) =>
       path != old.path ||
       day != old.day ||
       family != old.family ||
       owner != old.owner ||
+      subject != old.subject ||
       balancedBg != old.balancedBg;
 }
 
@@ -66,7 +88,7 @@ class StudioText extends StatelessWidget {
         b = context.dependOnInheritedWidgetOfExactType<_BlockScope>();
     if (scope == null || b == null)
       return Text(text, style: style, maxLines: maxLines, overflow: overflow);
-    final element = _Element(b.target(part, similar: similar),
+    final element = _Element(b.target(part, similar: similar, lesson: lesson),
         legacyPath ?? '${b.path}/$part', text, 'Такие подписи: «$text»',
         text: true, lesson: lesson);
     final c = scope.style.resolve(element.target, DisplayEffect.color)?.color ??
@@ -119,7 +141,7 @@ class StudioCaptionHit extends StatelessWidget {
 
 class StudioBlock extends StatelessWidget {
   final String id, role, label;
-  final String? family, day;
+  final String? family, day, subject;
   final VoidCallback? open;
   final Widget Function(Color? color) builder;
   const StudioBlock(
@@ -128,6 +150,7 @@ class StudioBlock extends StatelessWidget {
       required this.label,
       required this.role,
       this.family,
+      this.subject,
       this.day,
       this.open,
       required this.builder});
@@ -205,6 +228,7 @@ class StudioBlock extends StatelessWidget {
         owner != ctrl.dayOrderOwner) return;
     var updated = ctrl.settings.interactions.setRule(
         target.target, picked.window, effect,
+        family: picked.family,
         color: picked.color,
         label: picked.alias,
         showOriginal: picked.original);
@@ -227,14 +251,21 @@ class StudioBlock extends StatelessWidget {
         : parent?.day ?? MeshDateUtils.toIsoDate(DateTime.now());
     final group = family ??
         '${scope.area}/$role-${InteractionStyle.elementKey(label.trim().toLowerCase())}';
-    final target = DisplayTarget('$owner/$path/bg', '$owner/$group/bg', rowDay);
+    final target = DisplayTarget('$owner/$path/bg', '$owner/$group/bg', rowDay,
+        familyLabel: 'Похожие блоки «$label»',
+        alternatives: {
+          if (subject != null)
+            '$owner/${scope.area}/$role/bg':
+                'Все такие карточки в этом разделе',
+        });
     final color = scope.style.resolve(target, DisplayEffect.color)?.color ??
         scope.style.colors['$path/bg'];
     final bg = color == null ? null : Color(color),
         balanced = scope.style.autoContrast ? bg ?? parent?.balancedBg : null;
     final elem = _Element(target, '$path/bg', label, 'Такие блоки: «$label»');
-    Widget body =
-        _BlockScope(path, group, rowDay, owner, balanced, child: builder(bg));
+    Widget body = _BlockScope(
+        path, group, rowDay, owner, balanced, subject ?? parent?.subject,
+        child: builder(bg));
     if (bg != null && balanced != null) {
       final theme = Theme.of(context), cs = palette(context, bg);
       body = Theme(

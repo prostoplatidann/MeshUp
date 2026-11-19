@@ -5,10 +5,10 @@ import '../../core/utils/date_utils.dart';
 class DisplayPick {
   final RuleWindow window;
   final int? color;
-  final String? alias;
+  final String? alias, family;
   final bool original;
   const DisplayPick(this.window,
-      {this.color, this.alias, this.original = true});
+      {this.color, this.alias, this.family, this.original = true});
 }
 
 class ScopedEditor extends StatefulWidget {
@@ -34,6 +34,10 @@ class _ScopedEditorState extends State<ScopedEditor> {
   late final now = DateTime.now();
   late RuleWindow window =
       widget.current?.window ?? const RuleWindow(DisplayPeriod.occurrence);
+  late String family = widget.current != null &&
+          widget.target.hasFamily(widget.current!.selector)
+      ? widget.current!.selector
+      : widget.target.family;
   late bool original = widget.current?.showOriginal ?? true;
   late final input = TextEditingController(
       text: widget.isLabel
@@ -107,6 +111,24 @@ class _ScopedEditorState extends State<ScopedEditor> {
                                 },
                                 maxLines: 2))
                     ]),
+                if (window.period != DisplayPeriod.occurrence &&
+                    widget.target.alternatives.isNotEmpty)
+                  DropdownButton<String>(
+                      isExpanded: true,
+                      value: family,
+                      onChanged: (v) {
+                        if (v != null) setState(() => family = v);
+                      },
+                      items: [
+                        for (final e in {
+                          widget.target.family: widget.target.familyLabel,
+                          ...widget.target.alternatives
+                        }.entries)
+                          DropdownMenuItem(
+                              value: e.key,
+                              child: Text(e.value,
+                                  maxLines: 2, overflow: TextOverflow.ellipsis))
+                      ]),
                 if (window.from.isNotEmpty)
                   Text(window.from == window.to
                       ? window.from
@@ -145,7 +167,8 @@ class _ScopedEditorState extends State<ScopedEditor> {
           actions: [
             if (widget.current != null || widget.legacyColor != null)
               TextButton(
-                  onPressed: () => Navigator.pop(context, DisplayPick(window)),
+                  onPressed: () => Navigator.pop(
+                      context, DisplayPick(window, family: family)),
                   child: const Text('Снять правило')),
             TextButton(
                 onPressed: () => Navigator.pop(context),
@@ -158,6 +181,7 @@ class _ScopedEditorState extends State<ScopedEditor> {
                     : () => Navigator.pop(
                         context,
                         DisplayPick(window,
+                            family: family,
                             color: widget.isLabel ? null : color,
                             alias: widget.isLabel ? input.text.trim() : null,
                             original: original)),

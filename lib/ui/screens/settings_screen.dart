@@ -2480,7 +2480,7 @@ class OfflineCachePage extends StatelessWidget {
                     SwitchListTile(
                       title: const Text('Автоматический офлайн-кэш'),
                       subtitle: const Text(
-                        'Открывать расписание, ДЗ, оценки и меню без интернета с пометкой о дате актуальности',
+                        'Зашифрованный снимок дневника на устройстве. При отключении он удаляется. После 30 дней без сохранения понадобится обновление.',
                       ),
                       value: s.offlineCacheEnabled,
                       onChanged: (v) => ctrl.updateSettings(

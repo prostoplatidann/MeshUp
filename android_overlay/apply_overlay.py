@@ -202,6 +202,9 @@ def install_kotlin_sources() -> None:
         print("Installed", dst.relative_to(ROOT))
 
     java_dir = ANDROID_DIR / "app" / "src" / "main" / "java"
+    policy_dir = java_dir / "ru" / "meshup" / "meshup_app"
+    policy_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(OVERLAY_DIR / "PinPenalty.java", policy_dir / "PinPenalty.java")
     if java_dir.exists():
         for p in java_dir.rglob("MainActivity.java"):
             p.unlink()

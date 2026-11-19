@@ -131,6 +131,12 @@ class SettingsService {
   Future<AuthSession?> loadSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if(prefs.getBool('meshup.cookies.hostScoped.v1')!=true){
+        // Drop host cookies installed by older app versions before syncing a
+        // session into any embedded page. The system browser is independent.
+        await NativeBridge.clearAndroidCookies();
+        await prefs.setBool('meshup.cookies.hostScoped.v1',true);
+      }
       final secureRaw = await NativeBridge.loadSecureSession();
       if (secureRaw != null && secureRaw.isNotEmpty) {
         // Always scrub any legacy plaintext session remnant
@@ -139,7 +145,11 @@ class SettingsService {
         }
         final decoded = jsonDecode(secureRaw);
         if (decoded is Map<String, dynamic>) {
-          final session = AuthSession.fromJson(decoded);
+          var session = AuthSession.fromJson(decoded);
+          if(decoded['diaryCookiesOnly']!=true){
+            session=session.copyWith(cookieHeader:'');
+            if(!await NativeBridge.saveSecureSession(_encodeSession(session)))return null;
+          }
           _sessionEncryptedInKeystore = true;
           return session.isAuthenticated ? session : null;
         }
@@ -150,10 +160,10 @@ class SettingsService {
       if (legacyRaw != null && legacyRaw.isNotEmpty) {
         final decoded = jsonDecode(legacyRaw);
         if (decoded is Map<String, dynamic>) {
-          final session = AuthSession.fromJson(decoded);
+          final session = AuthSession.fromJson(decoded).copyWith(cookieHeader:'');
           if (session.isAuthenticated) {
             final migrated =
-                await NativeBridge.saveSecureSession(jsonEncode(session.toJson()));
+                await NativeBridge.saveSecureSession(_encodeSession(session));
             if (migrated) {
               await prefs.remove(_legacyPlaintextSessionKey);
               _sessionEncryptedInKeystore = true;
@@ -172,6 +182,8 @@ class SettingsService {
     return null;
   }
 
+  String _encodeSession(AuthSession session)=>jsonEncode({...session.toJson(),'diaryCookiesOnly':true});
+
   /// Saves [AuthSession] exclusively in Android Keystore AES-256-GCM vault
   /// (never writes real auth tokens into unencrypted SharedPreferences).
   Future<void> saveSession(AuthSession? session) async {
@@ -186,7 +198,7 @@ class SettingsService {
       return;
     }
 
-    final encoded = jsonEncode(session.toJson());
+    final encoded = _encodeSession(session);
     final saved = await NativeBridge.saveSecureSession(encoded);
     _sessionEncryptedInKeystore = saved;
   }

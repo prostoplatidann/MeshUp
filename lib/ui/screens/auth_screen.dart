@@ -591,6 +591,7 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
           final jsRaw = await _controller
               .runJavaScriptReturningResult(
                 '(function(){try{'
+                'if(location.origin!=="https://school.mos.ru")return "";'
                 'var c=document.cookie||"";'
                 'var t="";'
                 'try{t=localStorage.getItem("aupd_token")||localStorage.getItem("auth_token")||"";}catch(e){}'
