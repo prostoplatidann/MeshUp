@@ -19,6 +19,7 @@ class StudioSurface extends StatefulWidget {
 class _StudioSurfaceState extends State<StudioSurface> {
   final GlobalKey _content = GlobalKey();
   bool _bypass = false;
+  bool _asking = false;
   int _pointer = 0;
 
   @override
@@ -67,6 +68,22 @@ class _StudioSurfaceState extends State<StudioSurface> {
   }
 
   Future<void> _ask(BuildContext context, Offset global) async {
+    if (!mounted || _asking) return;
+    _asking = true;
+    // The interception layer sits above everything in [child]; in the real
+    // app (MaterialApp.builder) the root Navigator — and every sheet opened
+    // on it — lives INSIDE child, i.e. UNDER this layer. Expose the child
+    // while any studio sheet is up, or the sheet would swallow its own taps.
+    setState(() => _bypass = true);
+    try {
+      await _askInner(context, global);
+    } finally {
+      _asking = false;
+      if (mounted) setState(() => _bypass = false);
+    }
+  }
+
+  Future<void> _askInner(BuildContext context, Offset global) async {
     final sheetContext = _sheetContext();
     if (sheetContext == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
