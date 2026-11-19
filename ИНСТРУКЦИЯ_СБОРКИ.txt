@@ -5,13 +5,13 @@
 Вам НЕ нужно ставить Android Studio, Flutter или Android SDK на компьютер.
 Всё соберёт сам GitHub в облаке и выдаст готовый файл .apk.
 
-Проверенная сборка 1.6.6+13 (ARM64):
-https://github.com/prostoplatidann/MeshUp/actions/runs/44617482495/artifacts/14576436226
+Проверенная сборка 1.6.7+14 (ARM64):
+https://github.com/prostoplatidann/MeshUp/actions/runs/44627852834/artifacts/14580975873
 Требуется вход в GitHub с доступом к репозиторию.
-Исходники именно этой сборки: https://github.com/prostoplatidann/MeshUp/tree/4b6e4985d9f0b521ea92b458c290063b0225a16f
-Проверки: https://github.com/prostoplatidann/MeshUp/actions/runs/44617482495
+Исходники именно этой сборки: https://github.com/prostoplatidann/MeshUp/tree/26ca0f8eb904728a9f059a6e0ae62c888bf5405e
+Проверки: https://github.com/prostoplatidann/MeshUp/actions/runs/44627852834
 Архив `МЭШап-apk-source.zip` на Google Диске относится к 1.6.1+8.
-Берите полный снимок исходников по ссылке выше: `version: 1.6.6+13`,
+Берите полный снимок исходников по ссылке выше: `version: 1.6.7+14`,
 `pubspec.lock`, `assets/olympiads` и остальные файлы. В CI установка
 пакетов выполняется с `--enforce-lockfile`.
 
