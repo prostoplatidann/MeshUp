@@ -124,7 +124,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         : 'Защищённая сессия';
     return ctrl.settings.hideInRecents || ctrl.isPinEnabled
         ? '$base · Защита экрана'
-        : '$base · Только *.mos.ru';
+        : '$base · Доступ по назначению';
   }
 
   String _navSummary(AppSettings s) {
@@ -2663,9 +2663,9 @@ class SecuritySettingsPage extends StatelessWidget {
                       SizedBox(height: 12),
                       _SecurityItem(
                         icon: Icons.https_rounded,
-                        title: 'Передача строго на *.mos.ru по HTTPS',
+                        title: 'Авторизация только для дневника и API библиотеки',
                         subtitle:
-                            'Токен и cookies никогда не отправляются на сторонние сайты и автоматически убираются при внешних перенаправлениях.',
+                            'Дневник — school.mos.ru. Выбранные запросы к API uchebnik.mos.ru получают токен, но не cookies дневника. Публичные вложения загружаются без сессии.',
                       ),
                       SizedBox(height: 12),
                       _SecurityItem(
@@ -3608,10 +3608,10 @@ class AppLockSettingsPage extends StatelessWidget {
       ),
     );
     if (verified == true) {
-      await ctrl.disablePin();
+      final removed = await ctrl.disablePin();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Код-пароль отключён')),
+          SnackBar(content: Text(removed ? 'Код-пароль отключён' : 'Android не подтвердил удаление кода-пароля')),
         );
       }
     }

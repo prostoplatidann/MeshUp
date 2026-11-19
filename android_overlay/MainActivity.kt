@@ -218,6 +218,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "clearAppPin" -> {
                     try {
                         deleteEncryptedEntry(PIN_PREFS, PIN_RECORD_KEY)
+                        resetKeystoreKey(PIN_KEY_ALIAS)
                         result.success(true)
                     } catch (_: Exception) {
                         result.success(false)
@@ -726,12 +727,7 @@ class MainActivity : FlutterFragmentActivity() {
         plaintext: String
     ) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        val key = try {
-            getOrCreateSecretKey(keyAlias)
-        } catch (_: Exception) {
-            resetKeystoreKey(keyAlias)
-            getOrCreateSecretKey(keyAlias)
-        }
+        val key = getOrCreateSecretKey(keyAlias)
         cipher.init(Cipher.ENCRYPT_MODE, key)
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
@@ -767,13 +763,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun resetKeystoreKey(alias: String) {
-        try {
-            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            if (ks.containsAlias(alias)) {
-                ks.deleteEntry(alias)
-            }
-        } catch (_: Exception) {
-        }
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        if (ks.containsAlias(alias)) ks.deleteEntry(alias)
     }
 
     private fun saveBytesToDownloads(

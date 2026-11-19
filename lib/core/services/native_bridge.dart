@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
 
 class SaveDownloadResult {
@@ -85,11 +86,20 @@ class NativeBridge {
     }
   }
 
-  static Future<void> deleteSecureSession() async {
+  /// Do not tell the UI a protected entry was erased unless Android confirmed
+  /// it. Test hosts and other platforms have no Android vault or WebView jar.
+  static Future<void> _erase(String method, String error) async {
     try {
-      if (await _channel.invokeMethod<bool>('deleteSecureSession')!=true) throw StateError('Не удалось удалить защищённую сессию');
-    } on MissingPluginException { /* No native session on this platform. */ }
+      if (await _channel.invokeMethod<bool>(method) != true) {
+        throw StateError(error);
+      }
+    } on MissingPluginException {
+      if (Platform.isAndroid) rethrow;
+    }
   }
+
+  static Future<void> deleteSecureSession() =>
+      _erase('deleteSecureSession', 'Не удалось удалить защищённую сессию');
 
   static Future<void> setSecureScreen(bool enabled) async {
     try {
@@ -108,16 +118,17 @@ class NativeBridge {
   static Future<String?> loadDiaryCache() => _channel.invokeMethod<String>('loadDiaryCache');
   static Future<bool> saveDiaryCache(String raw) async =>
       await _channel.invokeMethod<bool>('saveDiaryCache', {'payload':raw}) == true;
-  static Future<void> clearDiaryCache() async {
-    try { await _channel.invokeMethod<bool>('clearDiaryCache'); }
-    on MissingPluginException { /* No native vault exists on this platform. */ }
-  }
+  static Future<void> clearDiaryCache() =>
+      _erase('clearDiaryCache', 'Не удалось удалить снимок дневника');
+
   static Future<bool> hasAppPin() async {
     try {
-      final ok = await _channel.invokeMethod<bool>('hasAppPin');
-      return ok == true;
-    } catch (_) {
-      return false;
+      // An unknown state must not remove an existing lock from a live session.
+      return await _channel.invokeMethod<bool>('hasAppPin') != false;
+    } on MissingPluginException {
+      return Platform.isAndroid;
+    } on PlatformException {
+      return true;
     }
   }
 
@@ -161,11 +172,8 @@ class NativeBridge {
     }
   }
 
-  static Future<void> clearAppPin() async {
-    try {
-      await _channel.invokeMethod<bool>('clearAppPin');
-    } catch (_) {}
-  }
+  static Future<void> clearAppPin() =>
+      _erase('clearAppPin', 'Не удалось удалить код-пароль');
 
   static Future<bool> isBiometricAvailable() async {
     try {
@@ -283,11 +291,8 @@ class NativeBridge {
     } catch (_) {}
   }
 
-  static Future<void> clearAndroidCookies() async {
-    try {
-      if(await _channel.invokeMethod<bool>('clearCookies')!=true) throw StateError('Не удалось очистить данные авторизации');
-    } on MissingPluginException { /* No native browser on this platform. */ }
-  }
+  static Future<void> clearAndroidCookies() =>
+      _erase('clearCookies', 'Не удалось очистить данные авторизации');
 
   static Future<SaveDownloadResult?> saveToDownloads({
     required Uint8List bytes,

@@ -115,36 +115,9 @@ class _AppLockScreenState extends State<AppLockScreen> {
     });
   }
 
-  Future<void> _onForgotPin() async {
-    final cs = Theme.of(context).colorScheme;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Сбросить код-пароль?'),
-        content: const Text(
-          'В целях безопасности при сбросе ПИН-кода приложение выйдет из аккаунта '
-          'mos.ru и удалит локальный кэш. Потребуется войти заново.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: cs.error,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Выйти и сбросить'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) {
-      await widget.ctrl.forgotPinResetAll();
-    }
-  }
+  // This lock sits above the app Navigator. Never push recovery onto the
+  // hidden diary stack (which might contain a lesson, profile or WebView).
+  bool _confirmReset = false;
 
   String _formatCountdown(int totalSec) {
     final m = totalSec ~/ 60;
@@ -158,6 +131,17 @@ class _AppLockScreenState extends State<AppLockScreen> {
     final cs = Theme.of(context).colorScheme;
     final showBio = widget.ctrl.canUseBiometricUnlock;
 
+    if (_confirmReset) {
+      return Scaffold(body: SafeArea(child: Center(child: AlertDialog(
+        scrollable: true,
+        title: const Text('Сбросить код-пароль?'),
+        content: const Text('Приложение удалит сессию МЭШ, cookies встроенного браузера и офлайн-снимок дневника. Затем потребуется войти заново.'),
+        actions: [
+          TextButton(onPressed: () => setState(() => _confirmReset = false), child: const Text('Отмена')),
+          FilledButton(onPressed: widget.ctrl.forgotPinResetAll, child: const Text('Выйти и сбросить')),
+        ],
+      ))));
+    }
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -204,8 +188,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                               ),
                             )
                           : Text(
-                              widget.ctrl.profile?.activeChild?.shortName ??
-                                  'МЭШап защищён кодом доступа',
+                              'МЭШап защищён кодом доступа',
                               style: TextStyle(
                                 fontSize: 13,
                                 color: cs.onSurfaceVariant,
@@ -236,7 +219,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
               ),
               const SizedBox(height: 14),
               TextButton(
-                onPressed: _onForgotPin,
+                onPressed: _verifying ? null : () => setState(() => _confirmReset = true),
                 child: Text(
                   'Забыли код-пароль?',
                   style: TextStyle(

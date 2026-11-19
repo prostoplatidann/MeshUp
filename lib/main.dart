@@ -20,7 +20,8 @@ class MeshUpApp extends StatefulWidget {
 }
 
 class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
-  final _homeKey = GlobalKey<HomeShellState>();
+  var _homeKey = GlobalKey<HomeShellState>();
+  String? _routeOwner;
   final AppController _ctrl = AppController();
 
   @override
@@ -58,7 +59,16 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
         SystemChrome.setSystemUIOverlayStyle(overlay);
         final locked = _ctrl.initialized && _ctrl.isAppLocked;
 
+        final owner =
+            _ctrl.isAuthenticated ? 'diary:${_ctrl.dayOrderOwner}' : 'sign-in';
+        if (owner != _routeOwner) {
+          _routeOwner = owner;
+          _homeKey = GlobalKey<HomeShellState>();
+        }
         return MaterialApp(
+          // Drop pushed pages/dialogs when the data owner changes. Rebuilding
+          // only the home route would leave the old Navigator stack alive.
+          key: ValueKey(owner),
           title: 'МЭШап',
           debugShowCheckedModeBanner: false,
           theme: theme,
@@ -74,7 +84,12 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
                   children: [
                     Offstage(
                       offstage: locked,
-                      child: TabDestinations(open:(tab)=>_homeKey.currentState?.openDestination(tab),child: child ?? const SizedBox.shrink()),
+                      child: ExcludeFocus(
+                          excluding: locked,
+                          child: TabDestinations(
+                              open: (tab) =>
+                                  _homeKey.currentState?.openDestination(tab),
+                              child: child ?? const SizedBox.shrink())),
                     ),
                     if (locked)
                       AppLockScreen(
@@ -86,7 +101,7 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
               ),
             );
           },
-          home: _RootGate(ctrl: _ctrl, homeKey:_homeKey),
+          home: _RootGate(ctrl: _ctrl, homeKey: _homeKey),
         );
       },
     );
@@ -103,6 +118,27 @@ class _RootGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (ctrl.signOut != SignOutState.idle) {
+      final failed = ctrl.signOut == SignOutState.failed;
+      return Scaffold(
+          body: SafeArea(
+              child: Center(
+                  child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (!failed) const CircularProgressIndicator(),
+          Text(
+              failed
+                  ? 'Android не подтвердил удаление данных. Дневник закрыт.'
+                  : 'Удаляем данные входа и офлайн-снимок…',
+              textAlign: TextAlign.center),
+          if (failed)
+            FilledButton(
+                onPressed: ctrl.logout,
+                child: const Text('Повторить удаление')),
+        ]),
+      ))));
+    }
     if (!ctrl.initialized) {
       return Scaffold(
         body: Center(

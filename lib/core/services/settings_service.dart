@@ -186,7 +186,7 @@ class SettingsService {
 
   /// Saves [AuthSession] exclusively in Android Keystore AES-256-GCM vault
   /// (never writes real auth tokens into unencrypted SharedPreferences).
-  Future<void> saveSession(AuthSession? session) async {
+  Future<void> saveSession(AuthSession? session) => _ordered(() async {
     final prefs = await SharedPreferences.getInstance();
     // Guarantee legacy plaintext slot is always empty
     if (prefs.containsKey(_legacyPlaintextSessionKey)) {
@@ -201,16 +201,43 @@ class SettingsService {
     final encoded = _encodeSession(session);
     final saved = await NativeBridge.saveSecureSession(encoded);
     _sessionEncryptedInKeystore = saved;
-  }
+  });
 
   /// Queue writes, migration and erasure in invocation order even when a
   /// refresh wasn't awaited before logout. Never fall back to plaintext.
-  Future<void> _cacheQueue = Future.value();
+  Future<void> _vaultQueue = Future.value();
   Future<T> _ordered<T>(Future<T> Function() operation) {
-    final next = _cacheQueue.then((_) => operation());
-    _cacheQueue = next.then<void>((_) {},onError: (Object _, StackTrace __) {});
+    final next = _vaultQueue.then((_) => operation());
+    _vaultQueue = next.then<void>((_) {},onError: (Object _, StackTrace __) {});
     return next;
   }
+  static const _pendingErase = 'meshup.accountErase.pending.v1';
+
+  Future<bool> accountErasePending() async =>
+      (await SharedPreferences.getInstance()).getBool(_pendingErase) == true;
+
+  /// Idempotent across process death. Record the intent *before* removing
+  /// anything, and remove the PIN only after the account vault, offline copy
+  /// and embedded browser session have acknowledged deletion.
+  Future<void> eraseLocalAccount() => _ordered(() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setBool(_pendingErase, true)) {
+      throw StateError('Не удалось начать безопасный выход');
+    }
+    if (prefs.containsKey(_legacyPlaintextSessionKey) &&
+        !await prefs.remove(_legacyPlaintextSessionKey)) {
+      throw StateError('Не удалось удалить старую сессию');
+    }
+    await NativeBridge.deleteSecureSession();
+    await _removeLegacyCache();
+    await NativeBridge.clearDiaryCache();
+    await NativeBridge.clearAndroidCookies();
+    await NativeBridge.clearAppPin();
+    if (!await prefs.remove(_pendingErase)) {
+      throw StateError('Не удалось подтвердить выход');
+    }
+  });
+
   Future<void> _removeLegacyCache() async {
     final prefs = await SharedPreferences.getInstance();
     for (final k in [_cacheKeyV2, _legacyCacheKeyV1]) {

@@ -63,7 +63,7 @@ class _AuthScreenState extends State<AuthScreen> {
             children: [
               Text(
                 'Вставьте JWT-токен (cookie aupd_token с school.mos.ru). '
-                'Токен шифруется в Android Keystore и отправляется только на *.mos.ru.',
+                'Токен защищается ключом Android Keystore и используется для дневника и отдельных запросов к API Библиотеки МЭШ.',
                 style: TextStyle(
                   fontSize: 13,
                   color: Theme.of(ctx).colorScheme.onSurfaceVariant,

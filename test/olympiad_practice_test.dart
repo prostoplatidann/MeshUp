@@ -1,5 +1,11 @@
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:meshup_app/core/models/mesh_models.dart';
+import 'package:meshup_app/state/app_controller.dart';
+import 'package:meshup_app/features/olympiad_library/library_screen.dart';
+import 'package:meshup_app/features/olympiad_library/publication_tile.dart';
+import 'package:meshup_app/ui/widgets/practice_grade_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:meshup_app/core/models/practice_grade.dart';
@@ -8,6 +14,21 @@ import 'package:meshup_app/features/olympiad_library/library_controller.dart';
 import 'package:meshup_app/features/olympiad_library/library_models.dart';
 import 'package:meshup_app/features/olympiad_library/catalogue_topics.dart';
 import 'package:meshup_app/features/olympiad_library/publication_parser.dart';
+
+class _Family extends AppController {
+  var pupil = ChildAccount.fromJson({'id': 1, 'class_name': '11А'});
+  @override
+  bool get isAuthenticated => true;
+  @override
+  StudentProfile get profile =>
+      StudentProfile(profileId: 10, children: [pupil]);
+  @override
+  ChildAccount get activeChild => pupil;
+  void switchPupil() {
+    pupil = ChildAccount.fromJson({'id': 2, 'class_name': '7Б'});
+    notifyListeners();
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -85,5 +106,49 @@ void main() {
     expect(restored.favorites, {gas.id});
     expect(restored.following, isEmpty);
     restored.dispose();
+  });
+  testWidgets(
+      'practice starts at the active class and resets a manual filter when the pupil changes',
+      (w) async {
+    SharedPreferences.setMockInitialValues({});
+    final family = _Family();
+    await w.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (c) => Scaffold(
+                body: TextButton(
+                    onPressed: () => openOlympiadLibrary(c, family),
+                    child: const Text('Открыть каталог'))))));
+    await w.tap(find.text('Открыть каталог'));
+    await w.pumpAndSettle();
+    Future<void> openPractice() async {
+      await w.ensureVisible(find.text('Практика'));
+      await w.tap(find.text('Практика'));
+      await w.pumpAndSettle();
+    }
+
+    await openPractice();
+    PracticeGradePicker picker() =>
+        w.widget<PracticeGradePicker>(find.byType(PracticeGradePicker));
+    expect(picker().selected, 11);
+    expect(
+        w
+            .widgetList<PublicationTile>(find.byType(PublicationTile))
+            .map((r) => r.entry.grades),
+        everyElement(contains(11)));
+    expect(find.byType(PublicationTile), findsWidgets);
+    picker().onChanged(-1);
+    await w.pumpAndSettle();
+    expect(picker().selected, -1);
+    expect(
+        w
+            .widgetList<PublicationTile>(find.byType(PublicationTile))
+            .every((r) => r.entry.grades.isEmpty),
+        true);
+    family.switchPupil();
+    await w.pumpAndSettle();
+    await openPractice();
+    expect(picker().selected, 7);
+    await w.pumpWidget(const SizedBox());
+    family.dispose();
   });
 }

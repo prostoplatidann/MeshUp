@@ -46,6 +46,12 @@ void main() {
     await w.pumpAndSettle();
     expect(c.settings.interactions.bindings, isEmpty);
     c.setStudioMode(StudioMode.off);
+    await c.updateSettings(c.settings.copyWith(
+        compactCards: true, homeworkFilterLayout: HomeworkFilterLayout.hidden));
+    await w.pumpAndSettle();
+    await swipe(true);
+    expect(c.settings.homeworkFilterLayout, HomeworkFilterLayout.hidden);
+    expect(c.settings.homeworkFilter, HomeworkFilter.tomorrow);
     await show(MarksScreen(ctrl: c, onOpenSettings: () {}));
     await swipe(true);
     expect(w.widget<StudioHost>(find.byType(StudioHost)).area, 'marks.byDate');

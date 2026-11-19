@@ -35,7 +35,11 @@ class DownloadOutcome {
   });
 }
 
+enum SignOutState { idle, erasing, failed }
+
 class AppController extends ChangeNotifier {
+  SignOutState _signOut = SignOutState.idle;
+  SignOutState get signOut => _signOut;
   // Editing is transient. Only the resulting UI preferences enter backups.
   StudioMode _studioMode=StudioMode.off;
   StudioMode get studioMode=>_studioMode;
@@ -474,6 +478,15 @@ class AppController extends ChangeNotifier {
     _trackedOlympiads = localLists[1] as List<TrackedOlympiad>;
     _pinnedMaterials = localLists[2] as List<PinnedMaterial>;
     _dayOrders = localLists[3] as Map<String, List<String>>;
+
+    if (await _storage.accountErasePending()) {
+      await logout(); // Resume an interrupted wipe before reading either vault.
+      if (_signOut == SignOutState.failed) {
+        _initialized = true;
+        notifyListeners();
+        return;
+      }
+    }
 
     // Load security & OS status in parallel for instant startup
     final secResults = await Future.wait<Object?>([
@@ -1025,8 +1038,12 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
-  Future<void> disablePin() async {
-    await NativeBridge.clearAppPin();
+  Future<bool> disablePin() async {
+    try {
+      await NativeBridge.clearAppPin();
+    } catch (_) {
+      return false;
+    }
     _isPinEnabled = false;
     _isAppLocked = false;
     _pausedAtMs = null;
@@ -1036,6 +1053,7 @@ class AppController extends ChangeNotifier {
     }
     _syncWindowSecureFlag();
     notifyListeners();
+    return true;
   }
 
   Future<PinVerifyResult> verifyPin(
@@ -1201,6 +1219,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> enterDemoMode() async {
+    if (_signOut != SignOutState.idle) return;
     _resetNativeData();
     _session = AuthSession(
       token: 'demo',
@@ -1247,6 +1266,8 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> loginWithSession(AuthSession newSession) async {
+    if (_signOut != SignOutState.idle) return;
+    var epoch = _nativeEpoch;
     _isLoading = true;
     _lastError = null;
     _scheduleError = null;
@@ -1256,6 +1277,7 @@ class AppController extends ChangeNotifier {
 
     try {
       final prof = await _api.fetchProfile(newSession);
+      if (epoch != _nativeEpoch) return;
       final enriched = newSession.copyWith(
         profileId: prof.profileId > 0 ? prof.profileId : newSession.profileId,
         role: prof.role,
@@ -1263,10 +1285,13 @@ class AppController extends ChangeNotifier {
         personGuid: prof.effectiveGuid,
       );
       _clearChildDiary();
+      epoch = _nativeEpoch;
       _session = enriched;
       _profile = prof;
       await _storage.clearCache();
+      if (epoch != _nativeEpoch) return;
       await _storage.saveSession(enriched);
+      if (epoch != _nativeEpoch) return;
       unawaited(
         NativeBridge.syncSessionCookies(
           token: enriched.token,
@@ -1285,6 +1310,8 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    if (_signOut == SignOutState.erasing) return;
+    _signOut = SignOutState.erasing;
     _clearChildDiary();
     _session = null;
     _profile = null;
@@ -1299,12 +1326,16 @@ class AppController extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
 
-    await _storage.saveSession(null);
-    await _storage.clearCache();
-    await NativeBridge.clearAndroidCookies();
-    await NativeBridge.clearAppPin();
-    _isPinEnabled = false;
-    _syncWindowSecureFlag();
+    try {
+      await _storage.eraseLocalAccount();
+      _isPinEnabled = false;
+      _signOut = SignOutState.idle;
+      _syncWindowSecureFlag();
+    } catch (_) {
+      // Stay signed out in memory, do not open login or a previous route.
+      _signOut = SignOutState.failed;
+    }
+    notifyListeners();
   }
 
   Future<void> selectChild(int index) async {
