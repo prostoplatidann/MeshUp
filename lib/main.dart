@@ -94,10 +94,12 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
                     if (locked)
                       // Material controls (e.g. keypad tooltips) need an
                       // Overlay. Keep it separate from the hidden diary.
-                      Navigator(
-                        key: const ValueKey('app_lock_gate'),
-                        onGenerateRoute: (_) => MaterialPageRoute<void>(
-                          builder: (_) => AppLockScreen(ctrl: _ctrl),
+                      HeroControllerScope.none(
+                        child: Navigator(
+                          key: const ValueKey('app_lock_gate'),
+                          onGenerateRoute: (_) => MaterialPageRoute<void>(
+                            builder: (_) => AppLockScreen(ctrl: _ctrl),
+                          ),
                         ),
                       ),
                   ],
