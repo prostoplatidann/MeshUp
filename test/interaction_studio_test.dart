@@ -82,7 +82,7 @@ void main() {
           .widgetList<Card>(find.byType(Card))
           .map((card) => w.getSize(find.byWidget(card)).width)
           .toSet();
-      expect(widths, lengthIs(1));
+      expect(widths, hasLength(1));
       expect(find.text('12 место'), findsOneWidget);
       expect(w.takeException(), isNull);
     }
