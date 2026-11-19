@@ -1,4 +1,7 @@
+import '../../core/models/practice_grade.dart';
+import '../widgets/practice_grade_picker.dart';
 import 'dart:async';
+import '../../features/olympiad_library/library_screen.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/olympiad_models.dart';
 import '../../core/models/app_settings.dart';
@@ -136,7 +139,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             ),
             actions: [
               IconButton(
-                tooltip: 'Добавить свою олимпиаду',
+                tooltip: 'Добавить событие с напоминанием',
                 icon: const Icon(Icons.add_alert_outlined, size: 22),
                 onPressed: () => showTrackedOlympiadEditorSheet(context, ctrl),
               ),
@@ -300,6 +303,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             ),
           ),
 
+        Card(child: ListTile(leading: const Icon(Icons.public), title: const Text('Каталог олимпиад и подписки'), subtitle:const Text('По предметам · избранное · практика для своего класса'),trailing:const Icon(Icons.chevron_right),onTap:()=>openOlympiadLibrary(context, ctrl))),
         Card(
             child: ListTile(
                 leading: Icon(Icons.emoji_events_rounded, color: cs.primary),
@@ -1944,6 +1948,7 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
   OlympiadContestDetail? _detail;
   bool _loadingDetail = false;
   bool _openingDetailsUrl = false;
+  int? trialGradeOverride;
   late bool resultPage = widget.resultPage;
 
   String get _contestId {
@@ -2009,6 +2014,8 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
     final ctrl = widget.ctrl;
     final dict = ctrl.olympiads.dictionaries;
     final d = _detail;
+    final profileGrade=PracticeGrade.profile(ctrl.activeChild?.className),trialGrade=trialGradeOverride??profileGrade??0;
+    final trials=d==null?const <String>[]:d.testContestUrls.where((url)=>PracticeGrade.matches(trialGrade,d.trialGrades[url]??const [])).toList();
     final c = widget.contest;
     final ur = widget.unifiedResult;
     final pf = ur?.portfolioEvent;
@@ -2671,14 +2678,16 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
                     ),
                   ),
                   const SizedBox(height: 6),
+                  PracticeGradePicker(selected:trialGrade,profile:profileGrade,onChanged:(v)=>setState(()=>trialGradeOverride=v)),
+                  if(trials.isEmpty)const Text('Нет пробных вариантов с такой отметкой класса. Для неразмеченных вариантов выберите «Класс не указан».'),
                   Wrap(
                     spacing: 7,
                     runSpacing: 7,
-                    children: List.generate(d.testContestUrls.length, (i) {
-                      final url = d.testContestUrls[i];
+                    children: List.generate(trials.length, (i) {
+                      final url = trials[i];
                       final label = d.testContestUrls.length == 1
                           ? 'Открыть пробный тур'
-                          : 'Пробный вариант ${i + 1}';
+                          : 'Пробный вариант ${d.testContestUrls.indexOf(url)+1}';
                       return OutlinedButton.icon(
                         onPressed: () => openOlympiadUrl(
                           context,
@@ -2687,7 +2696,7 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
                           title: label,
                         ),
                         icon: const Icon(Icons.quiz_outlined, size: 17),
-                        label: Text(label),
+                        label: Text('$label · ${(d.trialGrades[url]??[]).isEmpty?'класс не указан':'класс: ${d.trialGrades[url]!.join(', ')}'}'),
                       );
                     }),
                   ),

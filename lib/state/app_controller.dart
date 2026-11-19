@@ -35,7 +35,15 @@ class DownloadOutcome {
   });
 }
 
+enum SignOutState { idle, erasing, failed }
+
 class AppController extends ChangeNotifier {
+  SignOutState _signOut = SignOutState.idle;
+  SignOutState get signOut => _signOut;
+  // Editing is transient. Only the resulting UI preferences enter backups.
+  StudioMode _studioMode=StudioMode.off;
+  StudioMode get studioMode=>_studioMode;
+  void setStudioMode(StudioMode mode) { _studioMode=mode; notifyListeners(); }
   final SettingsService _storage;
   final MeshApiClient _api;
   final AppUpdaterService _updater;
@@ -60,6 +68,7 @@ class AppController extends ChangeNotifier {
   }
 
   void _clearChildDiary() {
+    _studioMode=StudioMode.off;
     _resetNativeData();
     _lessonsByDate.clear();
     _mealsByDate.clear();
@@ -190,9 +199,11 @@ class AppController extends ChangeNotifier {
   String? _lastError;
 
   // App PIN & Android Biometric Lock state
+  int pinLength = 4;
   bool _isPinEnabled = false;
   bool _isAppLocked = false;
   bool _isBiometricSupported = false;
+  final _lifecycleClock=Stopwatch()..start();
   int? _pausedAtMs;
   bool _suppressLifecycleLock = false;
 
@@ -468,6 +479,15 @@ class AppController extends ChangeNotifier {
     _pinnedMaterials = localLists[2] as List<PinnedMaterial>;
     _dayOrders = localLists[3] as Map<String, List<String>>;
 
+    if (await _storage.accountErasePending()) {
+      await logout(); // Resume an interrupted wipe before reading either vault.
+      if (_signOut == SignOutState.failed) {
+        _initialized = true;
+        notifyListeners();
+        return;
+      }
+    }
+
     // Load security & OS status in parallel for instant startup
     final secResults = await Future.wait<Object?>([
       NativeBridge.hasAppPin(),
@@ -476,10 +496,12 @@ class AppController extends ChangeNotifier {
       _storage.loadSession(),
     ]);
     _isPinEnabled = secResults[0] == true;
+    if (_isPinEnabled) pinLength = await NativeBridge.pinLength();
     _isBiometricSupported = secResults[1] == true;
     _osNotificationsGranted = secResults[2] == true;
     _session = secResults[3] as AuthSession?;
 
+    if (!_settings.offlineCacheEnabled || _session == null || _session!.isDemo) await _storage.clearCache();
     // Engage PIN lock immediately on cold start if a PIN is configured
     _isAppLocked = _isPinEnabled && (_session?.isAuthenticated == true);
     _syncWindowSecureFlag();
@@ -536,7 +558,7 @@ class AppController extends ChangeNotifier {
     final foodToggledOn = !_settings.food.enabled && next.food.enabled;
     final secureChanged = _settings.hideInRecents != next.hideInRecents;
     final notifChanged =
-        _settings.notificationsEnabled != next.notificationsEnabled;
+        _settings.notificationsEnabled != next.notificationsEnabled || _settings.privateReminders != next.privateReminders;
     final cacheDisabled =
         _settings.offlineCacheEnabled && !next.offlineCacheEnabled;
     final cacheEnabled =
@@ -723,7 +745,8 @@ class AppController extends ChangeNotifier {
       return;
     }
     _scheduledRemindersCount = capped.length;
-    await NativeBridge.scheduleNotifications(capped);
+    await NativeBridge.scheduleNotifications(_settings.privateReminders ? [for(final p in capped)
+      ScheduledNotifPayload(id:p.id,triggerAtMs:p.triggerAtMs,title:'Напоминание МЭШап',body:'Откройте дневник, чтобы посмотреть подробности.')]:capped);
     notifyListeners();
   }
 
@@ -1006,6 +1029,7 @@ class AppController extends ChangeNotifier {
   Future<bool> setupOrChangePin(String newPin) async {
     final saved = await NativeBridge.setAppPin(newPin);
     if (!saved) return false;
+    pinLength = newPin.length;
     _isPinEnabled = true;
     _isAppLocked = false;
     _isBiometricSupported = await NativeBridge.isBiometricAvailable();
@@ -1014,8 +1038,12 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
-  Future<void> disablePin() async {
-    await NativeBridge.clearAppPin();
+  Future<bool> disablePin() async {
+    try {
+      await NativeBridge.clearAppPin();
+    } catch (_) {
+      return false;
+    }
     _isPinEnabled = false;
     _isAppLocked = false;
     _pausedAtMs = null;
@@ -1025,6 +1053,7 @@ class AppController extends ChangeNotifier {
     }
     _syncWindowSecureFlag();
     notifyListeners();
+    return true;
   }
 
   Future<PinVerifyResult> verifyPin(
@@ -1098,7 +1127,7 @@ class AppController extends ChangeNotifier {
 
   void handleLifecyclePaused() {
     if (!_isPinEnabled || !isAuthenticated || _suppressLifecycleLock) return;
-    _pausedAtMs ??= DateTime.now().millisecondsSinceEpoch;
+    _pausedAtMs ??= _lifecycleClock.elapsedMilliseconds;
     if (_settings.autoLockSeconds <= 0 && !_isAppLocked) {
       _isAppLocked = true;
       notifyListeners();
@@ -1112,7 +1141,7 @@ class AppController extends ChangeNotifier {
     _pausedAtMs = null;
     if (paused == null || _isAppLocked) return;
     final elapsedSec =
-        (DateTime.now().millisecondsSinceEpoch - paused) ~/ 1000;
+        (_lifecycleClock.elapsedMilliseconds - paused) ~/ 1000;
     if (elapsedSec >= _settings.autoLockSeconds) {
       _isAppLocked = true;
       notifyListeners();
@@ -1122,8 +1151,7 @@ class AppController extends ChangeNotifier {
   /// Safe PIN recovery: wipes PIN AND completely logs out (erases encrypted
   /// mos.ru token, cookies, and offline cache) so no stranger can bypass PIN.
   Future<void> forgotPinResetAll() async {
-    await disablePin();
-    await logout();
+    await logout(); // Wipe the session before removing its unlock barrier.
   }
 
   // ---------------- GITHUB RELEASES AUTO-UPDATER STUB ----------------
@@ -1191,6 +1219,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> enterDemoMode() async {
+    if (_signOut != SignOutState.idle) return;
     _resetNativeData();
     _session = AuthSession(
       token: 'demo',
@@ -1237,6 +1266,8 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> loginWithSession(AuthSession newSession) async {
+    if (_signOut != SignOutState.idle) return;
+    var epoch = _nativeEpoch;
     _isLoading = true;
     _lastError = null;
     _scheduleError = null;
@@ -1246,6 +1277,7 @@ class AppController extends ChangeNotifier {
 
     try {
       final prof = await _api.fetchProfile(newSession);
+      if (epoch != _nativeEpoch) return;
       final enriched = newSession.copyWith(
         profileId: prof.profileId > 0 ? prof.profileId : newSession.profileId,
         role: prof.role,
@@ -1253,10 +1285,13 @@ class AppController extends ChangeNotifier {
         personGuid: prof.effectiveGuid,
       );
       _clearChildDiary();
+      epoch = _nativeEpoch;
       _session = enriched;
       _profile = prof;
       await _storage.clearCache();
+      if (epoch != _nativeEpoch) return;
       await _storage.saveSession(enriched);
+      if (epoch != _nativeEpoch) return;
       unawaited(
         NativeBridge.syncSessionCookies(
           token: enriched.token,
@@ -1275,6 +1310,8 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    if (_signOut == SignOutState.erasing) return;
+    _signOut = SignOutState.erasing;
     _clearChildDiary();
     _session = null;
     _profile = null;
@@ -1289,12 +1326,16 @@ class AppController extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
 
-    await NativeBridge.clearAppPin();
-    _isPinEnabled = false;
-    _syncWindowSecureFlag();
-    await _storage.saveSession(null);
-    await _storage.clearCache();
-    await NativeBridge.clearAndroidCookies();
+    try {
+      await _storage.eraseLocalAccount();
+      _isPinEnabled = false;
+      _signOut = SignOutState.idle;
+      _syncWindowSecureFlag();
+    } catch (_) {
+      // Stay signed out in memory, do not open login or a previous route.
+      _signOut = SignOutState.failed;
+    }
+    notifyListeners();
   }
 
   Future<void> selectChild(int index) async {
@@ -2466,12 +2507,12 @@ class AppController extends ChangeNotifier {
         lessonsByDate: Map.of(_lessonsByDate),
         homeworks: _homeworks,
         subjects: _subjects,
-        mealsByDate: Map.of(_mealsByDate),
-        mealBalance: _mealBalance,
+        mealsByDate: _settings.food.enabled?Map.of(_mealsByDate):const {},
+        mealBalance: _settings.food.enabled?_mealBalance:null,
         olympiads: _olympiads,
         nativeFeeds: Map.of(_nativeFeeds),
-        visits: _visits,
-        visitsAsOf: visitsAsOf,
+        visits: _settings.showProfileSchoolPassPill?_visits:const [],
+        visitsAsOf: _settings.showProfileSchoolPassPill?visitsAsOf:'',
         updatedAtMs: _lastSyncedAtMs,
       ),
     );

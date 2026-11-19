@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../studio/studio_settings.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/models/native_section.dart';
@@ -123,7 +124,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         : 'Защищённая сессия';
     return ctrl.settings.hideInRecents || ctrl.isPinEnabled
         ? '$base · Защита экрана'
-        : '$base · Только *.mos.ru';
+        : '$base · Доступ по назначению';
   }
 
   String _navSummary(AppSettings s) {
@@ -270,6 +271,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             AppearanceSettingsPage(ctrl: ctrl),
           ),
         ),
+        _MenuTile(icon:Icons.touch_app_outlined,iconColor:MeshTheme.markThree,title:'Жесты, цвета и подписи',keywords:'обучение свайп действие текст фон цвет блока режим окрашивание название урока подписи',subtitle:'Обучение свайпам, окрашивание и переименование касанием',onTap:()=>_open(context,StudioSettings(ctrl))),
         _MenuTile(
           icon: Icons.crop_square_rounded,
           iconColor: MeshTheme.defaultDarkFrame,
@@ -1859,6 +1861,8 @@ class MarksSettingsPage extends StatelessWidget {
                           ctrl.updateSettings(s.copyWith(colorizeAverages: v)),
                     ),
                     Divider(height: 1, color: cs.outlineVariant),
+                    SwitchListTile(title: const Text('Показывать общий средний балл'),subtitle: const Text('Только сводная карточка, не оценки по предметам'),value:s.showOverallGpa,onChanged:(v)=>ctrl.updateSettings(s.copyWith(showOverallGpa:v))),
+                    Divider(height: 1, color: cs.outlineVariant),
                     SwitchListTile(
                       title: const Text('Показывать единичный вес (1)'),
                       subtitle: const Text(
@@ -2476,7 +2480,7 @@ class OfflineCachePage extends StatelessWidget {
                     SwitchListTile(
                       title: const Text('Автоматический офлайн-кэш'),
                       subtitle: const Text(
-                        'Открывать расписание, ДЗ, оценки и меню без интернета с пометкой о дате актуальности',
+                        'Зашифрованный снимок дневника на устройстве. При отключении он удаляется. После 30 дней без сохранения понадобится обновление.',
                       ),
                       value: s.offlineCacheEnabled,
                       onChanged: (v) => ctrl.updateSettings(
@@ -2659,9 +2663,9 @@ class SecuritySettingsPage extends StatelessWidget {
                       SizedBox(height: 12),
                       _SecurityItem(
                         icon: Icons.https_rounded,
-                        title: 'Передача строго на *.mos.ru по HTTPS',
+                        title: 'Авторизация только для дневника и API библиотеки',
                         subtitle:
-                            'Токен и cookies никогда не отправляются на сторонние сайты и автоматически убираются при внешних перенаправлениях.',
+                            'Дневник — school.mos.ru. Выбранные запросы к API uchebnik.mos.ru получают токен, но не cookies дневника. Публичные вложения загружаются без сессии.',
                       ),
                       SizedBox(height: 12),
                       _SecurityItem(
@@ -3604,10 +3608,10 @@ class AppLockSettingsPage extends StatelessWidget {
       ),
     );
     if (verified == true) {
-      await ctrl.disablePin();
+      final removed = await ctrl.disablePin();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Код-пароль отключён')),
+          SnackBar(content: Text(removed ? 'Код-пароль отключён' : 'Android не подтвердил удаление кода-пароля')),
         );
       }
     }
@@ -3678,7 +3682,7 @@ class AppLockSettingsPage extends StatelessWidget {
                       ),
                       subtitle: Text(
                         enabled
-                            ? 'При входе в приложение запрашивается 4-значный ПИН'
+                            ? 'При входе в приложение запрашивается ПИН'
                             : 'Дополнительная защита дневника как в официальном МЭШ',
                       ),
                       value: enabled,
@@ -3697,7 +3701,7 @@ class AppLockSettingsPage extends StatelessWidget {
                         subtitle: Text(
                           ctrl.isBiometricSupported
                               ? 'Быстрая разблокировка через системный сканер Android'
-                              : 'Добавьте отпечаток пальца в настройках Android',
+                              : 'Нужна сильная биометрия Android. Иначе используйте ПИН.',
                         ),
                         value: s.biometricUnlockEnabled &&
                             ctrl.isBiometricSupported,

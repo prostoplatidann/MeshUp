@@ -87,6 +87,9 @@ class CustomEventsScreen extends StatelessWidget {
                       },
                     ),
                     if (s.notificationsEnabled) ...[
+                      SwitchListTile(title:const Text('Скрывать содержание напоминаний'),
+                        subtitle:const Text('Показывать подробности только в дневнике'),
+                        value:s.privateReminders,onChanged:(v)=>ctrl.updateSettings(s.copyWith(privateReminders:v))),
                       Divider(height: 1, indent: 16, endIndent: 16, color: cs.outlineVariant),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),

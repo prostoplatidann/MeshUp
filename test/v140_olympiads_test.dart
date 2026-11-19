@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -459,6 +460,16 @@ void main() {
 
     test('persists OlympiadsSnapshot in offline diary cache', () async {
       SharedPreferences.setMockInitialValues({});
+      TestWidgetsFlutterBinding.ensureInitialized();
+      String? vault;
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('ru.meshup/native');
+      messenger.setMockMethodCallHandler(channel,(c) async {
+        if (c.method == 'saveDiaryCache') {vault=c.arguments['payload'] as String;return true;}
+        if(c.method == 'loadDiaryCache') return vault;
+        return null;
+      });
+      addTearDown(()=>messenger.setMockMethodCallHandler(channel,null));
       final storage = SettingsService();
       final demoSnap = DemoData.olympiadsSnapshot(DateTime(2026, 11, 17));
 

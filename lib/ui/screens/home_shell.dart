@@ -1,3 +1,4 @@
+import '../widgets/section_fade.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/theme/mesh_theme.dart';
@@ -67,11 +68,16 @@ class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.ctrl});
 
   @override
-  State<HomeShell> createState() => _HomeShellState();
+  State<HomeShell> createState() => HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class HomeShellState extends State<HomeShell> {
   NavTabId _activeTab = NavTabId.schedule;
+
+  void openDestination(NavTabId target) {
+    Navigator.of(context).popUntil((r)=>r.isFirst);
+    _openTabOrPush(target);
+  }
 
   void _openTabOrPush(NavTabId target) {
     final tabs = widget.ctrl.activeNavTabs;
@@ -84,7 +90,7 @@ class _HomeShellState extends State<HomeShell> {
     // Tab was removed from bottom bar by user — open cleanly as a pushed screen
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => _buildScreenFor(target),
+        builder: (_) => ListenableBuilder(listenable: widget.ctrl,builder: (context,_)=>_buildScreenFor(target)),
       ),
     );
   }
@@ -264,10 +270,10 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
           Expanded(
-            child: IndexedStack(
+            child: SectionFade(section:_activeTab,child:IndexedStack(
               index: selectedIdx,
               children: tabs.map(_buildScreenFor).toList(),
-            ),
+            )),
           ),
         ],
       ),

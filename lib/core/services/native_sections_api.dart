@@ -95,10 +95,10 @@ class _SectionReader {
       [Map<String, String>? query]) async {
     final req = http.Request('POST', Uri.https(host, path, query))
       ..followRedirects = false
-      ..headers.addAll(host == 'school.mos.ru'
+      ..headers.addAll(MeshApiClient._apiHeaders(Uri.https(host,path),host == 'school.mos.ru'
           ? familyHeaders()
           : api._headers(session,
-              includeAuthToken: false, subsystem: null, jsonBody: true))
+              includeAuthToken: false, subsystem: null, jsonBody: true)))
       ..body = jsonEncode(body);
     final r = await api._http
         .send(req)

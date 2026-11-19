@@ -135,34 +135,6 @@ class _FinalTable extends StatelessWidget {
   }
 }
 
-class _RankView extends StatelessWidget {
-  final List<SectionRecord> rows;
-  const _RankView(this.rows);
-  @override
-  Widget build(BuildContext context) {
-    return Column(children: [
-      for (final r in rows)
-        Card(
-            child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                          r.day.isNotEmpty
-                              ? '${r.title} · ${MeshDateUtils.formatDayMonthShort(r.day)}'
-                              : r.title,
-                          style: Theme.of(context).textTheme.titleMedium),
-                      if (r.value != null)
-                        Text('${r.value!.toInt()} место',
-                            style: Theme.of(context).textTheme.headlineSmall),
-                      for (final e in r.facts.entries)
-                        if (e.key != 'Место') Text('${e.key}: ${e.value}'),
-                    ])))
-    ]);
-  }
-}
-
 class _YearView extends StatelessWidget {
   final List<SectionRecord> rows;
   const _YearView(this.rows);

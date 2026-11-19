@@ -50,13 +50,19 @@ class MeshApiClient {
   static bool isValidPersonUuid(String value) =>
       _uuidStrictRe.hasMatch(value.trim());
 
-  /// Returns `true` strictly for `https://mos.ru` and `https://*.mos.ru`.
-  /// Session tokens and cookies must NEVER be transmitted to any other origin.
-  static bool isTrustedMeshUri(Uri uri) {
-    if (uri.scheme.toLowerCase() != 'https') return false;
-    final host = uri.host.toLowerCase().trim();
-    if (host.isEmpty) return false;
-    return host == 'mos.ru' || host.endsWith('.mos.ru');
+  /// Navigation is distinct from permission to send a diary credential.
+  static bool safeHttps(Uri uri) => uri.scheme == 'https' && uri.host.isNotEmpty &&
+      !uri.authority.contains('@') && uri.port == 443;
+  static bool isDiaryOrigin(Uri uri) => safeHttps(uri) && uri.host == 'school.mos.ru';
+  static bool isTrustedMeshUri(Uri uri) => isDiaryOrigin(uri) ||
+      safeHttps(uri) && uri.host == 'uchebnik.mos.ru';
+  static bool _libraryApi(Uri uri) => safeHttps(uri) && uri.host == 'uchebnik.mos.ru' &&
+      ['/cms/api/', '/search/api/', '/gateway/77/ej/plan/'].any(uri.path.startsWith);
+  static Map<String,String> _apiHeaders(Uri uri, Map<String,String> headers) {
+    if (isDiaryOrigin(uri)) return headers;
+    if (_libraryApi(uri)) return {for (final e in headers.entries)
+      if (const {'Authorization','Accept','Content-Type','X-Mes-Subsystem'}.contains(e.key)) e.key:e.value};
+    throw const MeshApiException('Адрес не предназначен для запросов с сессией');
   }
 
   /// Identifies connectivity / offline errors so the app keeps showing cached data
@@ -79,24 +85,6 @@ class MeshApiClient {
         text.contains('connection refused') ||
         text.contains('connection reset') ||
         text.contains('timed out');
-  }
-
-  static Map<String, String> _stripSensitiveHeaders(
-    Map<String, String> headers,
-  ) {
-    final safe = <String, String>{};
-    headers.forEach((k, v) {
-      final lower = k.toLowerCase();
-      if (lower == 'authorization' ||
-          lower == 'auth-token' ||
-          lower == 'cookie' ||
-          lower == 'profile-id' ||
-          lower == 'x-mes-roleid') {
-        return;
-      }
-      safe[k] = v;
-    });
-    return safe;
   }
 
   Map<String, String> _headers(
@@ -159,7 +147,7 @@ class MeshApiClient {
     }
     final request = http.Request('GET', uri)
       ..followRedirects = false
-      ..headers.addAll(headers);
+      ..headers.addAll(_apiHeaders(uri, headers));
     final resp = await _http
         .send(request)
         .then(http.Response.fromStream)
@@ -1664,7 +1652,7 @@ class MeshApiClient {
     for (final hdrs in headerVariants) {
       try {
         final resp =
-            await _http.get(uri, headers: hdrs).timeout(const Duration(seconds: 15));
+            await _http.send(http.Request('GET', uri)..followRedirects = false..headers.addAll(_apiHeaders(uri, hdrs))).then(http.Response.fromStream).timeout(const Duration(seconds: 15));
         if (resp.statusCode >= 200 && resp.statusCode < 300) {
           final decoded = jsonDecode(utf8.decode(resp.bodyBytes));
           return parseMealsMenuPayload(decoded);
@@ -1771,64 +1759,48 @@ class MeshApiClient {
     return null;
   }
 
-  /// Downloads an attachment safely:
-  /// - Enforces HTTPS.
-  /// - Sends `Authorization`/`Auth-Token`/`Cookie` ONLY to `https://*.mos.ru`.
-  /// - Follows redirects manually so credentials are NEVER forwarded to external CDNs/hosts.
-  Future<Uint8List> downloadFileBytes(AuthSession session, String url) async {
-    var currentUri = Uri.parse(url.startsWith('http') ? url : '$baseUrl$url');
-    if (currentUri.scheme.toLowerCase() != 'https') {
-      throw const MeshApiException(
-        'Заблокировано небезопасное соединение (разрешён только HTTPS)',
-      );
-    }
-
-    final meshHeaders = <String, String>{
-      'Accept': '*/*',
-      if (session.token.isNotEmpty) 'Authorization': 'Bearer ${session.token}',
-      if (session.token.isNotEmpty) 'Auth-Token': session.token,
-      if (session.cookieHeader.isNotEmpty) 'Cookie': session.cookieHeader,
-    };
-    final externalHeaders = _stripSensitiveHeaders(meshHeaders);
-
-    for (var hop = 0; hop <= 5; hop++) {
-      final sendHeaders =
-          isTrustedMeshUri(currentUri) ? meshHeaders : externalHeaders;
-      final req = http.Request('GET', currentUri)
-        ..followRedirects = false
-        ..headers.addAll(sendHeaders);
-      final streamed =
-          await _http.send(req).timeout(const Duration(seconds: 40));
-      final resp = await http.Response.fromStream(streamed);
-
-      if (resp.statusCode >= 300 && resp.statusCode < 400) {
-        final location = resp.headers['location']?.trim() ?? '';
-        if (location.isEmpty) {
-          throw MeshApiException(
-            'Пустое перенаправление при скачивании (${resp.statusCode})',
-            statusCode: resp.statusCode,
-          );
+  /// Dedicated client is closed on every exit, including a deadline while the
+  /// server is still sending headers/body. No partial file is ever published.
+  Future<Uint8List> downloadFileBytes(AuthSession session, String url,
+      {http.Client Function()? createClient, int limit = 20 * 1024 * 1024,
+       Duration deadline = const Duration(seconds: 40)}) async {
+    final client = (createClient ?? http.Client.new)();
+    var stopped = false;
+    Future<Uint8List> read() async {
+      var uri = Uri.parse(baseUrl).resolve(url);
+      var authenticated = isDiaryOrigin(uri);
+      for (var hop = 0; hop <= 5 && !stopped; hop++) {
+        if (!safeHttps(uri)) throw const MeshApiException('Небезопасный адрес вложения');
+        authenticated = authenticated && isDiaryOrigin(uri);
+        final req = http.Request('GET', uri)..followRedirects = false;
+        if (authenticated) req.headers.addAll({
+          if (session.token.isNotEmpty) 'Authorization': 'Bearer ${session.token}',
+          if (session.token.isNotEmpty) 'Auth-Token': session.token,
+          if (session.cookieHeader.isNotEmpty) 'Cookie': session.cookieHeader,
+        });
+        final res = await client.send(req);
+        if (stopped) throw const MeshApiException('Время загрузки истекло');
+        if (res.statusCode >= 300 && res.statusCode < 400) {
+          await res.stream.listen(null).cancel();
+          final location = res.headers['location'];
+          if (location == null || location.isEmpty) throw const MeshApiException('Пустое перенаправление');
+          uri = uri.resolve(location);
+          continue;
         }
-        final nextUri = currentUri.resolve(location);
-        if (nextUri.scheme.toLowerCase() != 'https') {
-          throw const MeshApiException(
-            'Заблокировано перенаправление на незащищённый адрес (HTTP)',
-          );
+        if (res.statusCode != 200 || (res.contentLength ?? 0) > limit) {
+          await res.stream.listen(null).cancel();
+          throw MeshApiException(res.statusCode == 200 ? 'Слишком большой файл' : 'Не удалось скачать файл',statusCode:res.statusCode);
         }
-        currentUri = nextUri;
-        continue;
+        final bytes = BytesBuilder(copy:false);
+        await for (final chunk in res.stream.timeout(const Duration(seconds:12))) {
+          if (stopped || bytes.length + chunk.length > limit) throw const MeshApiException('Загрузка прервана: превышен лимит');
+          bytes.add(chunk);
+        }
+        return bytes.takeBytes();
       }
-
-      if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        throw MeshApiException(
-          'Не удалось скачать файл (${resp.statusCode})',
-          statusCode: resp.statusCode,
-        );
-      }
-      return resp.bodyBytes;
+      throw const MeshApiException('Слишком много перенаправлений');
     }
-
-    throw const MeshApiException('Слишком много перенаправлений при скачивании');
+    try { return await read().timeout(deadline); } finally { stopped = true; client.close(); }
   }
 
   // ---------------- MESH OLYMPIADS (constuweb + studentportfolioweb) ----------------
@@ -2348,7 +2320,7 @@ class MeshApiClient {
     if (cleanedHint.isNotEmpty) {
       final candidate = Uri.tryParse(cleanedHint);
       if (candidate != null &&
-          isTrustedMeshUri(candidate) &&
+          isDiaryOrigin(candidate) &&
           candidate.path.startsWith('/api/contests/')) {
         targetUri = candidate;
       } else if (candidate != null && candidate.scheme.toLowerCase() == 'https') {
@@ -2369,7 +2341,7 @@ class MeshApiClient {
       );
     }
 
-    if (!isTrustedMeshUri(targetUri)) return null;
+    if (!isDiaryOrigin(targetUri)) return null;
 
     final req = http.Request('GET', targetUri)
       ..followRedirects = false

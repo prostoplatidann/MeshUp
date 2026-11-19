@@ -1,3 +1,4 @@
+import '../widgets/browser_file_policy.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -62,7 +63,7 @@ class _AuthScreenState extends State<AuthScreen> {
             children: [
               Text(
                 'Вставьте JWT-токен (cookie aupd_token с school.mos.ru). '
-                'Токен шифруется в Android Keystore и отправляется только на *.mos.ru.',
+                'Токен защищается ключом Android Keystore и используется для дневника и отдельных запросов к API Библиотеки МЭШ.',
                 style: TextStyle(
                   fontSize: 13,
                   color: Theme.of(ctx).colorScheme.onSurfaceVariant,
@@ -372,10 +373,6 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
     'https://school.mos.ru/api/',
     'https://school.mos.ru/portfolio/',
     'https://school.mos.ru/contests/',
-    'https://dnevnik.mos.ru/',
-    'https://uchebnik.mos.ru/',
-    'https://mos.ru/',
-    'https://login.mos.ru/',
   ];
 
   @override
@@ -390,7 +387,7 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
             final raw = req.url.trim();
             if (raw == 'about:blank') return NavigationDecision.navigate;
             final uri = Uri.tryParse(raw);
-            if (uri == null || uri.scheme.toLowerCase() != 'https') {
+            if (uri == null || uri.scheme.toLowerCase() != 'https' || uri.port != 443 || uri.authority.contains('@')) {
               return NavigationDecision.prevent;
             }
             if (req.isMainFrame) {
@@ -433,8 +430,8 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
             }
           },
         ),
-      )
-      ..loadRequest(Uri.parse(_loginUrl));
+      );
+    loadWithoutFileAccess(_controller,Uri.parse(_loginUrl));
 
     // Unconditional periodic cookie + URL poll so OAuth 302 chains, SPA routes,
     // or delayed Set-Cookie writes can never leave the browser stuck on MESH.
@@ -506,11 +503,7 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
   bool _isStrictMeshDiaryUrl(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.scheme.toLowerCase() != 'https') return false;
-    final host = uri.host.toLowerCase();
-    return host == 'school.mos.ru' ||
-        host.endsWith('.school.mos.ru') ||
-        host == 'dnevnik.mos.ru' ||
-        host.endsWith('.dnevnik.mos.ru');
+    return uri.host == 'school.mos.ru' && uri.port == 443 && !uri.authority.contains('@');
   }
 
   bool _isPostAuthMeshUrl(String url) {
@@ -598,6 +591,7 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
           final jsRaw = await _controller
               .runJavaScriptReturningResult(
                 '(function(){try{'
+                'if(location.origin!=="https://school.mos.ru")return "";'
                 'var c=document.cookie||"";'
                 'var t="";'
                 'try{t=localStorage.getItem("aupd_token")||localStorage.getItem("auth_token")||"";}catch(e){}'

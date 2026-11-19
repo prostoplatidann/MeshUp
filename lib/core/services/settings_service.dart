@@ -131,6 +131,12 @@ class SettingsService {
   Future<AuthSession?> loadSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if(prefs.getBool('meshup.cookies.hostScoped.v1')!=true){
+        // Drop host cookies installed by older app versions before syncing a
+        // session into any embedded page. The system browser is independent.
+        await NativeBridge.clearAndroidCookies();
+        await prefs.setBool('meshup.cookies.hostScoped.v1',true);
+      }
       final secureRaw = await NativeBridge.loadSecureSession();
       if (secureRaw != null && secureRaw.isNotEmpty) {
         // Always scrub any legacy plaintext session remnant
@@ -139,7 +145,11 @@ class SettingsService {
         }
         final decoded = jsonDecode(secureRaw);
         if (decoded is Map<String, dynamic>) {
-          final session = AuthSession.fromJson(decoded);
+          var session = AuthSession.fromJson(decoded);
+          if(decoded['diaryCookiesOnly']!=true){
+            session=session.copyWith(cookieHeader:'');
+            if(!await NativeBridge.saveSecureSession(_encodeSession(session)))return null;
+          }
           _sessionEncryptedInKeystore = true;
           return session.isAuthenticated ? session : null;
         }
@@ -150,10 +160,10 @@ class SettingsService {
       if (legacyRaw != null && legacyRaw.isNotEmpty) {
         final decoded = jsonDecode(legacyRaw);
         if (decoded is Map<String, dynamic>) {
-          final session = AuthSession.fromJson(decoded);
+          final session = AuthSession.fromJson(decoded).copyWith(cookieHeader:'');
           if (session.isAuthenticated) {
             final migrated =
-                await NativeBridge.saveSecureSession(jsonEncode(session.toJson()));
+                await NativeBridge.saveSecureSession(_encodeSession(session));
             if (migrated) {
               await prefs.remove(_legacyPlaintextSessionKey);
               _sessionEncryptedInKeystore = true;
@@ -172,9 +182,11 @@ class SettingsService {
     return null;
   }
 
+  String _encodeSession(AuthSession session)=>jsonEncode({...session.toJson(),'diaryCookiesOnly':true});
+
   /// Saves [AuthSession] exclusively in Android Keystore AES-256-GCM vault
   /// (never writes real auth tokens into unencrypted SharedPreferences).
-  Future<void> saveSession(AuthSession? session) async {
+  Future<void> saveSession(AuthSession? session) => _ordered(() async {
     final prefs = await SharedPreferences.getInstance();
     // Guarantee legacy plaintext slot is always empty
     if (prefs.containsKey(_legacyPlaintextSessionKey)) {
@@ -186,21 +198,67 @@ class SettingsService {
       return;
     }
 
-    final encoded = jsonEncode(session.toJson());
+    final encoded = _encodeSession(session);
     final saved = await NativeBridge.saveSecureSession(encoded);
     _sessionEncryptedInKeystore = saved;
-  }
+  });
 
-  Future<CachedDiarySnapshot> loadCache() async {
+  /// Queue writes, migration and erasure in invocation order even when a
+  /// refresh wasn't awaited before logout. Never fall back to plaintext.
+  Future<void> _vaultQueue = Future.value();
+  Future<T> _ordered<T>(Future<T> Function() operation) {
+    final next = _vaultQueue.then((_) => operation());
+    _vaultQueue = next.then<void>((_) {},onError: (Object _, StackTrace __) {});
+    return next;
+  }
+  static const _pendingErase = 'meshup.accountErase.pending.v1';
+
+  Future<bool> accountErasePending() async =>
+      (await SharedPreferences.getInstance()).getBool(_pendingErase) == true;
+
+  /// Idempotent across process death. Record the intent *before* removing
+  /// anything, and remove the PIN only after the account vault, offline copy
+  /// and embedded browser session have acknowledged deletion.
+  Future<void> eraseLocalAccount() => _ordered(() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setBool(_pendingErase, true)) {
+      throw StateError('Не удалось начать безопасный выход');
+    }
+    if (prefs.containsKey(_legacyPlaintextSessionKey) &&
+        !await prefs.remove(_legacyPlaintextSessionKey)) {
+      throw StateError('Не удалось удалить старую сессию');
+    }
+    await NativeBridge.deleteSecureSession();
+    await _removeLegacyCache();
+    await NativeBridge.clearDiaryCache();
+    await NativeBridge.clearAndroidCookies();
+    await NativeBridge.clearAppPin();
+    if (!await prefs.remove(_pendingErase)) {
+      throw StateError('Не удалось подтвердить выход');
+    }
+  });
+
+  Future<void> _removeLegacyCache() async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final k in [_cacheKeyV2, _legacyCacheKeyV1]) {
+      if (prefs.containsKey(k) && !await prefs.remove(k)) throw StateError('Не удалось очистить старый кэш');
+    }
+  }
+  Future<CachedDiarySnapshot> loadCache() => _ordered(() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw =
-          prefs.getString(_cacheKeyV2) ?? prefs.getString(_legacyCacheKeyV1);
+      await _removeLegacyCache(); // Disposable snapshot; repopulate from verified session.
+      final raw = await NativeBridge.loadDiaryCache();
       if (raw == null || raw.isEmpty) return const CachedDiarySnapshot();
       final byteLen = utf8.encode(raw).length;
       final map = jsonDecode(raw);
       if (map is! Map<String, dynamic>) return const CachedDiarySnapshot();
 
+      final updated = (map['savedAtMs'] as num?)?.toInt() ?? 0;
+      final age = DateTime.now().millisecondsSinceEpoch - updated;
+      if (age < 0 || age > const Duration(days:30).inMilliseconds || byteLen > 8 * 1024 * 1024) {
+        await NativeBridge.clearDiaryCache();
+        return const CachedDiarySnapshot();
+      }
       final profile = map['profile'] is Map<String, dynamic>
           ? StudentProfile.fromJson(map['profile'] as Map<String, dynamic>)
           : null;
@@ -273,17 +331,18 @@ class SettingsService {
     } catch (_) {
       return const CachedDiarySnapshot();
     }
-  }
+  });
 
   /// Saves offline diary snapshot and returns stored size in bytes.
-  Future<int> saveCache(CachedDiarySnapshot snapshot) async {
+  Future<int> saveCache(CachedDiarySnapshot snapshot) => _ordered(() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      await _removeLegacyCache();
       final prunedLessons = _pruneDateMap(snapshot.lessonsByDate);
       final prunedMeals = _pruneDateMap(snapshot.mealsByDate);
 
       final payload = {
-        'version': 2,
+        'version': 3,
+        'savedAtMs': DateTime.now().millisecondsSinceEpoch,
         'nativeFeeds':
             snapshot.nativeFeeds.map((k, v) => MapEntry(k, v.toJson())),
         'visits': snapshot.visits.map((v) => v.toJson()).toList(),
@@ -303,15 +362,13 @@ class SettingsService {
           'olympiads': snapshot.olympiads.toJson(),
       };
       final encoded = jsonEncode(payload);
-      await prefs.setString(_cacheKeyV2, encoded);
-      if (prefs.containsKey(_legacyCacheKeyV1)) {
-        await prefs.remove(_legacyCacheKeyV1);
-      }
-      return utf8.encode(encoded).length;
+      final bytes = utf8.encode(encoded).length;
+      if (bytes > 8 * 1024 * 1024 || !await NativeBridge.saveDiaryCache(encoded)) return 0;
+      return bytes;
     } catch (_) {
       return 0;
     }
-  }
+  });
 
   Map<String, List<T>> _pruneDateMap<T>(Map<String, List<T>> source) {
     final nonEmpty = <String, List<T>>{};
@@ -325,11 +382,10 @@ class SettingsService {
     return {for (final k in keepKeys) k: nonEmpty[k]!};
   }
 
-  Future<void> clearCache() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_cacheKeyV2);
-    await prefs.remove(_legacyCacheKeyV1);
-  }
+  Future<void> clearCache() => _ordered(() async {
+    await _removeLegacyCache();
+    await NativeBridge.clearDiaryCache();
+  });
 
   Future<List<CustomEvent>> loadCustomEvents() async {
     try {

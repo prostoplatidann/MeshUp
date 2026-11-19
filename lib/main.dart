@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'ui/studio/tab_destinations.dart';
 import 'package:flutter/services.dart';
 import 'core/theme/mesh_theme.dart';
 import 'state/app_controller.dart';
@@ -19,6 +20,8 @@ class MeshUpApp extends StatefulWidget {
 }
 
 class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
+  var _homeKey = GlobalKey<HomeShellState>();
+  String? _routeOwner;
   final AppController _ctrl = AppController();
 
   @override
@@ -56,7 +59,16 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
         SystemChrome.setSystemUIOverlayStyle(overlay);
         final locked = _ctrl.initialized && _ctrl.isAppLocked;
 
+        final owner =
+            _ctrl.isAuthenticated ? 'diary:${_ctrl.dayOrderOwner}' : 'sign-in';
+        if (owner != _routeOwner) {
+          _routeOwner = owner;
+          _homeKey = GlobalKey<HomeShellState>();
+        }
         return MaterialApp(
+          // Drop pushed pages/dialogs when the data owner changes. Rebuilding
+          // only the home route would leave the old Navigator stack alive.
+          key: ValueKey(owner),
           title: 'МЭШап',
           debugShowCheckedModeBanner: false,
           theme: theme,
@@ -72,19 +84,30 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
                   children: [
                     Offstage(
                       offstage: locked,
-                      child: child ?? const SizedBox.shrink(),
+                      child: ExcludeFocus(
+                          excluding: locked,
+                          child: TabDestinations(
+                              open: (tab) =>
+                                  _homeKey.currentState?.openDestination(tab),
+                              child: child ?? const SizedBox.shrink())),
                     ),
                     if (locked)
-                      AppLockScreen(
-                        key: const ValueKey('app_lock_gate'),
-                        ctrl: _ctrl,
+                      // Material controls (e.g. keypad tooltips) need an
+                      // Overlay. Keep it separate from the hidden diary.
+                      HeroControllerScope.none(
+                        child: Navigator(
+                          key: const ValueKey('app_lock_gate'),
+                          onGenerateRoute: (_) => MaterialPageRoute<void>(
+                            builder: (_) => AppLockScreen(ctrl: _ctrl),
+                          ),
+                        ),
                       ),
                   ],
                 ),
               ),
             );
           },
-          home: _RootGate(ctrl: _ctrl),
+          home: _RootGate(ctrl: _ctrl, homeKey: _homeKey),
         );
       },
     );
@@ -96,10 +119,32 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
 class _RootGate extends StatelessWidget {
   final AppController ctrl;
 
-  const _RootGate({required this.ctrl});
+  final GlobalKey<HomeShellState> homeKey;
+  const _RootGate({required this.ctrl, required this.homeKey});
 
   @override
   Widget build(BuildContext context) {
+    if (ctrl.signOut != SignOutState.idle) {
+      final failed = ctrl.signOut == SignOutState.failed;
+      return Scaffold(
+          body: SafeArea(
+              child: Center(
+                  child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (!failed) const CircularProgressIndicator(),
+          Text(
+              failed
+                  ? 'Android не подтвердил удаление данных. Дневник закрыт.'
+                  : 'Удаляем данные входа и офлайн-снимок…',
+              textAlign: TextAlign.center),
+          if (failed)
+            FilledButton(
+                onPressed: ctrl.logout,
+                child: const Text('Повторить удаление')),
+        ]),
+      ))));
+    }
     if (!ctrl.initialized) {
       return Scaffold(
         body: Center(
@@ -124,7 +169,7 @@ class _RootGate extends StatelessWidget {
 
     if (ctrl.isAuthenticated) {
       return HomeShell(
-        key: const ValueKey('home_shell'),
+        key: homeKey,
         ctrl: ctrl,
       );
     }

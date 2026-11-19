@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import '../studio/studio_host.dart';
+import '../studio/studio_block.dart';
+import '../../features/homework_answer/answer_target.dart';
+import '../../features/homework_answer/answer_button.dart';
 import 'native_sections.dart';
 import 'frame_rules_editor.dart';
 import 'package:share_plus/share_plus.dart';
@@ -21,6 +25,8 @@ class HomeworksScreen extends StatefulWidget {
   @override
   State<HomeworksScreen> createState() => _HomeworksScreenState();
 }
+
+const _homeworkTabs=[HomeworkFilter.upcoming,HomeworkFilter.tomorrow,HomeworkFilter.withCdz];
 
 class _HomeworksScreenState extends State<HomeworksScreen> {
   bool _historyBusy = false;
@@ -145,7 +151,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      body: Column(
+      body: StudioHost(ctrl:ctrl,area:'homeworks',local:[for(final dest in _homeworkTabs) StudioAction('filter.${dest.name}',dest.label,()=>ctrl.updateSettings(ctrl.settings.copyWith(homeworkFilter:dest,homeworkFilterLayout:layout==HomeworkFilterLayout.hidden?HomeworkFilterLayout.menu:layout)),priority:96)],onUnboundSwipe:layout==HomeworkFilterLayout.hidden?null:(side){final i=_homeworkTabs.indexOf(filter);select(_homeworkTabs[i<0?0:(i+(side==SwipeSide.left?1:-1)).clamp(0,_homeworkTabs.length-1)]);},child:Column(
         children: [
           if (layout == HomeworkFilterLayout.panel)
             SizedBox(width: double.infinity, child: SingleChildScrollView(
@@ -158,7 +164,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                 ))]),
             )),
           Expanded(
-            child: RefreshIndicator(
+            child: AnimatedSwitcher(duration:const Duration(milliseconds:200),child:RefreshIndicator(key:ValueKey((filter,layout)),
               onRefresh: () => ctrl.refreshAll(),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -200,10 +206,10 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                       url: 'https://school.mos.ru/diary/homeworks/homeworks'),
                 ],
               ),
-            ),
+            )),
           ),
         ],
-      ),
+      )),
     );
   }
 
@@ -287,12 +293,11 @@ class _HomeworkDayBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final s = ctrl.settings;
     final hPad = s.compactCards ? 13.0 : 16.0;
     final isFramed = frame != null;
 
-    return Card(
+    return StudioBlock(id:'day-${InteractionStyle.elementKey(items.first.dueDate)}',role:'day',family:'homeworks/day',day:items.first.dueDate,label:header.left,builder:(bg){final cs=StudioBlock.palette(context,bg);return Card(color:bg,
       clipBehavior: Clip.antiAlias,
       shape: MeshTheme.blockShape(s, frame: frame),
       child: Column(
@@ -302,7 +307,7 @@ class _HomeworkDayBlock extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(hPad, 13, hPad, 10),
             child: Row(
               children: [
-                Text(
+                StudioText('date',
                   header.left,
                   style: TextStyle(
                     fontSize: 12.5,
@@ -313,7 +318,7 @@ class _HomeworkDayBlock extends StatelessWidget {
                 ),
                 const Spacer(),
                 if (header.right.isNotEmpty)
-                  Text(
+                  StudioText('weekday',
                     header.right,
                     style: TextStyle(
                       fontSize: 12.5,
@@ -341,7 +346,7 @@ class _HomeworkDayBlock extends StatelessWidget {
           ],
         ],
       ),
-    );
+    );});
   }
 }
 
@@ -369,13 +374,12 @@ class _HomeworkSubjectSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final s = ctrl.settings;
     final pad = s.compactCards ? 12.0 : 15.0;
     final hasPinned = s.showPinnedFilesOnCard &&
         ctrl.pinnedMaterialsForSubject(hw.subjectName).isNotEmpty;
 
-    return Padding(
+    return StudioBlock(id:'hw-${InteractionStyle.elementKey(hw.id)}',day:hw.dueDate,role:'homework',subject:hw.subjectName,label:hw.subjectName,builder:(bg){final cs=StudioBlock.palette(context,bg);return ColoredBox(color:bg??Colors.transparent,child:Padding(
       padding: EdgeInsets.all(pad),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -386,8 +390,7 @@ class _HomeworkSubjectSection extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      hw.subjectName,
+                    StudioText('name',hw.subjectName,lesson:true,legacyPath:'homeworks/day-${InteractionStyle.elementKey(hw.dueDate)}/name-${InteractionStyle.elementKey(hw.id)}',
                       style: TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w800,
@@ -522,8 +525,7 @@ class _HomeworkSubjectSection extends StatelessWidget {
                         ),
                         const SizedBox(width: 5),
                         Flexible(
-                          child: Text(
-                            mat.title,
+                          child: StudioText('cdz-${InteractionStyle.elementKey(mat.id+mat.uuid+mat.title)}',mat.title,similar:mat.isTest?'action/cdz-test':'action/cdz-material',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -540,6 +542,7 @@ class _HomeworkSubjectSection extends StatelessWidget {
               }).toList(),
             ),
           ],
+          AnswerButton(ctrl,AnswerTarget.forLesson('${hw.lessonId ?? ''}')),
           if (hw.attachments.isNotEmpty) ...[
             const SizedBox(height: 10),
             for (final att in hw.attachments)
@@ -562,6 +565,6 @@ class _HomeworkSubjectSection extends StatelessWidget {
           ],
         ],
       ),
-    );
+    ));});
   }
 }

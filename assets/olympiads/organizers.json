@@ -1,0 +1,741 @@
+{
+  "season": "2026/27",
+  "registry": "https://rsr-olymp.ru/",
+  "entries": [
+    {
+      "id": "rsosh-2026-1",
+      "title": "Архитектура и искусство (ЮФУ)",
+      "subjects": "рисунок, живопись, композиция, черчение",
+      "sites": [
+        "http://www.raai.sfedu.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-2",
+      "title": "Академическая олимпиада имени В. И. Вернадского",
+      "subjects": "история, обществознание, экономика",
+      "sites": [
+        "https://vernadsky.online/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://vernadsky.online/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-3",
+      "title": "Национальная технологическая олимпиада (НТО)",
+      "subjects": "информатика, инженерия, искусственный интеллект, робототехника",
+      "sites": [
+        "http://ntcontest.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-4",
+      "title": "Иннагрика",
+      "subjects": "агрогенетика, биология",
+      "sites": [
+        "https://innagrika.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://innagrika.ru/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-5",
+      "title": "Всероссийская олимпиада по искусственному интеллекту",
+      "subjects": "информатика, искусственный интеллект",
+      "sites": [
+        "https://ai.edu.gov.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://ai.edu.gov.ru/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-6",
+      "title": "Высшая проба (ВШЭ)",
+      "subjects": "математика, информатика, история, право, языки, экономика, филология и другие профили",
+      "sites": [
+        "https://olymp.hse.ru/mmo"
+      ],
+      "pages": [
+        {
+          "kind": "materials",
+          "url": "https://olymp.hse.ru/mmo/tasks-business"
+        }
+      ],
+      "references": [
+        {
+          "kind": "material",
+          "title": "Основы бизнеса, 9 класс · задания 2025/26",
+          "url": "https://olymp.hse.ru/mirror/pubs/share/1127201936.pdf",
+          "date": "",
+          "practice": true,
+          "grades": [
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-7",
+      "title": "Миссия выполнима. Твоё призвание — финансист!",
+      "subjects": "экономика, финансовая грамотность, история, обществознание, иностранный язык",
+      "sites": [
+        "https://www.fa.ru/for-applicants/olympiads/mission/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-8",
+      "title": "Юридические высоты!",
+      "subjects": "право",
+      "sites": [
+        "https://usla.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-9",
+      "title": "Сеченовская олимпиада школьников",
+      "subjects": "биология, химия",
+      "sites": [
+        "https://www.sechenov.ru/univers/structure/facultie/dovuz/olimpiady/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-10",
+      "title": "Толстовская олимпиада",
+      "subjects": "история, литература, обществознание, право",
+      "sites": [
+        "https://olymp.tsput.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "news",
+          "url": "https://olymp.tsput.ru/news/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-11",
+      "title": "Всесибирская открытая олимпиада (Всесиб)",
+      "subjects": "биология, информатика, математика, физика, химия",
+      "sites": [
+        "https://sesc.nsu.ru/olymp-vsesib/"
+      ],
+      "pages": [
+        {
+          "kind": "materials",
+          "url": "https://sesc.nsu.ru/olymp-vsesib/sections/physics/"
+        }
+      ],
+      "references": [
+        {
+          "kind": "material",
+          "title": "Физика, 7 класс · отборочный этап 2026/27",
+          "url": "https://sesc.nsu.ru/upload/iblock/cde/erukti0qge71uc42hawr4w140l14zply/7%20%D0%BA%D0%BB%20(2)%20(1).pdf",
+          "date": "",
+          "practice": true,
+          "grades": [
+            7
+          ]
+        },
+        {
+          "kind": "material",
+          "title": "Физика, 8 класс · задания отбора 2026/27",
+          "url": "https://sesc.nsu.ru/upload/iblock/b29/7iiybfsaf05se0em25as9zds116scc7r/8%20%D0%BA%D0%BB%20(3).pdf",
+          "grades": [
+            8
+          ],
+          "practice": true
+        },
+        {
+          "kind": "material",
+          "title": "Физика, 9 класс · задания отбора 2026/27",
+          "url": "https://sesc.nsu.ru/upload/iblock/0ec/mh4nwwlnk944egbmd63ays1pwdd7fq0y/9%20%D0%BA%D0%BB%20(3)%20(1).pdf",
+          "grades": [
+            9
+          ],
+          "practice": true
+        },
+        {
+          "kind": "material",
+          "title": "Физика, 10 класс · задания отбора 2026/27",
+          "url": "https://sesc.nsu.ru/upload/iblock/57c/p7nfipga9uwoouu3nrql37ent83yontv/10%20%D0%BA%D0%BB%20(3).pdf",
+          "grades": [
+            10
+          ],
+          "practice": true
+        },
+        {
+          "kind": "material",
+          "title": "Физика, 11 класс · задания отбора 2026/27",
+          "url": "https://sesc.nsu.ru/upload/iblock/df5/h43oo8dkn3wpep9786eh80oa3j1cuprq/11%20%D0%BA%D0%BB%20(4).pdf",
+          "grades": [
+            11
+          ],
+          "practice": true
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-12",
+      "title": "Герценовская олимпиада",
+      "subjects": "география, иностранный язык, педагогика",
+      "sites": [
+        "https://www.herzen.spb.ru/abiturients/olimpiady/olimp-rsosh/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-13",
+      "title": "Инженерная олимпиада школьников (МИФИ)",
+      "subjects": "физика",
+      "sites": [
+        "https://olymp.mephi.ru/engineering/about"
+      ]
+    },
+    {
+      "id": "rsosh-2026-14",
+      "title": "Интернет-олимпиада по физике",
+      "subjects": "физика",
+      "sites": [
+        "https://distolymp2.spbu.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://distolymp2.spbu.ru/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-15",
+      "title": "Кутафинская олимпиада школьников по праву",
+      "subjects": "право",
+      "sites": [
+        "https://msal.ru/content/abiturientam/olimpiady-i-konkursy/kutafinskaya-olimpiada-shkolnikov-po-pravu/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-16",
+      "title": "Международная олимпиада Иннополиса (Innopolis Open)",
+      "subjects": "информатика, робототехника, математика",
+      "sites": [
+        "https://dovuz.innopolis.university/innopolis-open"
+      ]
+    },
+    {
+      "id": "rsosh-2026-17",
+      "title": "Международная олимпиада по финансовой безопасности",
+      "subjects": "финансовая безопасность, обществознание, информатика",
+      "sites": [
+        "https://rosfinolymp.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://rosfinolymp.ru/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-18",
+      "title": "Евразийская лингвистическая олимпиада",
+      "subjects": "иностранный язык",
+      "sites": [
+        "https://elo.linguanet.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://elo.linguanet.ru/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-19",
+      "title": "Изумруд (УрФУ)",
+      "subjects": "информатика, история, математика, обществознание, русский язык, химия",
+      "sites": [
+        "https://dovuz.urfu.ru/olymps/izumrud"
+      ]
+    },
+    {
+      "id": "rsosh-2026-20",
+      "title": "Будущие исследователи — будущее науки",
+      "subjects": "биология, история, математика, русский язык, физика, химия",
+      "sites": [
+        "https://bibn.unn.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://bibn.unn.ru/"
+        }
+      ],
+      "references": [
+        {
+          "kind": "news",
+          "title": "Правила участия и электронная регистрация 2026/27",
+          "url": "https://bibn.unn.ru/news/02-10-2026",
+          "date": "02.10.2026"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-21",
+      "title": "Олимпиада имени И. Я. Верченко",
+      "subjects": "математика, криптография, информационная безопасность",
+      "sites": [
+        "https://v-olymp.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-22",
+      "title": "Межрегиональная олимпиада ведомственных образовательных организаций",
+      "subjects": "биология, иностранный язык, обществознание, русский язык, физика",
+      "sites": [
+        "https://v-olymp.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-23",
+      "title": "Межрегиональные предметные олимпиады КФУ",
+      "subjects": "биология, дизайн, иностранный язык, история, право, русский язык, физика, химия",
+      "sites": [
+        "https://malun.kpfu.ru/mpo"
+      ]
+    },
+    {
+      "id": "rsosh-2026-24",
+      "title": "Юные таланты",
+      "subjects": "география, геология, химия",
+      "sites": [
+        "https://psu.ru/for-applicants/olymp/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-25",
+      "title": "Звезда",
+      "subjects": "естественные науки, техника, инженерия",
+      "sites": [
+        "http://zv.susu.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-26",
+      "title": "Московская олимпиада школьников (МОШ)",
+      "subjects": "математика, физика, информатика, химия, право, география и другие профили",
+      "sites": [
+        "https://xn--l1ae4a.xn--l1afu.xn--p1ai/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://xn--l1ae4a.xn--l1afu.xn--p1ai/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-27",
+      "title": "Московская открытая олимпиада по геологии",
+      "subjects": "геология",
+      "sites": [
+        "http://geoschool.web.ru/olympiad/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-28",
+      "title": "Основы православной культуры",
+      "subjects": "теология, культура",
+      "sites": [
+        "http://www.pravolimp.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-29",
+      "title": "Объединённая межвузовская олимпиада (ОМО)",
+      "subjects": "математика, физика",
+      "sites": [
+        "https://olympiads.mccme.ru/omo/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-30",
+      "title": "Курчатов",
+      "subjects": "математика, физика",
+      "sites": [
+        "https://olimpiadakurchatov.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "news",
+          "url": "https://olimpiadakurchatov.ru/news"
+        },
+        {
+          "kind": "materials",
+          "url": "https://olimpiadakurchatov.ru/tasks"
+        }
+      ],
+      "references": [
+        {
+          "kind": "news",
+          "title": "Присоединяйтесь к онлайн-лекторию «Коды Курчатова»",
+          "url": "http://olimpiadakurchatov.ru/tpost/uny9j2l8j1-prisoedinyaites-k-onlain-lektoriyu-kodi",
+          "date": "21.10.2026"
+        },
+        {
+          "kind": "material",
+          "title": "Математика, 7 класс · решения финала 2017/18",
+          "url": "https://old.olimpiadakurchatov.ru/2018/final/kurchatov-2018-math-7-sol.pdf",
+          "date": "",
+          "practice": true,
+          "grades": [
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-31",
+      "title": "Олимпиада МГИМО МИД России для школьников",
+      "subjects": "история, обществознание",
+      "sites": [
+        "https://olymp.mgimo.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-32",
+      "title": "Культура и искусство",
+      "subjects": "рисунок, композиция, живопись, история искусства",
+      "sites": [
+        "http://olimp.prouniver.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-33",
+      "title": "Олимпиада РГГУ для школьников",
+      "subjects": "иностранный язык, история, литература, обществознание, русский язык",
+      "sites": [
+        "https://www.rggu.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-34",
+      "title": "Гранит науки",
+      "subjects": "информатика, естественные науки",
+      "sites": [
+        "http://ogn.spmi.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-35",
+      "title": "Ломоносов (МГУ)",
+      "subjects": "математика, физика, химия, биология, история, информатика, литература и другие профили",
+      "sites": [
+        "https://olymp.msu.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "news",
+          "url": "https://olymp.msu.ru/"
+        },
+        {
+          "kind": "materials",
+          "url": "https://olymp.msu.ru/rus/page/main/29/page/zadaniya-olimpiady-proshlyh-let"
+        }
+      ],
+      "references": [
+        {
+          "kind": "news",
+          "title": "Опубликован график проведения отборочного этапа",
+          "url": "https://olymp.msu.ru/rus/page/main/29/news/c188c505-0990-4f74-8166-6d99de739c2f",
+          "date": "16.10.2026"
+        },
+        {
+          "kind": "material",
+          "title": "Пособие для участников · 2025",
+          "url": "https://olymp.msu.ru/file/static/mainpage/29/Lomonosov_Olympiade_2025.pdf",
+          "date": ""
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-36",
+      "title": "Надежда энергетики",
+      "subjects": "физика",
+      "sites": [
+        "http://www.energy-hope.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-37",
+      "title": "Покори Воробьёвы горы!",
+      "subjects": "математика, география, физика, журналистика, история, иностранный язык, литература, обществознание",
+      "sites": [
+        "https://pvg.mk.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://pvg.mk.ru/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-38",
+      "title": "Физтех",
+      "subjects": "математика, физика, химия, биология, информатика, инженерное дело",
+      "sites": [
+        "https://olymp-online.mipt.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-39",
+      "title": "Шаг в будущее",
+      "subjects": "информатика, инженерное дело, математика, физика, химия",
+      "sites": [
+        "https://olymp.bmstu.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-40",
+      "title": "Олимпиада по информатике и программированию (ИТМО)",
+      "subjects": "информатика",
+      "sites": [
+        "https://nerc.itmo.ru/school"
+      ]
+    },
+    {
+      "id": "rsosh-2026-41",
+      "title": "ТехноКубок",
+      "subjects": "информатика, программирование",
+      "sites": [
+        "https://techno-cup.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://techno-cup.ru/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-42",
+      "title": "Олимпиада школьников РАНХиГС",
+      "subjects": "история, иностранный язык, обществознание, политология, журналистика, экономика",
+      "sites": [
+        "https://www.ranepa.ru/olymp/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-43",
+      "title": "Олимпиада школьников СПбГУ",
+      "subjects": "математика, физика, химия, биология, информатика, филология, история и другие профили",
+      "sites": [
+        "http://www.olympiada.spbu.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-44",
+      "title": "В мир права (ВГУЮ)",
+      "subjects": "право",
+      "sites": [
+        "https://olimp.rpa-mu.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-45",
+      "title": "Олимпиада Юношеской математической школы",
+      "subjects": "математика",
+      "sites": [
+        "http://yumsh.spbu.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-46",
+      "title": "Будущее Сибири (НГТУ)",
+      "subjects": "физика, химия",
+      "sites": [
+        "https://olymp-sibir.nstu.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "materials",
+          "url": "https://olymp-sibir.nstu.ru/"
+        }
+      ],
+      "references": [
+        {
+          "kind": "material",
+          "title": "Задания прошлых лет · папка организатора",
+          "url": "https://disk.yandex.ru/d/8UEnCtfIbObadg",
+          "date": "",
+          "practice": true
+        },
+        {
+          "kind": "material",
+          "title": "Методическая помощь · папка организатора",
+          "url": "https://disk.yandex.ru/d/6zU2_iTLZ8AllA",
+          "date": ""
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-47",
+      "title": "Открытая олимпиада школьников ИТМО",
+      "subjects": "информатика, математика, физика",
+      "sites": [
+        "https://olymp.itmo.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-48",
+      "title": "Открытая олимпиада школьников по программированию",
+      "subjects": "информатика",
+      "sites": [
+        "http://www.olympiads.ru/zaoch/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-49",
+      "title": "Открытая региональная межвузовская олимпиада (ОРМО)",
+      "subjects": "география, история, литература, русский язык, физика, химия",
+      "sites": [
+        "http://abiturient.tsu.ru/ru/content/ormo"
+      ]
+    },
+    {
+      "id": "rsosh-2026-50",
+      "title": "Открытая химическая олимпиада (МИСИС)",
+      "subjects": "химия",
+      "sites": [
+        "https://oho.misis.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://oho.misis.ru/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-51",
+      "title": "Отраслевая олимпиада Газпром",
+      "subjects": "математика, физика, химия, информатика, экономика, инженерное дело",
+      "sites": [
+        "https://unecon.ru/priem/prof-rabota/olimpiady/olimpiady-otraslevaya-olimpiada-gazprom/",
+        "https://olympiad.gazprom.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://unecon.ru/priem/prof-rabota/olimpiady/olimpiady-otraslevaya-olimpiada-gazprom/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-52",
+      "title": "Росатом",
+      "subjects": "математика, физика, информатика",
+      "sites": [
+        "https://olymp.mephi.ru/rosatom/about",
+        "https://olymp.mephi.ru/rosatom_it/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-53",
+      "title": "Плехановская олимпиада",
+      "subjects": "иностранный язык, финансовая грамотность, экономика, русский язык",
+      "sites": [
+        "https://www.rea.ru/pk/entrant/posh"
+      ]
+    },
+    {
+      "id": "rsosh-2026-54",
+      "title": "Региональный конкурс школьников Челябинского университетского образовательного округа",
+      "subjects": "иностранный язык, обществознание",
+      "sites": [
+        "https://www.csu.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-55",
+      "title": "Санкт-Петербургская олимпиада школьников",
+      "subjects": "математика, физика, химия",
+      "sites": [
+        "https://www.pdmi.ras.ru/~olymp",
+        "http://physolymp.spb.ru/",
+        "https://olymp.academtalant.ru/chemspb"
+      ]
+    },
+    {
+      "id": "rsosh-2026-56",
+      "title": "Северо-Восточная олимпиада школьников",
+      "subjects": "родные языки",
+      "sites": [
+        "https://olympiadsvosh.s-vfu.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "discover",
+          "url": "https://olympiadsvosh.s-vfu.ru/"
+        }
+      ]
+    },
+    {
+      "id": "rsosh-2026-57",
+      "title": "Умницы и умники",
+      "subjects": "гуманитарные и социальные науки",
+      "sites": [
+        "https://abiturient.mgimo.ru/olimpiady/umniki"
+      ]
+    },
+    {
+      "id": "rsosh-2026-58",
+      "title": "Турнир городов",
+      "subjects": "математика",
+      "sites": [
+        "http://www.turgor.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-59",
+      "title": "Турнир имени М. В. Ломоносова",
+      "subjects": "астрономия, биология, лингвистика, история, литература, математика, физика, химия",
+      "sites": [
+        "http://turlom.olimpiada.ru/"
+      ]
+    },
+    {
+      "id": "rsosh-2026-60",
+      "title": "Бельчонок (СФУ)",
+      "subjects": "информатика, математика, физика, химия",
+      "sites": [
+        "https://dovuz.sfu-kras.ru/abiturientu-sfu/olimpiady/belchonok/"
+      ]
+    },
+    {
+      "id": "vsosh",
+      "title": "Всероссийская олимпиада школьников (ВсОШ)",
+      "subjects": "математика, русский язык, иностранный язык, информатика, физика, химия, биология, экология, география, астрономия, литература, история, обществознание, экономика, право, искусство, физическая культура, труд (технология), основы безопасности и защиты Родины",
+      "sites": [
+        "https://vserosolimp.edsoo.ru/"
+      ],
+      "pages": [
+        {
+          "kind": "materials",
+          "url": "https://vserosolimp.edsoo.ru/"
+        }
+      ]
+    }
+  ]
+}

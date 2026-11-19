@@ -4,7 +4,6 @@
 .pub-cache/
 .pub/
 build/
-pubspec.lock
 
 # Generated Android folder (создаётся автоматически в GitHub Actions)
 android/

@@ -41,6 +41,8 @@ class MainActivity : FlutterFragmentActivity() {
         private const val CHANNEL = "ru.meshup/native"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val SESSION_KEY_ALIAS = "ru.meshup.session_master_key.v1"
+        private const val CACHE_ALIAS = "ru.meshup.offline_key.v1"
+        private const val CACHE_ENTRY = "enc_diary_v1"
         private const val PIN_KEY_ALIAS = "ru.meshup.pin_vault_key.v1"
         private const val VAULT_PREFS = "meshup_secure_vault"
         private const val VAULT_SESSION_KEY = "enc_session_v1"
@@ -62,9 +64,7 @@ class MainActivity : FlutterFragmentActivity() {
         private val SAFE_SUBDIR_RE = Regex("^[A-Za-zА-Яа-яЁё0-9 _.-]{1,48}$")
         private val VALID_PIN_RE = Regex("^\\d{4,8}$")
         private val TRUSTED_COOKIE_HOSTS = listOf(
-            "https://school.mos.ru",
-            "https://dnevnik.mos.ru",
-            "https://uchebnik.mos.ru"
+            "https://school.mos.ru"
         )
         private val DEFAULT_READ_COOKIE_URLS = listOf(
             "https://school.mos.ru/",
@@ -74,17 +74,21 @@ class MainActivity : FlutterFragmentActivity() {
             "https://school.mos.ru/v2/",
             "https://school.mos.ru/api/",
             "https://school.mos.ru/portfolio/",
-            "https://school.mos.ru/contests/",
-            "https://dnevnik.mos.ru/",
-            "https://uchebnik.mos.ru/",
-            "https://mos.ru/",
-            "https://login.mos.ru/"
+            "https://school.mos.ru/contests/"
         )
     }
 
     private var pendingNotifPermissionResult: MethodChannel.Result? = null
     private var pendingPickFileResult: MethodChannel.Result? = null
     private var biometricInFlight = false
+
+    private val cacheQueue = java.util.concurrent.Executors.newSingleThreadExecutor()
+    // If the system boot counter is unavailable, restarting the process can
+    // only lengthen an active penalty, never shorten it.
+    private val processEpoch = java.util.UUID.randomUUID().toString()
+    private fun bootEpoch(): String = try {
+        android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.BOOT_COUNT).toString()
+    } catch (_: Exception) { processEpoch }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -126,9 +130,34 @@ class MainActivity : FlutterFragmentActivity() {
                 "deleteSecureSession" -> {
                     try {
                         deleteEncryptedEntry(VAULT_PREFS, VAULT_SESSION_KEY)
+                        resetKeystoreKey(SESSION_KEY_ALIAS)
                         result.success(true)
                     } catch (_: Exception) {
                         result.success(false)
+                    }
+                }
+
+                "saveDiaryCache", "loadDiaryCache", "clearDiaryCache" -> {
+                    cacheQueue.execute {
+                        try {
+                            val value: Any? = when (call.method) {
+                                "saveDiaryCache" -> {
+                                    val raw = call.argument<String>("payload") ?: error("missing")
+                                    require(raw.toByteArray(Charsets.UTF_8).size <= 8 * 1024 * 1024)
+                                    saveEncryptedEntry(CACHE_ALIAS, VAULT_PREFS, CACHE_ENTRY, raw)
+                                    true
+                                }
+                                "loadDiaryCache" -> loadEncryptedEntry(CACHE_ALIAS, VAULT_PREFS, CACHE_ENTRY)
+                                else -> {
+                                    resetKeystoreKey(CACHE_ALIAS)
+                                    deleteEncryptedEntry(VAULT_PREFS, CACHE_ENTRY)
+                                    true
+                                }
+                            }
+                            runOnUiThread { result.success(value) }
+                        } catch (_: Exception) {
+                            runOnUiThread { result.error("CACHE_ERR", "Private cache unavailable", null) }
+                        }
                     }
                 }
 
@@ -149,19 +178,19 @@ class MainActivity : FlutterFragmentActivity() {
                 }
 
                 // ---------------- SECURE APP PIN & BIOMETRICS ----------------
+                "pinLength" -> result.success(loadPinRecord()?.optInt("length",4) ?: 4)
                 "hasAppPin" -> {
-                    result.success(loadPinRecord() != null)
+                    result.success(getSharedPreferences(PIN_PREFS, Context.MODE_PRIVATE).contains(PIN_RECORD_KEY))
                 }
 
                 "getPinLockoutSec" -> {
-                    val rec = loadPinRecord()
-                    result.success(remainingLockoutSeconds(rec))
+                    result.success(storedLockoutSeconds())
                 }
 
                 "setAppPin" -> {
                     val pin = call.argument<String>("pin") ?: ""
-                    if (!VALID_PIN_RE.matches(pin)) {
-                        result.error("INVALID_PIN", "PIN must be 4-8 digits", null)
+                    if (!VALID_PIN_RE.matches(pin) || pin.length < 6) {
+                        result.error("INVALID_PIN", "New PIN must be 6-8 digits", null)
                         return@setMethodCallHandler
                     }
                     Thread {
@@ -179,7 +208,9 @@ class MainActivity : FlutterFragmentActivity() {
                 "verifyAppPin" -> {
                     val pin = call.argument<String>("pin") ?: ""
                     Thread {
-                        val response = verifyPinAttempt(pin)
+                        val response = try { verifyPinAttempt(pin) } catch (_: Exception) {
+                            mapOf("ok" to false, "failedAttempts" to 0, "lockoutSec" to 30)
+                        }
                         runOnUiThread { result.success(response) }
                     }.start()
                 }
@@ -187,6 +218,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "clearAppPin" -> {
                     try {
                         deleteEncryptedEntry(PIN_PREFS, PIN_RECORD_KEY)
+                        resetKeystoreKey(PIN_KEY_ALIAS)
                         result.success(true)
                     } catch (_: Exception) {
                         result.success(false)
@@ -197,8 +229,7 @@ class MainActivity : FlutterFragmentActivity() {
                     try {
                         val bm = BiometricManager.from(applicationContext)
                         val status = bm.canAuthenticate(
-                            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                                BiometricManager.Authenticators.BIOMETRIC_WEAK
+                            BiometricManager.Authenticators.BIOMETRIC_STRONG
                         )
                         result.success(status == BiometricManager.BIOMETRIC_SUCCESS)
                     } catch (_: Exception) {
@@ -330,9 +361,7 @@ class MainActivity : FlutterFragmentActivity() {
                                 val name = trimmed.substring(0, eq).trim()
                                 val value = trimmed.substring(eq + 1).trim()
                                 if (!SAFE_COOKIE_NAME.matches(name) || value.isEmpty()) continue
-                                val httpOnly = if (name.contains("token", ignoreCase = true) ||
-                                    name.contains("session", ignoreCase = true)
-                                ) "; HttpOnly" else ""
+                                val httpOnly = "; HttpOnly"
                                 cm.setCookie(
                                     "https://school.mos.ru",
                                     "$name=$value; Path=/; Secure$httpOnly; SameSite=Lax"
@@ -483,13 +512,14 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun setNewPinRecord(pin: String) {
+    @Synchronized private fun setNewPinRecord(pin: String) {
         val salt = ByteArray(SALT_BYTES)
         SecureRandom().nextBytes(salt)
         val hash = derivePinHash(pin, salt, PBKDF2_ITERATIONS)
         try {
             val obj = JSONObject().apply {
-                put("v", 1)
+                put("v", 2)
+                put("length", pin.length)
                 put("iter", PBKDF2_ITERATIONS)
                 put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
                 put("hash", Base64.encodeToString(hash, Base64.NO_WRAP))
@@ -512,25 +542,24 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun remainingLockoutSeconds(record: JSONObject?): Int {
+    @Synchronized private fun remainingLockoutSeconds(record: JSONObject?): Int {
         if (record == null) return 0
-        val until = record.optLong("lockUntil", 0L)
-        val diffMs = until - System.currentTimeMillis()
-        if (diffMs <= 0L) return 0
-        return ((diffMs + 999L) / 1000L).toInt()
-    }
-
-    private fun lockoutDurationMs(failedAttempts: Int): Long {
-        return when {
-            failedAttempts < 5 -> 0L
-            failedAttempts == 5 -> 30_000L
-            failedAttempts <= 7 -> 120_000L
-            failedAttempts <= 9 -> 600_000L
-            else -> 1_800_000L
+        if (record.optLong("lockUntil",0L) <= 0L) return 0
+        val epoch = bootEpoch()
+        val now = android.os.SystemClock.elapsedRealtime()
+        val sameBoot = record.optString("bootEpoch") == epoch
+        val until = PinPenalty.deadline(record.optLong("lockUntil"), record.optInt("fails"), sameBoot, now)
+        if (!sameBoot) {
+            record.put("bootEpoch", epoch)
+            record.put("lockUntil", until)
+            saveEncryptedEntry(PIN_KEY_ALIAS, PIN_PREFS, PIN_RECORD_KEY, record.toString())
         }
+        return PinPenalty.secondsLeft(until, now)
     }
 
-    private fun verifyPinAttempt(pin: String): Map<String, Any> {
+    @Synchronized private fun storedLockoutSeconds(): Int = remainingLockoutSeconds(loadPinRecord())
+
+    @Synchronized private fun verifyPinAttempt(pin: String): Map<String, Any> {
         val rec = loadPinRecord()
             ?: return mapOf("ok" to false, "failedAttempts" to 0, "lockoutSec" to 0)
 
@@ -570,9 +599,10 @@ class MainActivity : FlutterFragmentActivity() {
                 mapOf("ok" to true, "failedAttempts" to 0, "lockoutSec" to 0)
             } else {
                 val fails = rec.optInt("fails", 0) + 1
-                val penaltyMs = lockoutDurationMs(fails)
-                val until = if (penaltyMs > 0L) System.currentTimeMillis() + penaltyMs else 0L
+                val penaltyMs = PinPenalty.delayMillis(fails)
+                val until = if (penaltyMs > 0L) android.os.SystemClock.elapsedRealtime() + penaltyMs else 0L
                 rec.put("fails", fails)
+                rec.put("bootEpoch", bootEpoch())
                 rec.put("lockUntil", until)
                 saveEncryptedEntry(PIN_KEY_ALIAS, PIN_PREFS, PIN_RECORD_KEY, rec.toString())
                 mapOf(
@@ -586,7 +616,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun resetPinLockoutAfterBiometric() {
+    @Synchronized private fun resetPinLockoutAfterBiometric() {
         try {
             val rec = loadPinRecord() ?: return
             if (rec.optInt("fails", 0) != 0 || rec.optLong("lockUntil", 0L) != 0L) {
@@ -640,8 +670,7 @@ class MainActivity : FlutterFragmentActivity() {
                 .setSubtitle(subtitle)
                 .setNegativeButtonText(negativeText)
                 .setAllowedAuthenticators(
-                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                        BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG
                 )
                 .setConfirmationRequired(false)
                 .build()
@@ -662,7 +691,7 @@ class MainActivity : FlutterFragmentActivity() {
             val uri = Uri.parse(rawUrl)
             val scheme = uri.scheme?.lowercase() ?: return false
             val host = uri.host?.lowercase() ?: return false
-            scheme == "https" && (host == "mos.ru" || host.endsWith(".mos.ru"))
+            scheme == "https" && host == "school.mos.ru" && uri.userInfo == null && uri.port in listOf(-1,443)
         } catch (_: Exception) {
             false
         }
@@ -698,12 +727,7 @@ class MainActivity : FlutterFragmentActivity() {
         plaintext: String
     ) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        val key = try {
-            getOrCreateSecretKey(keyAlias)
-        } catch (_: Exception) {
-            resetKeystoreKey(keyAlias)
-            getOrCreateSecretKey(keyAlias)
-        }
+        val key = getOrCreateSecretKey(keyAlias)
         cipher.init(Cipher.ENCRYPT_MODE, key)
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
@@ -711,7 +735,7 @@ class MainActivity : FlutterFragmentActivity() {
             ":" +
             Base64.encodeToString(ciphertext, Base64.NO_WRAP)
         val prefs = applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-        prefs.edit().putString(entryKey, encoded).commit()
+        check(prefs.edit().putString(entryKey, encoded).commit())
     }
 
     private fun loadEncryptedEntry(
@@ -735,17 +759,12 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun deleteEncryptedEntry(prefsName: String, entryKey: String) {
         val prefs = applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-        prefs.edit().remove(entryKey).commit()
+        check(prefs.edit().remove(entryKey).commit())
     }
 
     private fun resetKeystoreKey(alias: String) {
-        try {
-            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            if (ks.containsAlias(alias)) {
-                ks.deleteEntry(alias)
-            }
-        } catch (_: Exception) {
-        }
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        if (ks.containsAlias(alias)) ks.deleteEntry(alias)
     }
 
     private fun saveBytesToDownloads(

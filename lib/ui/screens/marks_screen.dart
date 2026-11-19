@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import 'native_sections.dart';
+import '../studio/studio_host.dart';
+import '../studio/studio_block.dart';
+import 'marks_shortcuts.dart';
 import 'frame_rules_editor.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
@@ -176,7 +178,7 @@ class _MarksScreenState extends State<MarksScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: StudioHost(ctrl:ctrl,area:'marks.${_mode.name}',onUnboundSwipe:(side)=>setState(()=>_mode=side==SwipeSide.left?_MarksTabMode.byDate:_MarksTabMode.bySubject),local:[if(_mode==_MarksTabMode.bySubject)StudioAction('tab.byDate','По датам',()=>setState(()=>_mode=_MarksTabMode.byDate),priority:98) else StudioAction('tab.bySubject','По предметам',()=>setState(()=>_mode=_MarksTabMode.bySubject),priority:98)],child:Column(
         children: [
           // Official «Дневник МЭШ» dual-mode switch: По предметам | По датам
           Container(
@@ -210,13 +212,13 @@ class _MarksScreenState extends State<MarksScreen> {
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => ctrl.refreshAll(),
-              child: _mode == _MarksTabMode.bySubject
+              child: AnimatedSwitcher(duration:const Duration(milliseconds:200),child:KeyedSubtree(key:ValueKey(_mode),child: _mode == _MarksTabMode.bySubject
                   ? _buildBySubjectList(context, subjects, periodTitles)
-                  : _buildByDateList(context, subjects),
+                  : _buildByDateList(context, subjects))),
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 
@@ -277,7 +279,7 @@ class _MarksScreenState extends State<MarksScreen> {
         ],
 
         // Overall GPA summary card
-        Card(
+        if (s.showOverallGpa) ...[StudioBlock(id:'overall',role:'overall',label:'Общий средний балл',open:widget.onOpenSettings,builder:(bg)=>Card(color:bg,
           child: Padding(
             padding: EdgeInsets.all(pad),
             child: Row(
@@ -292,15 +294,14 @@ class _MarksScreenState extends State<MarksScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Средний балл',
+                      const StudioText('title','Общий средний балл',
                         style: TextStyle(
                           fontSize: 15.5,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Text(
+                      StudioText('count',
                         [
                           MeshDateUtils.pluralMarks(baseOverall.countedCount),
                           s.showWeightedGpa ? 'с весом' : 'без веса',
@@ -334,42 +335,11 @@ class _MarksScreenState extends State<MarksScreen> {
               ],
             ),
           ),
-        ),
+        )),
         const SizedBox(height: 10),
 
-        // Optional MESH extras (disabled by default) + Final Marks summary banner
-        if (s.isMeshExtraEnabled(MeshExtraShortcut.marksRating)) ...[
-          _MarksShortcutCard(
-            icon: Icons.leaderboard_rounded,
-            title: 'Рейтинг в классе',
-            subtitle: 'Общий рейтинг и место по предметам',
-            onTap: () =>
-                openNativeSection(context, ctrl, SchoolTileId.classRating),
-          ),
-          const SizedBox(height: 8),
         ],
-        if (s.isMeshExtraEnabled(MeshExtraShortcut.marksExamsDebts)) ...[
-          _MarksShortcutCard(
-            icon: Icons.assignment_turned_in_outlined,
-            title: 'Контрольные, экзамены и навыки',
-            subtitle: 'График контрольных, диагностик и освоенных умений',
-            onTap: () =>
-                openNativeSection(context, ctrl, SchoolTileId.testAndExams),
-          ),
-          const SizedBox(height: 8),
-        ],
-        if (s.showFinalMarksBanner && resolvedList.isNotEmpty) ...[
-          _MarksShortcutCard(
-            icon: Icons.verified_outlined,
-            title: 'Итоговые оценки',
-            subtitle: subjects.any((x) => x.hasAnyFinalMark)
-                ? 'Выставленные триместровые и годовые оценки'
-                : 'Сводная таблица по учебным периодам',
-            onTap: () =>
-                openNativeSection(context, ctrl, SchoolTileId.finalMarks),
-          ),
-          const SizedBox(height: 10),
-        ],
+        ...marksShortcutCards(context,ctrl),
 
         if (resolvedList.isEmpty)
           Padding(
@@ -444,7 +414,7 @@ class _MarksScreenState extends State<MarksScreen> {
 
             return Padding(
               padding: EdgeInsets.only(bottom: s.compactCards ? 8 : 10),
-              child: Card(
+              child: StudioBlock(id:'subject-${subj.subjectId}',role:'subject',subject:subj.subjectName,label:subj.subjectName,open:()=>_showSubjectDetailSheet(context,subj),builder:(bg)=>Card(color:bg,
                 shape: MeshTheme.blockShape(s),
                 child: Padding(
                   padding: EdgeInsets.all(pad),
@@ -463,8 +433,8 @@ class _MarksScreenState extends State<MarksScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    subj.subjectName,
+                                  StudioText('title',
+                                    subj.subjectName,lesson:true,
                                     style: TextStyle(
                                       fontSize: s.compactCards ? 15 : 16,
                                       fontWeight: FontWeight.w800,
@@ -478,7 +448,7 @@ class _MarksScreenState extends State<MarksScreen> {
                                           s.showGpaSubtextWhenFinalPosted &&
                                           baseAvg > 0)) ...[
                                     const SizedBox(height: 2),
-                                    Text(
+                                    StudioText('summary',
                                       [
                                         if (view.subtitle.isNotEmpty)
                                           view.subtitle,
@@ -801,7 +771,7 @@ class _MarksScreenState extends State<MarksScreen> {
                     ],
                   ),
                 ),
-              ),
+              )),
             );
           }),
         NativeWebFallbackFooter(
@@ -825,6 +795,7 @@ class _MarksScreenState extends State<MarksScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(vertical: 64),
         children: [
+          ...marksShortcutCards(context,ctrl),
           Icon(
             Icons.history_rounded,
             size: 50,
@@ -882,6 +853,7 @@ class _MarksScreenState extends State<MarksScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
       children: [
+        ...marksShortcutCards(context,ctrl),
         // Week / All switcher bar inspired by official MESH «По дате»
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -1012,7 +984,7 @@ class _MarksScreenState extends State<MarksScreen> {
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: FrameCell(ctrl: ctrl, target: FrameTarget.marks, day: dt, now: now, builder: (frame) => Card(
+              child: FrameCell(ctrl: ctrl, target: FrameTarget.marks, day: dt, now: now, builder: (frame) => StudioBlock(id:'day-${InteractionStyle.elementKey(dayIso)}',role:'day',family:'marks/day',day:dayIso,label:leftTitle,builder:(bg)=>Card(color:bg,
                 clipBehavior: Clip.antiAlias,
                 shape: MeshTheme.blockShape(s, frame: frame),
                 child: Column(
@@ -1022,7 +994,7 @@ class _MarksScreenState extends State<MarksScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 13, 16, 10),
                       child: Row(
                         children: [
-                          Text(
+                          StudioText('date',
                             leftTitle,
                             style: TextStyle(
                               fontSize: 12.5,
@@ -1034,7 +1006,7 @@ class _MarksScreenState extends State<MarksScreen> {
                           ),
                           const Spacer(),
                           if (rightTitle.isNotEmpty)
-                            Text(
+                            StudioText('weekday',
                               rightTitle,
                               style: TextStyle(
                                 fontSize: 12.5,
@@ -1103,7 +1075,7 @@ class _MarksScreenState extends State<MarksScreen> {
                     }),
                   ],
                 ),
-              )),
+              ))),
             );
           }),
         NativeWebFallbackFooter(
@@ -1548,52 +1520,6 @@ class _AttestationBadgeRow extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _MarksShortcutCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const _MarksShortcutCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        dense: true,
-        leading: Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: cs.primary.withValues(alpha: 0.13),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, size: 18, color: cs.primary),
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-        ),
-        subtitle: Text(
-          subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
-        ),
-        trailing: Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-        onTap: onTap,
       ),
     );
   }
