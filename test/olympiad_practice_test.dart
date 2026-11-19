@@ -15,6 +15,37 @@ import 'package:meshup_app/features/olympiad_library/library_models.dart';
 import 'package:meshup_app/features/olympiad_library/catalogue_topics.dart';
 import 'package:meshup_app/features/olympiad_library/publication_parser.dart';
 
+// No native asset I/O in a widget test's fake clock. The real bundled
+// catalogue is loaded and checked by the data test below.
+class _Catalogue extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    if (key != LibraryController.assetPath) return rootBundle.load(key);
+    final raw = jsonEncode({
+      'season': 'test',
+      'entries': [
+        {
+          'id': 'organizer',
+          'title': 'Олимпиада',
+          'subjects': 'физика',
+          'sites': ['https://example.org'],
+          'references': [
+            for (final n in [0, 7, 11])
+              {
+                'title': 'Задание $n',
+                'url': 'https://example.org/$n.pdf',
+                'kind': 'material',
+                'practice': true,
+                'grades': [if (n > 0) n]
+              }
+          ]
+        }
+      ]
+    });
+    return ByteData.sublistView(utf8.encode(raw));
+  }
+}
+
 class _Family extends AppController {
   var pupil = ChildAccount.fromJson({'id': 1, 'class_name': '11А'});
   @override
@@ -113,11 +144,13 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final family = _Family();
     await w.pumpWidget(MaterialApp(
-        home: Builder(
-            builder: (c) => Scaffold(
-                body: TextButton(
-                    onPressed: () => openOlympiadLibrary(c, family),
-                    child: const Text('Открыть каталог'))))));
+        home: DefaultAssetBundle(
+            bundle: _Catalogue(),
+            child: Builder(
+                builder: (c) => Scaffold(
+                    body: TextButton(
+                        onPressed: () => openOlympiadLibrary(c, family),
+                        child: const Text('Открыть каталог')))))));
     await w.tap(find.text('Открыть каталог'));
     await w.pumpAndSettle();
     Future<void> openPractice() async {
@@ -139,6 +172,7 @@ void main() {
     picker().onChanged(-1);
     await w.pumpAndSettle();
     expect(picker().selected, -1);
+    expect(find.byType(PublicationTile), findsOneWidget);
     expect(
         w
             .widgetList<PublicationTile>(find.byType(PublicationTile))

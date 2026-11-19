@@ -2,6 +2,7 @@ import 'catalogue_topics.dart';
 import 'practice_tasks.dart';
 import '../../core/models/practice_grade.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show AssetBundle;
 import '../../state/app_controller.dart';
 import '../../ui/widgets/cdz_browser_sheet.dart' show launchExternalUrl;
 import 'library_controller.dart';
@@ -12,34 +13,38 @@ import 'subscription_feed.dart';
 
 enum _View { catalogue, favorites, practice, subscriptions, feed }
 
-Future<void> openOlympiadLibrary(BuildContext context, AppController ctrl) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => ListenableBuilder(
-            listenable: ctrl,
-            builder: (context, _) {
-              final profile = ctrl.profile, child = ctrl.activeChild;
-              if (!ctrl.isDemo &&
-                  (!ctrl.isAuthenticated || profile == null || child == null))
-                return const Scaffold(
-                    body: Center(
-                        child: Text('Для подписок выберите профиль ученика')));
-              final owner =
-                  ctrl.isDemo ? 'demo' : '${profile!.profileId}.${child!.id}';
-              return _LibraryScreen(
-                  owner, PracticeGrade.profile(child?.className),
-                  key: ValueKey(owner));
-            })));
+Future<void> openOlympiadLibrary(BuildContext context, AppController ctrl) {
+  final bundle = DefaultAssetBundle.of(context);
+  return Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => ListenableBuilder(
+          listenable: ctrl,
+          builder: (context, _) {
+            final profile = ctrl.profile, child = ctrl.activeChild;
+            if (!ctrl.isDemo &&
+                (!ctrl.isAuthenticated || profile == null || child == null))
+              return const Scaffold(
+                  body: Center(
+                      child: Text('Для подписок выберите профиль ученика')));
+            final owner =
+                ctrl.isDemo ? 'demo' : '${profile!.profileId}.${child!.id}';
+            return _LibraryScreen(
+                owner, PracticeGrade.profile(child?.className), bundle,
+                key: ValueKey(owner));
+          })));
+}
 
 class _LibraryScreen extends StatefulWidget {
   final String owner;
   final int? profileGrade;
-  const _LibraryScreen(this.owner, this.profileGrade, {super.key});
+  final AssetBundle bundle;
+  const _LibraryScreen(this.owner, this.profileGrade, this.bundle, {super.key});
   @override
   State<_LibraryScreen> createState() => _LibraryScreenState();
 }
 
 class _LibraryScreenState extends State<_LibraryScreen> {
-  late final library = LibraryController(widget.owner);
+  late final library = LibraryController(widget.owner,
+      asset: () => widget.bundle.loadString(LibraryController.assetPath));
   late final load = library.init();
   String query = '', subject = '', direction = '';
   int? gradeOverride;

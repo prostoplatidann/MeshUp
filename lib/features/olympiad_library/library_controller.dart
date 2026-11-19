@@ -16,8 +16,8 @@ class LibraryController extends ChangeNotifier {
       {PublicSourceClient? client, Future<String> Function()? asset})
       : publicClient = client ?? PublicSourceClient(),
         asset = asset ?? _loadAsset;
-  static Future<String> _loadAsset() =>
-      rootBundle.loadString('assets/olympiads/organizers.json');
+  static const assetPath = 'assets/olympiads/organizers.json';
+  static Future<String> _loadAsset() => rootBundle.loadString(assetPath);
   String get _key => 'meshup.publicOlympiads.v1.$owner';
   late SharedPreferences _prefs;
   String season = '';
