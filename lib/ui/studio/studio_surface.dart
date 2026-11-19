@@ -82,14 +82,17 @@ class _StudioSurfaceState extends State<StudioSurface> {
     return found;
   }
 
-  /// Runs [action] with studio chrome safe: re-entrancy blocked and, while
-  /// studio sheets are up, the interception layer removed — sheets opened on
-  /// the root Navigator live INSIDE [child], i.e. UNDER that layer, and would
-  /// otherwise swallow their own taps.
+  /// Runs [action] with studio chrome safe: re-entrancy blocked and the
+  /// interception layer removed for the whole action. Sheets opened on the
+  /// root Navigator live INSIDE [child], i.e. UNDER that layer, and would
+  /// otherwise swallow their own taps; the opaque layer would also stop a
+  /// root hit test above the content, so the frame without it must land
+  /// before any lookup.
   Future<void> _guarded(Future<void> Function() action) async {
     if (!mounted || _asking) return;
     _asking = true;
     setState(() => _bypass = true);
+    await WidgetsBinding.instance.endOfFrame;
     try {
       await action();
     } finally {
@@ -144,6 +147,10 @@ class _StudioSurfaceState extends State<StudioSurface> {
               'Попробуйте ещё раз.')));
       return;
     }
+    // Capture the elements at the touched point BEFORE any route overlay
+    // exists. After the sheet closes a mounted modal barrier would absorb
+    // the hit test and the lookup would come back empty on the device.
+    final elements = _elementsUnder(global);
     final choice = await showModalBottomSheet<String>(
         context: sheetContext,
         useSafeArea: true,
@@ -175,7 +182,6 @@ class _StudioSurfaceState extends State<StudioSurface> {
     if (!mounted || choice == null) return;
     switch (choice) {
       case 'paint':
-        final elements = _elementsUnder(global);
         if (!mounted) return;
         if (elements.isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
