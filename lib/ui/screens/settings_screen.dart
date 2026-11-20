@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../studio/studio_settings.dart';
+import '../studio/studio_pick.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/models/native_section.dart';
@@ -2926,8 +2927,11 @@ class _GroupCaption extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.fromLTRB(6, topPadding, 6, 8),
-      child: Text(
+      child: StudioChromeText.auto(
+        context,
+        'settings',
         title,
+        groupLabel: 'Заголовки разделов настроек',
         style: TextStyle(
           fontSize: 11.5,
           letterSpacing: 0.7,
@@ -2979,8 +2983,11 @@ class _MenuTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  StudioChromeText.auto(
+                    context,
+                    'menu',
                     title,
+                    groupLabel: 'Пункты настроек',
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w600,

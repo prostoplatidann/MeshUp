@@ -1,5 +1,6 @@
 import 'dart:async';
 import '../studio/studio_host.dart';
+import '../studio/studio_pick.dart';
 import '../widgets/class_rank_tiles.dart';
 import 'custom_events_screen.dart';
 import 'package:flutter/material.dart';
@@ -459,7 +460,7 @@ class _SectionState extends State<_SectionScreen> {
             tile == SchoolTileId.academicDebts) &&
         tab != 2;
     return Scaffold(
-        appBar: AppBar(title: Text(tile.title), actions: [
+        appBar: AppBar(title: ChromeTitle(ctrl, 'section-${tile.name}', tile.title), actions: [
           IconButton(
               tooltip: 'Обновить',
               icon: const Icon(Icons.refresh),

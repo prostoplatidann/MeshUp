@@ -1,6 +1,7 @@
 import '../../core/models/practice_grade.dart';
 import '../widgets/practice_grade_picker.dart';
 import 'dart:async';
+import '../../features/olympiad_library/catalogue_topics.dart';
 import '../../features/olympiad_library/library_screen.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/olympiad_models.dart';
@@ -9,6 +10,8 @@ import '../../core/services/mesh_api_client.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
+import '../studio/studio_host.dart';
+import '../studio/studio_pick.dart';
 import '../widgets/cdz_browser_sheet.dart';
 
 part 'contest_portal.dart';
@@ -76,7 +79,7 @@ Future<void> openOlympiadUrl(
 
 class OlympiadsScreen extends StatefulWidget {
   final AppController ctrl;
-  final int initialTab; // 0 = Актуальные, 1 = Результаты, 2 = Награды
+  final int initialTab; // 0 = Актуальные, 1 = Результаты (с наградами)
 
   const OlympiadsScreen({
     super.key,
@@ -103,7 +106,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
   @override
   void initState() {
     super.initState();
-    _tabIndex = widget.initialTab.clamp(0, 2);
+    _tabIndex = widget.initialTab.clamp(0, 1);
     if (!widget.ctrl.isDemo &&
         widget.ctrl.olympiads.syncedAtMs == 0 &&
         !widget.ctrl.isOlympiadsLoading) {
@@ -127,16 +130,13 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
         final pendingReviewCount =
             allResults.where((r) => r.isPendingReview).length;
         final rewards = snap.linkedRewards;
-        final diplomasCount =
-            rewards.where((r) => r.reward.isHighAward).length;
         final activeCount = ongoing.length + activeTracked.length;
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text(
-              'Олимпиады',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-            ),
+            title: ChromeTitle(ctrl, 'olympiads', 'Олимпиады',
+                style: const TextStyle(
+                    fontSize: 19, fontWeight: FontWeight.w800)),
             actions: [
               IconButton(
                 tooltip: 'Добавить событие с напоминанием',
@@ -159,7 +159,20 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                   )
                 : null,
           ),
-          body: Column(
+          body: StudioHost(
+            ctrl: ctrl,
+            area: 'olympiads',
+            local: [
+              for (final (i, label) in const [
+                'Актуальные',
+                'Результаты'
+              ].indexed)
+                StudioAction('tab.$i', 'Вкладка «$label»',
+                    () => setState(() => _tabIndex = i), priority: 96),
+            ],
+            onUnboundSwipe: (side) => setState(() => _tabIndex =
+                (_tabIndex + (side == SwipeSide.left ? 1 : -1)).clamp(0, 1)),
+            child: Column(
             children: [
               // Clean 3-segment switcher: Актуальные | Результаты | Награды
               Padding(
@@ -175,6 +188,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                     children: [
                       Expanded(
                         child: _TopTabChip(
+                          ctrl: ctrl,
+                          part: 'tab-0',
                           label: 'Актуальные',
                           badge: activeCount > 0 ? '$activeCount' : null,
                           dotColor:
@@ -185,23 +200,17 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                       ),
                       Expanded(
                         child: _TopTabChip(
+                          ctrl: ctrl,
+                          part: 'tab-1',
                           label: 'Результаты',
-                          badge:
-                              allResults.isNotEmpty ? '${allResults.length}' : null,
+                          badge: allResults.isNotEmpty
+                              ? '${allResults.length}'
+                              : null,
                           dotColor: pendingReviewCount > 0
                               ? MeshTheme.markThree
                               : null,
                           selected: _tabIndex == 1,
                           onTap: () => setState(() => _tabIndex = 1),
-                        ),
-                      ),
-                      Expanded(
-                        child: _TopTabChip(
-                          label: 'Награды',
-                          badge:
-                              diplomasCount > 0 ? '$diplomasCount' : null,
-                          selected: _tabIndex == 2,
-                          onTap: () => setState(() => _tabIndex = 2),
                         ),
                       ),
                     ],
@@ -213,13 +222,13 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                   onRefresh: () => ctrl.refreshOlympiads(),
                   child: switch (_tabIndex) {
                     0 => _buildActiveTab(context, now, ongoing, activeTracked),
-                    1 => _buildResultsTab(context, allResults),
-                    _ => _buildAwardsTab(context, rewards),
+                    _ => _buildResultsTab(context, allResults, rewards),
                   },
                 ),
               ),
             ],
           ),
+        ),
         );
       },
     );
@@ -252,6 +261,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 34),
       children: [
+        _folderSection(context, cs),
+
         if (ctrl.isOfflineBanner && snap.syncedAt != null)
           _SyncNoticeBanner(
             icon: Icons.cloud_off_rounded,
@@ -303,16 +314,6 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             ),
           ),
 
-        Card(child: ListTile(leading: const Icon(Icons.public), title: const Text('Каталог олимпиад и подписки'), subtitle:const Text('По предметам · избранное · практика для своего класса'),trailing:const Icon(Icons.chevron_right),onTap:()=>openOlympiadLibrary(context, ctrl))),
-        Card(
-            child: ListTile(
-                leading: Icon(Icons.emoji_events_rounded, color: cs.primary),
-                title: const Text('Портал олимпиад МЭШ'),
-                subtitle:
-                    const Text('Каталог, регистрации, результаты и архив'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => ContestPortalScreen(ctrl: ctrl))))),
         // 1. УЖЕ ИДЁТ
         if (ctrl.settings.showOlympiadLive && ongoing.isNotEmpty) ...[
           _SectionRow(
@@ -457,51 +458,87 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
               ),
         ],
 
-        if (ctrl.settings.showOlympiadDocuments) ...[
-          // 5. ОФИЦИАЛЬНЫЕ ПОРТАЛЫ И ДОКУМЕНТЫ (ЦПМ / ВсОШ / МОШ)
-          const SizedBox(height: 18),
-          const _SectionRow(title: 'ПОРТАЛЫ И ДОКУМЕНТЫ ОЛИМПИАД'),
-          Card(
-            child: Column(
-              children: [
-                ...List.generate(snap.effectiveDocs.length, (i) {
-                  final doc = snap.effectiveDocs[i];
-                  return Column(
-                    children: [
-                      if (i > 0) Divider(height: 1, color: cs.outlineVariant),
-                      ListTile(
-                        dense: true,
-                        leading: Icon(
-                          Icons.description_outlined,
-                          size: 19,
-                          color: cs.primary,
-                        ),
-                        title: Text(
-                          doc.name,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        trailing: Icon(
-                          Icons.open_in_new_rounded,
-                          size: 16,
-                          color: cs.onSurfaceVariant,
-                        ),
-                        onTap: () => launchExternalUrl(context, doc.link),
-                      ),
-                    ],
-                  );
-                }),
-              ],
-            ),
-          ),
-        ],
         NativeWebFallbackFooter(
             ctrl: ctrl, url: 'https://school.mos.ru/contests'),
       ],
     );
   }
+
+  // ===================== TAB 0: КАТАЛОГ-ПАПКИ =====================
+
+  /// Folder structure first: starred folder, catalogue folders by direction,
+  /// then the portal entries — the entry point of the whole «Олимпиады» tab.
+  Widget _folderSection(BuildContext context, ColorScheme cs) {
+    final ctrl = widget.ctrl;
+    final snap = ctrl.olympiads;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const _SectionRow(title: 'КАТАЛОГ ОЛИМПИАД'),
+      Card(
+          child: ListTile(
+              leading:
+                  Icon(Icons.star_rounded, color: MeshTheme.markThree),
+              title: const Text('Избранные'),
+              subtitle: const Text('Олимпиады со звёздочкой'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openOlympiadLibrary(context, ctrl, favorites: true))),
+      for (final name in CatalogueTopics.directions.keys)
+        Card(
+            child: ListTile(
+                leading: Icon(_folderIcon(name), color: cs.primary),
+                title: Text(name),
+                subtitle: Text(
+                    '${CatalogueTopics.directions[name]!.length} предметов'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    openOlympiadLibrary(context, ctrl, direction: name))),
+      Card(
+          child: ListTile(
+              leading: Icon(Icons.public, color: cs.primary),
+              title: const Text('Портал олимпиад МЭШ'),
+              subtitle: const Text('Каталог, регистрации, результаты и архив'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => ContestPortalScreen(ctrl: ctrl))))),
+      if (ctrl.settings.showOlympiadDocuments && snap.effectiveDocs.isNotEmpty)
+        Card(
+            clipBehavior: Clip.antiAlias,
+            child: ExpansionTile(
+                tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+                childrenPadding: EdgeInsets.zero,
+                leading:
+                    Icon(Icons.description_outlined, color: cs.primary),
+                title: const Text('Порталы и документы олимпиад'),
+                subtitle: const Text('Официальные сайты и положения'),
+                children: [
+                  for (final (i, doc) in snap.effectiveDocs.indexed)
+                    Column(children: [
+                      if (i > 0) Divider(height: 1, color: cs.outlineVariant),
+                      ListTile(
+                          dense: true,
+                          leading: Icon(Icons.description_outlined,
+                              size: 19, color: cs.primary),
+                          title: Text(doc.name,
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600)),
+                          trailing: Icon(Icons.open_in_new_rounded,
+                              size: 16, color: cs.onSurfaceVariant),
+                          onTap: () => launchExternalUrl(context, doc.link)),
+                    ]),
+                ])),
+      const SizedBox(height: 8),
+    ]);
+  }
+
+  IconData _folderIcon(String direction) => switch (direction) {
+        'Физмат и технологии' => Icons.functions_rounded,
+        'Естественные науки' => Icons.biotech_rounded,
+        'Гуманитарные и языки' => Icons.translate_rounded,
+        'Общество и экономика' => Icons.account_balance_rounded,
+        'Спорт и безопасность' => Icons.health_and_safety_rounded,
+        'Искусство и дизайн' => Icons.palette_rounded,
+        _ => Icons.folder_rounded,
+      };
 
   void _handlePinContest(
     BuildContext context,
@@ -530,10 +567,17 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
   Widget _buildResultsTab(
     BuildContext context,
     List<UnifiedOlympiadResult> allResults,
+    List<LinkedOlympiadReward> rewards,
   ) {
     final ctrl = widget.ctrl;
     final cs = Theme.of(context).colorScheme;
     final pad = ctrl.settings.compactCards ? 12.0 : 14.0;
+
+    // Награды переехали из отдельной подвкладки в начало «Результатов».
+    final highAwards = rewards.where((r) => r.reward.isHighAward).toList();
+    final participantCerts =
+        rewards.where((r) => !r.reward.isHighAward).toList();
+    final visibleRewards = _includeParticipantCerts ? rewards : highAwards;
 
     final years = <String>{
       for (final r in allResults)
@@ -564,6 +608,80 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 34),
       children: [
+        // НАГРАДЫ: дипломы и сертификаты из портфолио МЭШ.
+        const _SectionRow(title: 'НАГРАДЫ'),
+        if (rewards.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilterChip(
+                  label: Text('Дипломы (${highAwards.length})'),
+                  selected: !_includeParticipantCerts,
+                  onSelected: (_) =>
+                      setState(() => _includeParticipantCerts = false),
+                ),
+                FilterChip(
+                  label: Text(
+                    '+ Участник (${participantCerts.length})',
+                  ),
+                  selected: _includeParticipantCerts,
+                  onSelected: (v) =>
+                      setState(() => _includeParticipantCerts = v),
+                ),
+              ],
+            ),
+          ),
+        if (visibleRewards.isEmpty)
+          _EmptyStateCard(
+            icon: Icons.emoji_events_outlined,
+            title: highAwards.isEmpty && participantCerts.isNotEmpty
+                ? 'Дипломов победителя и призёра пока нет'
+                : 'Награды пока не опубликованы',
+            subtitle: highAwards.isEmpty && participantCerts.isNotEmpty
+                ? 'В портфолио МЭШ есть сертификаты участника (${participantCerts.length}) — включите переключатель «+ Участник» выше.'
+                : 'Дипломы победителя, призёра и похвальные грамоты из портфолио МЭШ появятся здесь автоматически.',
+          )
+        else
+          ...visibleRewards.map(
+            (linked) => Padding(
+              padding: const EdgeInsets.only(bottom: 9),
+              child: _RewardCard(
+                linked: linked,
+                padding: pad,
+                cs: cs,
+                onTap: linked.event != null
+                    ? () {
+                        final unified = ctrl.olympiads
+                            .buildUnifiedResults()
+                            .where(
+                              (u) => u.portfolioEvent?.id == linked.event!.id,
+                            )
+                            .toList();
+                        if (unified.isNotEmpty) {
+                          showOlympiadDetailSheet(
+                            context,
+                            ctrl,
+                            unifiedResult: unified.first,
+                            contest: unified.first.contest,
+                          );
+                        }
+                      }
+                    : null,
+                onOpenFile: (file) => openOlympiadUrl(
+                  context,
+                  ctrl,
+                  url: file.url,
+                  title: file.name,
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 18),
+
         if (allResults.isNotEmpty) ...[
           // Compact summary row
           Row(
@@ -694,102 +812,6 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
     );
   }
 
-  // ===================== TAB 2: НАГРАДЫ (вторичный) =====================
-
-  Widget _buildAwardsTab(
-    BuildContext context,
-    List<LinkedOlympiadReward> allRewards,
-  ) {
-    final ctrl = widget.ctrl;
-    final cs = Theme.of(context).colorScheme;
-    final pad = ctrl.settings.compactCards ? 12.0 : 14.0;
-
-    final highAwards = allRewards.where((r) => r.reward.isHighAward).toList();
-    final participantCerts =
-        allRewards.where((r) => !r.reward.isHighAward).toList();
-    final visible = _includeParticipantCerts ? allRewards : highAwards;
-
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 34),
-      children: [
-        if (participantCerts.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                FilterChip(
-                  label: Text('Дипломы (${highAwards.length})'),
-                  selected: !_includeParticipantCerts,
-                  onSelected: (_) =>
-                      setState(() => _includeParticipantCerts = false),
-                ),
-                FilterChip(
-                  label: Text(
-                    '+ Участник (${participantCerts.length})',
-                  ),
-                  selected: _includeParticipantCerts,
-                  onSelected: (v) =>
-                      setState(() => _includeParticipantCerts = v),
-                ),
-              ],
-            ),
-          ),
-
-        if (visible.isEmpty)
-          _EmptyStateCard(
-            icon: Icons.emoji_events_outlined,
-            title: highAwards.isEmpty && participantCerts.isNotEmpty
-                ? 'Дипломов победителя и призёра пока нет'
-                : 'Награды пока не опубликованы',
-            subtitle: highAwards.isEmpty && participantCerts.isNotEmpty
-                ? 'В портфолио МЭШ есть сертификаты участника (${participantCerts.length}) — включите переключатель «+ Участник» выше.'
-                : 'Дипломы победителя, призёра и похвальные грамоты из портфолио МЭШ появятся здесь автоматически.',
-          )
-        else
-          ...visible.map(
-            (linked) => Padding(
-              padding: const EdgeInsets.only(bottom: 9),
-              child: _RewardCard(
-                linked: linked,
-                padding: pad,
-                cs: cs,
-                onTap: linked.event != null
-                    ? () {
-                        final unified = ctrl.olympiads
-                            .buildUnifiedResults()
-                            .where(
-                              (u) => u.portfolioEvent?.id == linked.event!.id,
-                            )
-                            .toList();
-                        if (unified.isNotEmpty) {
-                          showOlympiadDetailSheet(
-                            context,
-                            ctrl,
-                            unifiedResult: unified.first,
-                            contest: unified.first.contest,
-                          );
-                        }
-                      }
-                    : null,
-                onOpenFile: (file) => openOlympiadUrl(
-                  context,
-                  ctrl,
-                  url: file.url,
-                  title: file.name,
-                ),
-              ),
-            ),
-          ),
-        NativeWebFallbackFooter(
-            ctrl: ctrl, url: 'https://school.mos.ru/contests'),
-      ],
-    );
-  }
-
   Future<void> _pickSimpleOption(
     BuildContext context, {
     required String title,
@@ -862,6 +884,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
 // ===================== REUSABLE CARDS & PILLS =====================
 
 class _TopTabChip extends StatelessWidget {
+  final AppController ctrl;
+  final String part;
   final String label;
   final String? badge;
   final Color? dotColor;
@@ -869,6 +893,8 @@ class _TopTabChip extends StatelessWidget {
   final VoidCallback onTap;
 
   const _TopTabChip({
+    required this.ctrl,
+    required this.part,
     required this.label,
     this.badge,
     this.dotColor,
@@ -902,8 +928,12 @@ class _TopTabChip extends StatelessWidget {
                 const SizedBox(width: 5),
               ],
               Flexible(
-                child: Text(
+                child: StudioChromeText(
+                  ctrl,
+                  'olympiads',
+                  part,
                   label,
+                  allLabel: 'Верхние вкладки «Олимпиад»',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

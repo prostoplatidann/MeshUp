@@ -1,7 +1,7 @@
 name: meshup_app
 description: МЭШап — быстрый и красивый Android-дневник для МЭШ (school.mos.ru).
 publish_to: 'none'
-version: 1.6.4+11
+version: 1.6.7+14
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

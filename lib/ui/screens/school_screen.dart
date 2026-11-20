@@ -2,6 +2,7 @@ import 'shortcut_placement_editor.dart';
 import 'package:flutter/material.dart';
 import '../studio/studio_host.dart';
 import '../studio/studio_block.dart';
+import '../studio/studio_pick.dart';
 import 'native_sections.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
@@ -393,10 +394,9 @@ class SchoolScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Школа',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-        ),
+        title: ChromeTitle(ctrl, 'school', 'Школа',
+            style: const TextStyle(
+                fontSize: 20, fontWeight: FontWeight.w800)),
         actions: [
           if (tileWidgets.isNotEmpty) IconButton(
             tooltip: 'Настроить плитки',
@@ -1168,12 +1168,6 @@ class _OlympiadsHubCard extends StatelessWidget {
                         : 'Результаты',
                     onTap: () => _openTab(context, 1),
                   ),
-                  if (diplomas > 0)
-                    _HubShortcutChip(
-                      icon: Icons.workspace_premium_outlined,
-                      label: 'Награды ($diplomas)',
-                      onTap: () => _openTab(context, 2),
-                    ),
                   _HubShortcutChip(
                     icon: Icons.add_alert_outlined,
                     label: '+ Своя',

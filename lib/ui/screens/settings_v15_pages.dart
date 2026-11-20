@@ -9,6 +9,7 @@ import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
 import '../widgets/subject_norm_editor.dart';
 import '../widgets/pinned_materials_widgets.dart';
+import '../studio/studio_pick.dart';
 import 'school_screen.dart';
 import 'frame_rules_editor.dart';
 
@@ -21,8 +22,11 @@ class _SectionCap extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
-      child: Text(
+      child: StudioChromeText.auto(
+        context,
+        'settings',
         text,
+        groupLabel: 'Заголовки разделов настроек',
         style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w800,

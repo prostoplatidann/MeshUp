@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'ui/studio/tab_destinations.dart';
+import 'ui/studio/studio_surface.dart';
 import 'package:flutter/services.dart';
 import 'core/theme/mesh_theme.dart';
 import 'state/app_controller.dart';
@@ -89,7 +90,9 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
                           child: TabDestinations(
                               open: (tab) =>
                                   _homeKey.currentState?.openDestination(tab),
-                              child: child ?? const SizedBox.shrink())),
+                              child: StudioSurface(
+                                  ctrl: _ctrl,
+                                  child: child ?? const SizedBox.shrink()))),
                     ),
                     if (locked)
                       // Material controls (e.g. keypad tooltips) need an

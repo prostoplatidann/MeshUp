@@ -13,7 +13,10 @@ import 'subscription_feed.dart';
 
 enum _View { catalogue, favorites, practice, subscriptions, feed }
 
-Future<void> openOlympiadLibrary(BuildContext context, AppController ctrl) {
+/// Opens the catalogue screen; [direction] preselects one catalogue folder,
+/// [favorites] opens the starred list directly (folder cards in «Олимпиады»).
+Future<void> openOlympiadLibrary(BuildContext context, AppController ctrl,
+    {String? direction, bool favorites = false}) {
   final bundle = DefaultAssetBundle.of(context);
   return Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => ListenableBuilder(
@@ -29,7 +32,9 @@ Future<void> openOlympiadLibrary(BuildContext context, AppController ctrl) {
                 ctrl.isDemo ? 'demo' : '${profile!.profileId}.${child!.id}';
             return _LibraryScreen(
                 owner, PracticeGrade.profile(child?.className), bundle,
-                key: ValueKey(owner));
+                key: ValueKey(owner),
+                initialDirection: direction,
+                initialFavorites: favorites);
           })));
 }
 
@@ -37,7 +42,10 @@ class _LibraryScreen extends StatefulWidget {
   final String owner;
   final int? profileGrade;
   final AssetBundle bundle;
-  const _LibraryScreen(this.owner, this.profileGrade, this.bundle, {super.key});
+  final String? initialDirection;
+  final bool initialFavorites;
+  const _LibraryScreen(this.owner, this.profileGrade, this.bundle,
+      {super.key, this.initialDirection, this.initialFavorites = false});
   @override
   State<_LibraryScreen> createState() => _LibraryScreenState();
 }
@@ -46,9 +54,11 @@ class _LibraryScreenState extends State<_LibraryScreen> {
   late final library = LibraryController(widget.owner,
       asset: () => widget.bundle.loadString(LibraryController.assetPath));
   late final load = library.init();
-  String query = '', subject = '', direction = '';
+  String query = '', subject = '';
+  late String direction = widget.initialDirection ?? '';
   int? gradeOverride;
-  _View view = _View.catalogue;
+  late _View view =
+      widget.initialFavorites ? _View.favorites : _View.catalogue;
   final search = TextEditingController();
   bool get onlyFollowed => view == _View.subscriptions;
   @override

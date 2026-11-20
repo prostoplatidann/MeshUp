@@ -292,6 +292,24 @@ void main() {
           subjectAttestationOverrides: {
             PinnedMaterial.normalizeSubjectKey('Физика'): 4,
           },
+          interactions: const InteractionStyle()
+              .setRule(
+                  DisplayTarget('chrome/nav/tab.school',
+                      'chrome/nav/tab.school', '2026-11-19',
+                      alternatives: {
+                        'chrome/nav/all': 'Все кнопки нижней панели'
+                      }),
+                  RuleWindow(DisplayPeriod.always), DisplayEffect.color,
+                  color: 0xff00cc66,
+                  family: 'chrome/nav/tab.school')
+              .setRule(
+                  DisplayTarget('p/schedule/lesson-a/title',
+                      'p/subject/alg/title', '2026-11-19',
+                      defaultSelector: 'p/subject/alg/title'),
+                  RuleWindow(DisplayPeriod.always), DisplayEffect.label,
+                  label: 'Математика',
+                  note: 'Текст «Алгебра»',
+                  family: 'p/subject/alg/title'),
         ),
         customEvents: const [
           CustomEvent(
@@ -334,6 +352,18 @@ void main() {
       expect(parsed.appVersion, AppUpdaterService.currentVersion);
       expect(parsed.settings.blockFrameRules.single.toJson(),
           original.settings.blockFrameRules.single.toJson());
+      // Rules of the design studio (colors, renames with notes) survive the
+      // backup round-trip together with the frame rules.
+      final colorRule = parsed.settings.interactions.rules
+          .where((r) => r.effect == DisplayEffect.color)
+          .single;
+      expect(colorRule.selector, 'chrome/nav/tab.school');
+      expect(colorRule.color, 0xff00cc66);
+      final renameRule = parsed.settings.interactions.rules
+          .where((r) => r.effect == DisplayEffect.label)
+          .single;
+      expect(renameRule.label, 'Математика');
+      expect(renameRule.note, 'Текст «Алгебра»');
       expect(parsed.settings.homeworkFilterLayout, HomeworkFilterLayout.menu);
       expect(parsed.settings.themePreset, ThemePresetId.midnight);
       expect(parsed.settings.customBlockColor, 0xFF151C28);

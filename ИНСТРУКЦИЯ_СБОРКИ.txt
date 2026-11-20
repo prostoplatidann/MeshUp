@@ -5,13 +5,13 @@
 Вам НЕ нужно ставить Android Studio, Flutter или Android SDK на компьютер.
 Всё соберёт сам GitHub в облаке и выдаст готовый файл .apk.
 
-Проверенная сборка 1.6.4+11 (ARM64):
-https://github.com/prostoplatidann/MeshUp/actions/runs/44579033502/artifacts/14558522214
+Проверенная сборка 1.6.7+14 (ARM64):
+https://github.com/prostoplatidann/MeshUp/actions/runs/44627852834/artifacts/14580975873
 Требуется вход в GitHub с доступом к репозиторию.
-Исходники именно этой сборки: https://github.com/prostoplatidann/MeshUp/tree/b32626c2ddf20ecfd7fd59390f6c0301e8bc2b3c
-Проверки: https://github.com/prostoplatidann/MeshUp/actions/runs/44579033502
+Исходники именно этой сборки: https://github.com/prostoplatidann/MeshUp/tree/26ca0f8eb904728a9f059a6e0ae62c888bf5405e
+Проверки: https://github.com/prostoplatidann/MeshUp/actions/runs/44627852834
 Архив `МЭШап-apk-source.zip` на Google Диске относится к 1.6.1+8.
-Берите полный снимок исходников по ссылке выше: `version: 1.6.4+11`,
+Берите полный снимок исходников по ссылке выше: `version: 1.6.7+14`,
 `pubspec.lock`, `assets/olympiads` и остальные файлы. В CI установка
 пакетов выполняется с `--enforce-lockfile`.
 
@@ -101,7 +101,7 @@ https://github.com/prostoplatidann/MeshUp/actions/runs/44579033502/artifacts/145
   3. Внизу нажмите `Commit changes`.
 
 ВАРИАНТ Б — через Git в терминале (быстрее и надёжнее всего):
-  Откройте терминал / PowerShell в папке с проектом и выполните:
+  Откройте терминал / PowerShell в папку с проектом и выполните:
     git init
     git branch -M main
     git add .

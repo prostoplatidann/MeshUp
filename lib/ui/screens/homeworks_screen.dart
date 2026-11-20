@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../studio/studio_host.dart';
 import '../studio/studio_block.dart';
+import '../studio/studio_pick.dart';
 import '../../features/homework_answer/answer_target.dart';
 import '../../features/homework_answer/answer_button.dart';
 import 'native_sections.dart';
@@ -100,10 +101,9 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                 ),
                 onChanged: (v) => setState(() => _query = v),
               )
-            : const Text(
-                'Задания',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-              ),
+            : ChromeTitle(ctrl, 'homeworks', 'Задания',
+                style: const TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.w800)),
         actions: [
           IconButton(
             tooltip: _searchOpen ? 'Закрыть поиск' : 'Поиск',
@@ -130,7 +130,11 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
               itemBuilder: (_) => [
                 for (final f in HomeworkFilter.values)
                   CheckedPopupMenuItem(
-                      value: f, checked: filter == f, child: Text(label(f)))
+                      value: f,
+                      checked: filter == f,
+                      child: StudioChromeText(
+                          ctrl, 'hw', 'filter.${f.name}', label(f),
+                          allLabel: 'Фильтры заданий'))
               ],
               onSelected: select,
             ),
@@ -158,9 +162,18 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
               child: Row(children: [for (final f in HomeworkFilter.values)
-                Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
-                  label: Text(label(f)), selected: filter == f,
-                  onSelected: (_) => select(f),
+                Padding(padding: const EdgeInsets.only(right: 8), child: GestureDetector(
+                  onLongPress: () => showChromeMenu(context, ctrl,
+                      StudioChromeText.elementFor(
+                          'hw', 'filter.${f.name}', label(f),
+                          allLabel: 'Фильтры заданий')),
+                  child: ChoiceChip(
+                    label: StudioChromeText(
+                        ctrl, 'hw', 'filter.${f.name}', label(f),
+                        allLabel: 'Фильтры заданий'),
+                    selected: filter == f,
+                    onSelected: (_) => select(f),
+                  ),
                 ))]),
             )),
           Expanded(

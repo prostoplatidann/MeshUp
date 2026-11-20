@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/utils/date_utils.dart';
-import 'scoped_editor.dart';
 import 'studio_actions.dart';
 import 'studio_host.dart';
+import 'studio_pick.dart';
 
 Color readableOn(Color ink, Color bg) {
   double ratio(Color a, Color b) {
@@ -16,14 +16,6 @@ Color readableOn(Color ink, Color bg) {
   return ratio(Colors.black, bg) > ratio(Colors.white, bg)
       ? Colors.black
       : Colors.white;
-}
-
-class _Element {
-  final DisplayTarget target;
-  final String legacy, label, similar;
-  final bool text, lesson;
-  const _Element(this.target, this.legacy, this.label, this.similar,
-      {this.text = false, this.lesson = false});
 }
 
 class _BlockScope extends InheritedWidget {
@@ -43,6 +35,10 @@ class _BlockScope extends InheritedWidget {
         familyLabel: similar != null
             ? 'Такие кнопки во всём дневнике'
             : 'Похожие в этом разделе',
+        // Renames of lesson subjects stick across sections by default: a name
+        // applied in «Расписание» also shows in «Задания» и «Оценки».
+        defaultSelector:
+            lesson && subj != null ? '$owner/subject/$subj/title' : null,
         alternatives: {
           if (similar != null)
             '$owner/$area/$similar': 'Такие кнопки в этом разделе',
@@ -88,9 +84,13 @@ class StudioText extends StatelessWidget {
         b = context.dependOnInheritedWidgetOfExactType<_BlockScope>();
     if (scope == null || b == null)
       return Text(text, style: style, maxLines: maxLines, overflow: overflow);
-    final element = _Element(b.target(part, similar: similar, lesson: lesson),
-        legacyPath ?? '${b.path}/$part', text, 'Такие подписи: «$text»',
-        text: true, lesson: lesson);
+    final element = StudioElement(
+        b.target(part, similar: similar, lesson: lesson),
+        legacyPath ?? '${b.path}/$part',
+        text,
+        'Такие подписи: «$text»',
+        text: true,
+        lesson: lesson);
     final c = scope.style.resolve(element.target, DisplayEffect.color)?.color ??
         scope.style.colors[element.legacy];
     final alias = scope.style.resolve(element.target, DisplayEffect.label);
@@ -131,7 +131,7 @@ class StudioCaptionHit extends StatelessWidget {
     return b == null
         ? child
         : MetaData(
-            metaData: _Element(b.target(part, similar: similar),
+            metaData: StudioElement(b.target(part, similar: similar),
                 '${b.path}/$part', text, 'Такие кнопки: «$text»',
                 text: true),
             behavior: HitTestBehavior.translucent,
@@ -171,72 +171,15 @@ class StudioBlock extends StatelessWidget {
 
   Future<void> _pick(BuildContext context, StudioScope scope, GlobalKey content,
       Offset global) async {
-    final box = content.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null) return;
-    final hits = BoxHitTestResult();
-    box.hitTest(hits, position: box.globalToLocal(global));
     final labels = scope.mode == StudioMode.labels;
-    final seen = <String>{};
-    final elements = hits.path
-        .map((e) => e.target)
-        .whereType<RenderMetaData>()
-        .map((m) => m.metaData)
-        .whereType<_Element>()
-        .where((e) => (!labels || e.text) && seen.add(e.target.occurrence))
-        .toList();
+    final elements = studioElementsAt(content, global, textOnly: labels);
     if (elements.isEmpty) return;
-    final ctrl = scope.ctrl, owner = ctrl.dayOrderOwner;
-    final target = labels
-        ? elements.first
-        : await showModalBottomSheet<_Element>(
-            context: context,
-            useSafeArea: true,
-            builder: (s) => SafeArea(
-                top: false,
-                child: SingleChildScrollView(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const ListTile(title: Text('Что окрасить?')),
-                  for (final e in elements)
-                    ListTile(
-                        title: Text(e.text
-                            ? 'Текст «${e.label}»'
-                            : 'Фон блока «${e.label}»'),
-                        onTap: () => Navigator.pop(s, e)),
-                  TextButton(
-                      onPressed: () => Navigator.pop(s),
-                      child: const Text('Отмена'))
-                ]))));
+    final target = await pickStudioElement(context, elements,
+        labelMode: labels);
     if (target == null ||
         !context.mounted ||
-        ctrl.studioMode != scope.mode ||
-        owner != ctrl.dayOrderOwner) return;
-    final style = ctrl.settings.interactions,
-        effect = labels ? DisplayEffect.label : DisplayEffect.color;
-    final picked = await showDialog<DisplayPick>(
-        context: context,
-        builder: (_) => ScopedEditor(
-            title: target.label,
-            similar: target.similar,
-            target: target.target,
-            isLabel: labels,
-            lesson: target.lesson,
-            current: style.resolve(target.target, effect),
-            legacyColor: labels ? null : style.colors[target.legacy]));
-    if (picked == null ||
-        !context.mounted ||
-        ctrl.studioMode != scope.mode ||
-        owner != ctrl.dayOrderOwner) return;
-    var updated = ctrl.settings.interactions.setRule(
-        target.target, picked.window, effect,
-        family: picked.family,
-        color: picked.color,
-        label: picked.alias,
-        showOriginal: picked.original);
-    if (!labels &&
-        picked.color == null &&
-        picked.window.period == DisplayPeriod.occurrence)
-      updated = updated.paint(target.legacy, null);
-    await ctrl.updateSettings(ctrl.settings.copyWith(interactions: updated));
+        scope.ctrl.studioMode != scope.mode) return;
+    await showStudioEditor(context, scope.ctrl, target, labelMode: labels);
   }
 
   @override
@@ -262,7 +205,7 @@ class StudioBlock extends StatelessWidget {
         scope.style.colors['$path/bg'];
     final bg = color == null ? null : Color(color),
         balanced = scope.style.autoContrast ? bg ?? parent?.balancedBg : null;
-    final elem = _Element(target, '$path/bg', label, 'Такие блоки: «$label»');
+    final elem = StudioElement(target, '$path/bg', label, 'Такие блоки: «$label»');
     Widget body = _BlockScope(
         path, group, rowDay, owner, balanced, subject ?? parent?.subject,
         child: builder(bg));
@@ -277,8 +220,9 @@ class StudioBlock extends StatelessWidget {
     }
     body = MetaData(
         metaData: elem, behavior: HitTestBehavior.translucent, child: body);
-    if ((scope.mode != StudioMode.colors && scope.mode != StudioMode.labels) ||
-        parent != null)
+    // Coloring is handled app-wide by StudioSurface; renaming still uses a
+    // per-block overlay because captions live inside block content only.
+    if (scope.mode != StudioMode.labels || parent != null)
       return MetaData(
           metaData: BlockHit(role, label, open),
           behavior: HitTestBehavior.translucent,

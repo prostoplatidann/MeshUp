@@ -7,6 +7,7 @@ import 'package:meshup_app/state/app_controller.dart';
 import 'package:meshup_app/ui/screens/marks_screen.dart';
 import 'package:meshup_app/ui/screens/shortcut_placement_editor.dart';
 import 'package:meshup_app/ui/studio/studio_host.dart';
+import 'package:meshup_app/ui/studio/studio_surface.dart';
 import 'package:meshup_app/ui/studio/tab_destinations.dart';
 import 'package:meshup_app/ui/widgets/class_rank_tiles.dart';
 import 'package:meshup_app/features/homework_answer/answer_target.dart';
@@ -41,6 +42,29 @@ Widget host(AppController c,
                         alignment: Alignment.topCenter,
                         child: SizedBox(
                             width: 360, child: ClassRankTiles(rows)))))));
+
+/// Coloring mode is handled app-wide by [StudioSurface], so color tests pump
+/// it around the host.
+Widget surfaceHost(AppController c,
+        {VoidCallback? local, ValueChanged<NavTabId>? open}) =>
+    MaterialApp(
+        home: TabDestinations(
+            open: open ?? (_) {},
+            child: StudioSurface(
+                ctrl: c,
+                child: Scaffold(
+                    body: StudioHost(
+                        ctrl: c,
+                        area: 'section.classRating.0',
+                        local: [
+                          StudioAction(
+                              'tab.1', 'Динамика за 4 недели', local ?? () {},
+                              priority: 93)
+                        ],
+                        child: const Align(
+                            alignment: Alignment.topCenter,
+                            child: SizedBox(
+                                width: 360, child: ClassRankTiles(rows))))))));
 void main() {
   test(
       'new placements opt in; migration does not infer duplication; backup round-trips',
@@ -128,8 +152,11 @@ void main() {
       (w) async {
     final c = AppController(storage: _Memory());
     c.setStudioMode(StudioMode.colors);
-    await w.pumpWidget(host(c));
+    await w.pumpWidget(surfaceHost(c));
     await w.tap(find.text('Физика'));
+    await w.pumpAndSettle();
+    // Coloring mode asks paint-or-press before opening the rule editor.
+    await w.tap(find.text('Покрасить здесь…'));
     await w.pumpAndSettle();
     expect(find.text('Фон блока «Физика»'), findsOneWidget);
     await w.tap(find.text('Текст «Физика»'));
@@ -146,12 +173,18 @@ void main() {
         const Color(0xff076abc));
     await w.tap(find.text('Физика'));
     await w.pumpAndSettle();
+    await w.tap(find.text('Покрасить здесь…'));
+    await w.pumpAndSettle();
     await w.tap(find.text('Фон блока «Физика»'));
     await w.pumpAndSettle();
     await w.tap(find.text('Отмена'));
     await w.pumpAndSettle();
     expect(c.settings.interactions.rules.length, 1);
-    await w.tap(find.text('Готово'));
+    // Exit coloring mode through the interception sheet: the studio banner
+    // sits under the overlay, so every tap goes through paint-or-press.
+    await w.tap(find.text('Физика'));
+    await w.pumpAndSettle();
+    await w.tap(find.text('Готово — выйти из режима'));
     await w.pumpAndSettle();
     await w.tap(find.text('Физика'));
     await w.pumpAndSettle();

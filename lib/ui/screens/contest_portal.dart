@@ -172,7 +172,7 @@ class _ContestPortalState extends State<ContestPortalScreen> {
             : b.startAt.compareTo(a.startAt));
         final cs = Theme.of(context).colorScheme;
         return Scaffold(
-            appBar: AppBar(title: const Text('Портал олимпиад МЭШ')),
+            appBar: AppBar(title: ChromeTitle(ctrl, 'portal', 'Портал олимпиад МЭШ')),
             body: RefreshIndicator(
                 onRefresh: refresh,
                 child: ListView.builder(

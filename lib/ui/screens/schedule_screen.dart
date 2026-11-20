@@ -1051,7 +1051,8 @@ class _LessonCard extends StatelessWidget {
                       else if (s.showsBadge(DiaryBadge.room) &&
                           lesson.room.isNotEmpty)
                         Flexible(
-                          child: Text(
+                          child: StudioText(
+                            'room',
                             lesson.room,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1164,7 +1165,8 @@ class _LessonCard extends StatelessWidget {
                                   ),
                                 )
                               else
-                                Text(
+                                StudioText(
+                                  'teacher',
                                   teacherDisplay,
                                   style: TextStyle(
                                     fontSize: 12.5,
