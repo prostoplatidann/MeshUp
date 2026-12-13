@@ -11,6 +11,18 @@ ANDROID_DIR = ROOT / "android"
 OVERLAY_DIR = ROOT / "android_overlay"
 
 
+def _dev_id_suffix() -> str:
+    """Optional `MESHUP_ID_SUFFIX` (for example `.dev`) makes a local build
+    installable *next to* the user's release app instead of replacing it, so a
+    development APK never touches the real diary data."""
+    raw = os.environ.get("MESHUP_ID_SUFFIX", "").strip()
+    if not raw:
+        return ""
+    if not re.fullmatch(r"\.[a-z0-9_]{1,20}", raw):
+        raise ValueError(f"Invalid MESHUP_ID_SUFFIX: {raw!r}")
+    return raw
+
+
 def patch_gradle() -> None:
     kts = ANDROID_DIR / "app" / "build.gradle.kts"
     groovy = ANDROID_DIR / "app" / "build.gradle"
@@ -61,6 +73,20 @@ def patch_gradle() -> None:
         text, n = re.subn(r"(?m)^android\s*\{", block, text, count=1)
         if n != 1:
             raise ValueError("Android Gradle plugin block not found")
+    # Local development APK: a separate applicationId keeps it side by side with
+    # the installed release app (no data loss, no signature clash).
+    suffix = _dev_id_suffix()
+    if suffix and "// MEShUp: dev id" not in text:
+        marker = "// MEShUp: fast release"
+        dev_block = (
+            "    // MEShUp: dev id\n"
+            f'    defaultConfig {{ applicationIdSuffix = "{suffix}" }}\n'
+            if target.suffix == ".kts" else
+            "    // MEShUp: dev id\n"
+            f'    defaultConfig {{ applicationIdSuffix "{suffix}" }}\n'
+        )
+        text = text.replace(marker, marker + "\n" + dev_block.rstrip("\n"), 1)
+
     # --target-platform selects Flutter AOT targets, but native dependencies in
     # Android libraries can still contribute other ABIs. Match the actual APK
     # packaging filters to the phone architectures chosen by the workflow.
@@ -127,9 +153,11 @@ def patch_manifest() -> None:
     text = manifest_path.read_text(encoding="utf-8")
 
     # Set clean Russian app label
+    suffix = _dev_id_suffix()
+    label = "МЭШап dev" if suffix else "МЭШап"
     text = re.sub(
         r'android:label="[^"]*"',
-        'android:label="МЭШап"',
+        f'android:label="{label}"',
         text,
         count=1,
     )

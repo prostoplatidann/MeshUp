@@ -217,6 +217,116 @@ class MeshApiClient {
     }
   }
 
+  /// Renews the MESH `aupd_token` the same way the official web client does:
+  /// `GET /v2/token/refresh?roleId=<id>&subsystem=<code>` with the current token
+  /// as a Bearer credential. MESH answers with the **new JWT as plain text** in
+  /// the body (no JSON, no `Set-Cookie`), which the browser then stores in the
+  /// `aupd_token` cookie.
+  ///
+  /// Returns `null` when MESH refuses to renew (401/403), the answer is not a
+  /// JWT, or the network is unavailable. Callers must keep the old session then.
+  Future<AuthSession?> refreshSessionToken(
+    AuthSession session, {
+    String subsystem = 'familyweb',
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    if (session.isDemo || session.token.isEmpty) return null;
+
+    final params = <String, String>{'subsystem': subsystem};
+    final roleId = session.roleId.trim();
+    if (RegExp(r'^[0-9]{1,12}$').hasMatch(roleId)) params['roleId'] = roleId;
+    final uri = Uri.https(
+      'school.mos.ru',
+      '/v2/token/refresh',
+      params,
+    );
+
+    final request = http.Request('GET', uri)
+      ..followRedirects = false
+      ..headers.addAll(<String, String>{
+        'Accept': 'application/json, text/plain, */*',
+        'Authorization': 'Bearer ${session.token}',
+        if (session.cookieHeader.isNotEmpty) 'Cookie': session.cookieHeader,
+        'X-Mes-Subsystem': subsystem,
+        if (session.roleId.isNotEmpty) 'X-Mes-RoleId': session.roleId,
+        'Profile-Type': session.normalizedRole,
+        if (session.profileId > 0) 'Profile-Id': '${session.profileId}',
+      });
+
+    final http.Response resp;
+    try {
+      resp = await _http
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(timeout);
+    } catch (_) {
+      return null; // Offline / timeout: keep the current session untouched.
+    }
+    if (resp.statusCode != 200) return null;
+
+    final token = _extractRenewedToken(utf8.decode(resp.bodyBytes, allowMalformed: true));
+    if (token.isEmpty || token == session.token) return null;
+
+    return session.copyWith(
+      token: token,
+      cookieHeader: _replaceCookieValue(session.cookieHeader, 'aupd_token', token),
+      savedAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  /// MESH returns a bare JWT, but tolerate a JSON envelope (`{"token": "..."}`)
+  /// in case the regional node changes its answer shape.
+  static String _extractRenewedToken(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty || text.length > 16384) return '';
+    if (text.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(text);
+        if (decoded is Map) {
+          for (final key in const ['token', 'aupd_token', 'accessToken', 'access_token']) {
+            final candidate = decoded[key]?.toString().trim() ?? '';
+            if (_looksLikeJwt(candidate)) return candidate;
+          }
+        }
+      } catch (_) {}
+      return '';
+    }
+    final unquoted = text.replaceAll('"', '').trim();
+    return _looksLikeJwt(unquoted) ? unquoted : '';
+  }
+
+  static bool _looksLikeJwt(String value) =>
+      value.length >= 40 &&
+      value.length <= 16384 &&
+      !RegExp(r'[\x00-\x20\x7f;]').hasMatch(value) &&
+      value.split('.').length == 3;
+
+  /// Rewrites one cookie inside a `name=value; name2=value2` header without
+  /// touching the other cookies (the WebView keeps its own copy in sync later).
+  static String _replaceCookieValue(
+    String cookieHeader,
+    String name,
+    String value,
+  ) {
+    if (cookieHeader.isEmpty) return '$name=$value';
+    final parts = cookieHeader
+        .split(';')
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+    var replaced = false;
+    for (var i = 0; i < parts.length; i++) {
+      final idx = parts[i].indexOf('=');
+      if (idx <= 0) continue;
+      if (parts[i].substring(0, idx).trim() == name) {
+        parts[i] = '$name=$value';
+        replaced = true;
+      }
+    }
+    if (!replaced) parts.add('$name=$value');
+    return parts.join('; ');
+  }
+
   StudentProfile? _tryParseProfile(dynamic decoded) {
     if (decoded is Map) {
       final p = StudentProfile.fromJson(Map<String, dynamic>.from(decoded));

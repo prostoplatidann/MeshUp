@@ -18,6 +18,7 @@ Thumbs.db
 *.aab
 __pycache__/
 МЭШап-apk-source.zip
+.flutter-plugins-dependencies
 
 # Локальные зеркала Drive-файлов, не часть репозитория
 google_drive/

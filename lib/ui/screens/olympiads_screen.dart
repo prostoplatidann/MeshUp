@@ -317,7 +317,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
         // 1. УЖЕ ИДЁТ
         if (ctrl.settings.showOlympiadLive && ongoing.isNotEmpty) ...[
           _SectionRow(
-            title: 'УЖЕ ИДЁТ (${ongoing.length})',
+            title: 'Идёт сейчас',
+            trailing: '${ongoing.length}',
             accentColor: MeshTheme.markFive,
           ),
           ...ongoing.map(
@@ -345,16 +346,15 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
         if (ctrl.settings.showOlympiadTracker) ...[
           // 2. МОИ ОТСЛЕЖИВАЕМЫЕ (внешние и закреплённые МЭШ + напоминания)
           _SectionRow(
-            title: activeTracked.isEmpty
-                ? 'МОИ ОТСЛЕЖИВАЕМЫЕ'
-                : 'МОИ ОТСЛЕЖИВАЕМЫЕ (${activeTracked.length})',
+            title: 'Мои олимпиады',
+            trailing: activeTracked.isEmpty ? null : '${activeTracked.length}',
           ),
           if (activeTracked.isEmpty)
-            const Card(
-                child: ListTile(
-                    title: Text('Пока нет отслеживаемых олимпиад'),
-                    subtitle: Text(
-                        'Добавьте олимпиаду кнопкой вверху или включите напоминание в карточке тура.')))
+            const _EmptyHint(
+              icon: Icons.bookmark_add_outlined,
+              text:
+                  'Пока пусто. Добавьте олимпиаду кнопкой сверху или включите напоминание в карточке тура.',
+            )
           else
             ...activeTracked.map(
               (item) => Padding(
@@ -437,7 +437,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
         // 3. ПРЕДСТОЯЩИЕ В МЭШ
         if (ctrl.settings.showOlympiadUpcoming && upcoming.isNotEmpty) ...[
           const SizedBox(height: 14),
-          _SectionRow(title: 'ПРЕДСТОЯЩИЕ В МЭШ (${upcoming.length})'),
+          _SectionRow(title: 'Скоро в МЭШ', trailing: '${upcoming.length}'),
           ...upcoming.take(8).map(
                 (c) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -466,67 +466,50 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
 
   // ===================== TAB 0: КАТАЛОГ-ПАПКИ =====================
 
-  /// Folder structure first: starred folder, catalogue folders by direction,
-  /// then the portal entries — the entry point of the whole «Олимпиады» tab.
+  /// Catalogue entry point: one horizontal strip of compact tiles instead of a
+  /// stack of full-width rows, so live olympiads stay above the fold.
   Widget _folderSection(BuildContext context, ColorScheme cs) {
     final ctrl = widget.ctrl;
     final snap = ctrl.olympiads;
+    final directions = CatalogueTopics.directions;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const _SectionRow(title: 'КАТАЛОГ ОЛИМПИАД'),
-      Card(
-          child: ListTile(
-              leading:
-                  Icon(Icons.star_rounded, color: MeshTheme.markThree),
-              title: const Text('Избранные'),
-              subtitle: const Text('Олимпиады со звёздочкой'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => openOlympiadLibrary(context, ctrl, favorites: true))),
-      for (final name in CatalogueTopics.directions.keys)
-        Card(
-            child: ListTile(
-                leading: Icon(_folderIcon(name), color: cs.primary),
-                title: Text(name),
-                subtitle: Text(
-                    '${CatalogueTopics.directions[name]!.length} предметов'),
-                trailing: const Icon(Icons.chevron_right),
+      const _SectionRow(title: 'Каталог', trailing: '60 олимпиад перечня РСОШ'),
+      SizedBox(
+        height: 86,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(bottom: 2),
+          children: [
+            _FolderTile(
+              icon: Icons.star_rounded,
+              accent: MeshTheme.markThree,
+              title: 'Избранные',
+              subtitle: 'со звёздочкой',
+              onTap: () => openOlympiadLibrary(context, ctrl, favorites: true),
+            ),
+            for (final name in directions.keys)
+              _FolderTile(
+                icon: _folderIcon(name),
+                accent: cs.primary,
+                title: name,
+                subtitle: '${directions[name]!.length} предметов',
                 onTap: () =>
-                    openOlympiadLibrary(context, ctrl, direction: name))),
-      Card(
-          child: ListTile(
-              leading: Icon(Icons.public, color: cs.primary),
-              title: const Text('Портал олимпиад МЭШ'),
-              subtitle: const Text('Каталог, регистрации, результаты и архив'),
-              trailing: const Icon(Icons.chevron_right),
+                    openOlympiadLibrary(context, ctrl, direction: name),
+              ),
+            _FolderTile(
+              icon: Icons.public,
+              accent: cs.primary,
+              title: 'Портал МЭШ',
+              subtitle: 'туры и результаты',
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => ContestPortalScreen(ctrl: ctrl))))),
+                  builder: (_) => ContestPortalScreen(ctrl: ctrl))),
+            ),
+          ],
+        ),
+      ),
       if (ctrl.settings.showOlympiadDocuments && snap.effectiveDocs.isNotEmpty)
-        Card(
-            clipBehavior: Clip.antiAlias,
-            child: ExpansionTile(
-                tilePadding: const EdgeInsets.symmetric(horizontal: 16),
-                childrenPadding: EdgeInsets.zero,
-                leading:
-                    Icon(Icons.description_outlined, color: cs.primary),
-                title: const Text('Порталы и документы олимпиад'),
-                subtitle: const Text('Официальные сайты и положения'),
-                children: [
-                  for (final (i, doc) in snap.effectiveDocs.indexed)
-                    Column(children: [
-                      if (i > 0) Divider(height: 1, color: cs.outlineVariant),
-                      ListTile(
-                          dense: true,
-                          leading: Icon(Icons.description_outlined,
-                              size: 19, color: cs.primary),
-                          title: Text(doc.name,
-                              style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600)),
-                          trailing: Icon(Icons.open_in_new_rounded,
-                              size: 16, color: cs.onSurfaceVariant),
-                          onTap: () => launchExternalUrl(context, doc.link)),
-                    ]),
-                ])),
-      const SizedBox(height: 8),
+        _DocumentsRow(docs: snap.effectiveDocs),
+      const SizedBox(height: 4),
     ]);
   }
 
@@ -967,42 +950,247 @@ class _TopTabChip extends StatelessWidget {
 class _SectionRow extends StatelessWidget {
   final String title;
   final Color? accentColor;
+  final String? trailing;
 
   const _SectionRow({
     required this.title,
     this.accentColor,
+    this.trailing,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = accentColor ?? Theme.of(context).colorScheme.onSurfaceVariant;
+    final cs = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 0, 2, 6),
+      padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
       child: Row(
         children: [
           if (accentColor != null) ...[
             Container(
-              width: 7,
-              height: 7,
+              width: 6,
+              height: 6,
               decoration: BoxDecoration(
                 color: accentColor,
                 shape: BoxShape.circle,
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 7),
           ],
-          Expanded(
+          Flexible(
             child: Text(
               title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: cs.onSurface,
+              ),
+            ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: 7),
+            Text(
+              trailing!,
               style: TextStyle(
                 fontSize: 11.5,
-                letterSpacing: 0.7,
-                fontWeight: FontWeight.w800,
-                color: color,
+                fontWeight: FontWeight.w600,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.85),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact catalogue tile: icon, name, count — 148 dp wide in a horizontal strip.
+class _FolderTile extends StatelessWidget {
+  final IconData icon;
+  final Color accent;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _FolderTile({
+    required this.icon,
+    required this.accent,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: SizedBox(
+        width: 150,
+        child: Material(
+          color: cs.surfaceContainer,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Icon(icon, size: 19, color: accent),
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Quiet inline hint used instead of a full card when a list is empty.
+class _EmptyHint extends StatelessWidget {
+  final IconData icon;
+  final String text;
+
+  const _EmptyHint({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: cs.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.35,
+                color: cs.onSurfaceVariant,
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One quiet row that opens the official portals/documents in a bottom sheet.
+class _DocumentsRow extends StatelessWidget {
+  final List<OlympiadRegulatoryDoc> docs;
+
+  const _DocumentsRow({required this.docs});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
+        color: cs.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _openSheet(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            child: Row(
+              children: [
+                Icon(Icons.description_outlined,
+                    size: 17, color: cs.onSurfaceVariant),
+                const SizedBox(width: 9),
+                const Expanded(
+                  child: Text(
+                    'Порталы и документы',
+                    style:
+                        TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                Text(
+                  '${docs.length}',
+                  style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                ),
+                Icon(Icons.chevron_right_rounded,
+                    size: 18, color: cs.onSurfaceVariant),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openSheet(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: Text(
+                'Порталы и документы',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurface,
+                ),
+              ),
+            ),
+            for (final doc in docs)
+              ListTile(
+                dense: true,
+                leading: Icon(Icons.description_outlined,
+                    size: 18, color: cs.primary),
+                title: Text(
+                  doc.name,
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                trailing: Icon(Icons.open_in_new_rounded,
+                    size: 16, color: cs.onSurfaceVariant),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  launchExternalUrl(context, doc.link);
+                },
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -1301,6 +1489,10 @@ class _ContestCard extends StatelessWidget {
     final stage = contest.stageLabel(dict);
     final parallels = contest.parallelsLabel(dict);
     final dateStr = contest.dateRangeLabel;
+    final countdown = state == OlympiadLiveState.upcoming
+        ? _contestCountdown(contest, now)
+        : null;
+    final countdownHot = countdown == 'сегодня' || countdown == 'завтра';
 
     final metaParts = <String>[
       if (subject.isNotEmpty) subject,
@@ -1309,18 +1501,14 @@ class _ContestCard extends StatelessWidget {
       if (contest.place.isNotEmpty) contest.place,
     ];
 
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: highlightLive
-              ? MeshTheme.markFive.withValues(alpha: 0.55)
-              : cs.outline,
-          width: highlightLive ? 1.25 : 1.0,
-        ),
-      ),
+    return Material(
+      color: highlightLive
+          ? Color.alphaBlend(
+              MeshTheme.markFive.withValues(alpha: 0.05), cs.surfaceContainer)
+          : cs.surfaceContainer,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
           padding: EdgeInsets.all(padding),
@@ -1329,58 +1517,85 @@ class _ContestCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  _SmallBadge(
-                    text: contest.statusLabel(now: now),
-                    color: statusColor,
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: statusColor,
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                  if (dateStr.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    Expanded(
+                  const SizedBox(width: 6),
+                  Text(
+                    contest.statusLabel(now: now),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: statusColor,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (countdown != null)
+                    Text(
+                      countdown,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: countdownHot
+                            ? MeshTheme.markThree
+                            : cs.onSurfaceVariant,
+                      ),
+                    )
+                  else if (dateStr.isNotEmpty)
+                    Flexible(
                       child: Text(
                         dateStr,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 11.5,
                           color: cs.onSurfaceVariant,
                         ),
                       ),
                     ),
-                  ] else
-                    const Spacer(),
                   if (onToggleTrack != null)
                     InkWell(
                       borderRadius: BorderRadius.circular(8),
                       onTap: onToggleTrack,
                       child: Padding(
-                        padding: const EdgeInsets.all(4),
+                        padding: const EdgeInsets.fromLTRB(6, 2, 0, 2),
                         child: Icon(
                           isTracked
                               ? Icons.notifications_active_rounded
                               : Icons.notification_add_outlined,
-                          size: 19,
+                          size: 18,
                           color: isTracked ? cs.primary : cs.onSurfaceVariant,
                         ),
                       ),
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 7),
               Text(
                 contest.contestName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 14,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w700,
-                  height: 1.3,
+                  height: 1.28,
                 ),
               ),
               if (metaParts.isNotEmpty) ...[
-                const SizedBox(height: 5),
+                const SizedBox(height: 4),
                 Text(
                   metaParts.join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.8,
+                    height: 1.3,
                     color: cs.onSurfaceVariant,
                   ),
                 ),
@@ -1391,6 +1606,22 @@ class _ContestCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// «сегодня» / «завтра» / «через 3 дн.» for a contest that has not started yet.
+String? _contestCountdown(OlympiadContestItem contest, DateTime now) {
+  final iso = contest.startAt;
+  if (iso.isEmpty) return null;
+  final dt = DateTime.tryParse(iso);
+  if (dt == null) return null;
+  final start = DateTime(dt.year, dt.month, dt.day);
+  final today = DateTime(now.year, now.month, now.day);
+  final days = start.difference(today).inDays;
+  if (days < 0) return null;
+  if (days == 0) return 'сегодня';
+  if (days == 1) return 'завтра';
+  if (days <= 7) return 'через $days дн.';
+  return null;
 }
 
 class _TrackedOlympiadCard extends StatelessWidget {
@@ -1434,10 +1665,12 @@ class _TrackedOlympiadCard extends StatelessWidget {
         !dimmed && regIso.isNotEmpty && regIso.compareTo(todayIso) >= 0;
 
     return Opacity(
-      opacity: dimmed ? 0.72 : 1.0,
-      child: Card(
+      opacity: dimmed ? 0.68 : 1.0,
+      child: Material(
+        color: cs.surfaceContainer,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
           onTap: onTap,
           child: Padding(
             padding: EdgeInsets.all(padding),
@@ -1458,57 +1691,81 @@ class _TrackedOlympiadCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (countdown.isNotEmpty)
-                            _SmallBadge(text: countdown, color: badgeColor),
-                          if (item.reminderEnabled && !item.completed)
-                            _SmallBadge(
-                              text: TrackedOlympiad.formatReminderLabel(
-                                item.reminderMinutesBefore,
+                          Expanded(
+                            child: Text(
+                              item.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.28,
+                                decoration: item.completed
+                                    ? TextDecoration.lineThrough
+                                    : null,
                               ),
-                              icon: Icons.notifications_active_outlined,
-                              color: cs.onSurfaceVariant,
                             ),
-                          if (showReg)
-                            _SmallBadge(
-                              text:
-                                  'Регистрация до ${MeshDateUtils.formatDayMonthShort(regIso)}',
-                              color: MeshTheme.markThree,
+                          ),
+                          if (countdown.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              countdown,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: badgeColor,
+                              ),
                             ),
+                          ],
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        item.title,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          decoration: item.completed
-                              ? TextDecoration.lineThrough
-                              : null,
-                          height: 1.28,
-                        ),
-                      ),
                       const SizedBox(height: 4),
-                      Text(
-                        meta.join(' · '),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
-                        ),
+                      Row(
+                        children: [
+                          if (item.reminderEnabled && !item.completed) ...[
+                            Icon(Icons.notifications_active_outlined,
+                                size: 12,
+                                color: cs.onSurfaceVariant.withValues(
+                                    alpha: 0.8)),
+                            const SizedBox(width: 4),
+                          ],
+                          Expanded(
+                            child: Text(
+                              meta.join(' · '),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.8,
+                                height: 1.3,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                      if (showReg) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          'Регистрация до ${MeshDateUtils.formatDayMonthShort(regIso)}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: MeshTheme.markThree,
+                          ),
+                        ),
+                      ],
                       if (item.note.trim().isNotEmpty) ...[
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         Text(
                           item.note.trim(),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 11.8,
+                            height: 1.3,
                             color: cs.onSurfaceVariant.withValues(alpha: 0.85),
                           ),
                         ),
@@ -1519,11 +1776,14 @@ class _TrackedOlympiadCard extends StatelessWidget {
                 if (onOpenLink != null)
                   IconButton(
                     visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints.tightFor(width: 30, height: 30),
                     tooltip: 'Открыть сайт олимпиады',
                     icon: Icon(
                       Icons.open_in_new_rounded,
-                      size: 18,
-                      color: cs.primary,
+                      size: 17,
+                      color: cs.onSurfaceVariant,
                     ),
                     onPressed: onOpenLink,
                   ),
@@ -1561,9 +1821,11 @@ class _ResultCard extends StatelessWidget {
       if (result.dateIso.isNotEmpty) MeshDateUtils.formatRuDate(result.dateIso),
     ];
 
-    return Card(
+    return Material(
+      color: cs.surfaceContainer,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
           padding: EdgeInsets.all(padding),
@@ -1577,42 +1839,57 @@ class _ResultCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
+                        Row(
                           children: [
-                            if (result.isPendingReview)
-                              _SmallBadge(
-                                text: result.statusLabel,
-                                icon: Icons.hourglass_top_rounded,
-                                color: MeshTheme.markThree,
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: result.isPendingReview
+                                    ? MeshTheme.markThree
+                                    : rewardColor,
+                                shape: BoxShape.circle,
                               ),
-                            if (result.rewardBadge.isNotEmpty)
-                              _SmallBadge(
-                                text: result.rewardBadge,
-                                icon: result.isHighAward
-                                    ? Icons.emoji_events_rounded
-                                    : null,
-                                color: rewardColor,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                result.isPendingReview
+                                    ? result.statusLabel
+                                    : result.rewardBadge,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: result.isPendingReview
+                                      ? MeshTheme.markThree
+                                      : rewardColor,
+                                ),
                               ),
-                            if (result.meshResult?.rank != null &&
-                                result.meshResult!.rank! > 0)
-                              _SmallBadge(
-                                text: '${result.meshResult!.rank} место',
-                                color: cs.primary,
+                            ),
+                            if ((result.meshResult?.rank ?? 0) > 0) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                '${result.meshResult!.rank} место',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: cs.onSurfaceVariant,
+                                ),
                               ),
+                            ],
                           ],
                         ),
-                        if (result.isPendingReview ||
-                            result.rewardBadge.isNotEmpty ||
-                            (result.meshResult?.rank ?? 0) > 0)
-                          const SizedBox(height: 7),
+                        const SizedBox(height: 6),
                         Text(
                           result.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 14,
+                            fontSize: 14.5,
                             fontWeight: FontWeight.w700,
-                            height: 1.3,
+                            height: 1.28,
                           ),
                         ),
                       ],
@@ -1620,46 +1897,40 @@ class _ResultCard extends StatelessWidget {
                   ),
                   if (result.scoreLabel.isNotEmpty) ...[
                     const SizedBox(width: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            result.scoreLabel,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: cs.primary,
-                            ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          result.scoreLabel,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: cs.onSurface,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                          Text(
-                            'баллы',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: cs.primary.withValues(alpha: 0.8),
-                            ),
+                        ),
+                        Text(
+                          'баллы',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurfaceVariant,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ],
                 ],
               ),
               if (meta.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 5),
                 Text(
                   meta.join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.8,
+                    height: 1.3,
                     color: cs.onSurfaceVariant,
                   ),
                 ),
@@ -1681,7 +1952,6 @@ class _ResultCard extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: cs.surfaceContainerHigh,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: cs.outlineVariant),
                           ),
                           child: Text(
                             '${t.shortTourLabel}: ${t.scoreLabel}',
