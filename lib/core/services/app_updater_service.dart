@@ -1,5 +1,9 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
 enum UpdateCheckStatus {
-  /// Public GitHub releases repository is not connected yet (intentional stub).
+  /// Public GitHub releases repository is not connected (historic stub).
   notConfigured,
   upToDate,
   updateAvailable,
@@ -80,23 +84,38 @@ class UpdateCheckResult {
   });
 }
 
-/// Architectural stub for self-updating via a public GitHub repository
+/// Self-update check against the public GitHub repository
 /// (`GitHub Releases` -> `MEShUp-android-release.apk` + SHA-256 verification).
 ///
-/// Once the public release repository is published, set [publicGitHubRepo]
-/// (e.g. `'owner/meshup-releases'`) to enable live update checks and APK downloads.
+/// The repository is public and anonymous `api.github.com` access is enough;
+/// no token is embedded in the app (nothing to leak). The release body carries
+/// the SHA-256 of the APK so in-app integrity can be shown to the user.
 class AppUpdaterService {
+  AppUpdaterService({http.Client? httpClient, String? repository})
+      : _client = httpClient,
+        _repository = repository ?? publicGitHubRepo;
+
   static const String currentVersion = '1.7.0';
-  static const int currentBuildNumber = 11;
+  static const int currentBuildNumber = 15;
 
-  /// Placeholder slug (`owner/repo`) for the future public GitHub releases repo.
-  /// Kept empty until the public repository is created and connected.
-  static const String publicGitHubRepo = '';
+  /// Public releases repository (`owner/repo`). Anonymous API access works
+  /// only because the repository is public.
+  static const String publicGitHubRepo = 'prostoplatidann/MeshUp';
 
-  static bool get isRepositoryConfigured => publicGitHubRepo.trim().isNotEmpty;
+  final http.Client? _client;
+  final String _repository;
 
-  static Uri? latestReleaseEndpoint({bool includePrereleases = false}) {
-    final slug = publicGitHubRepo.trim();
+  /// Whether the bundled public releases repository is set (static: the app
+  /// always ships the default public repository; tests may inject their own
+  /// [repository] via the constructor).
+  static bool get isRepositoryConfigured =>
+      publicGitHubRepo.trim().isNotEmpty;
+
+  static Uri? latestReleaseEndpoint({
+    String repository = publicGitHubRepo,
+    bool includePrereleases = false,
+  }) {
+    final slug = repository.trim();
     if (slug.isEmpty || !slug.contains('/')) return null;
     final suffix = includePrereleases ? 'releases?per_page=5' : 'releases/latest';
     return Uri.parse('https://api.github.com/repos/$slug/$suffix');
@@ -130,29 +149,111 @@ class AppUpdaterService {
     return false;
   }
 
-  /// Stub entry point: returns [UpdateCheckStatus.notConfigured] while
-  /// [publicGitHubRepo] is empty (makes zero background network calls).
+  bool includePrereleasesForChannel(String channel) => channel == 'beta';
+
+  /// Checks GitHub Releases for a newer version.
+  ///
+  /// Stable channel uses `releases/latest` (never returns a prerelease);
+  /// beta channel scans up to the 5 newest releases and takes the first
+  /// non-draft (including prereleases).
   Future<UpdateCheckResult> checkForUpdates({
     String channel = 'stable',
   }) async {
     final now = DateTime.now();
-    if (!isRepositoryConfigured) {
+    if (_repository.trim().isEmpty) {
       return UpdateCheckResult(
         status: UpdateCheckStatus.notConfigured,
         currentVersion: currentVersion,
         checkedAt: now,
         message:
-            'Автообновление через открытый GitHub-репозиторий подготовлено '
-            '(канал: ${channel == 'beta' ? 'бета' : 'стабильный'}) и заработает '
-            'сразу после подключения публичного репозитория релизов.',
+            'Автообновление ещё не подключено (репозиторий релизов не задан).',
       );
     }
 
-    return UpdateCheckResult(
-      status: UpdateCheckStatus.upToDate,
-      currentVersion: currentVersion,
-      checkedAt: now,
-      message: 'Установлена актуальная версия МЭШап ($currentVersion).',
+    final includePrereleases = includePrereleasesForChannel(channel);
+    final uri = latestReleaseEndpoint(
+      repository: _repository,
+      includePrereleases: includePrereleases,
     );
+    if (uri == null) {
+      return _error(now, 'Не удалось определить адрес проверки обновлений.');
+    }
+
+    final client = _client ?? http.Client();
+    try {
+      final resp = await client
+          .get(
+            uri,
+            headers: {
+              'Accept': 'application/vnd.github+json',
+              'User-Agent': 'MeshUp/$currentVersion (Android)',
+            },
+          )
+          .timeout(const Duration(seconds: 12));
+
+      GitHubReleaseInfo? release;
+      if (resp.statusCode == 200) {
+        final bodyBytes = resp.bodyBytes;
+        if (bodyBytes.length > 256 * 1024) {
+          return _error(now, 'Ответ GitHub слишком большой — проверка пропущена.');
+        }
+        final decoded = jsonDecode(utf8.decode(bodyBytes));
+        if (includePrereleases) {
+          if (decoded is List) {
+            for (final raw in decoded) {
+              if (raw is! Map) continue;
+              if (raw['draft'] == true) continue;
+              release = GitHubReleaseInfo.fromGitHubJson(
+                Map<String, dynamic>.from(raw),
+              );
+              break;
+            }
+          }
+        } else if (decoded is Map) {
+          release = GitHubReleaseInfo.fromGitHubJson(
+            Map<String, dynamic>.from(decoded),
+          );
+        }
+      } else if (resp.statusCode == 404) {
+        return _error(now, 'Релизов пока нет — загляните позже.');
+      } else {
+        return _error(now, 'GitHub ответил кодом ${resp.statusCode}.');
+      }
+
+      if (release == null) {
+        return _error(
+          now,
+          includePrereleases ? 'Бета-сборок пока нет.' : 'Не удалось прочитать ответ GitHub.',
+        );
+      }
+
+      if (isNewerVersion(currentVersion, release.version)) {
+        return UpdateCheckResult(
+          status: UpdateCheckStatus.updateAvailable,
+          currentVersion: currentVersion,
+          checkedAt: now,
+          release: release,
+          message: 'Доступна новая версия МЭШап ${release.version}.',
+        );
+      }
+      return UpdateCheckResult(
+        status: UpdateCheckStatus.upToDate,
+        currentVersion: currentVersion,
+        checkedAt: now,
+        release: release,
+        message: 'Установлена актуальная версия МЭШап ($currentVersion).',
+      );
+    } catch (_) {
+      return _error(now, 'Не удалось проверить обновления. Проверьте интернет и попробуйте ещё раз.');
+    } finally {
+      if (_client == null) client.close();
+    }
   }
+
+  UpdateCheckResult _error(DateTime now, String message) => UpdateCheckResult(
+        status: UpdateCheckStatus.error,
+        currentVersion: currentVersion,
+        checkedAt: now,
+        message: message,
+      );
 }

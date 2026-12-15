@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:meshup_app/core/models/app_settings.dart';
 import 'package:meshup_app/core/models/custom_event.dart';
 import 'package:meshup_app/core/models/mesh_models.dart';
@@ -193,7 +197,7 @@ void main() {
     });
   });
 
-  group('AppUpdaterService (GitHub Releases stub)', () {
+  group('AppUpdaterService (GitHub Releases)', () {
     test('compares semantic versions accurately', () {
       expect(AppUpdaterService.isNewerVersion('1.3.0', '1.3.1'), isTrue);
       expect(AppUpdaterService.isNewerVersion('1.3.0+4', 'v1.4.0'), isTrue);
@@ -224,9 +228,125 @@ void main() {
     });
 
     test('returns notConfigured while public repo slug is empty', () async {
-      final res = await AppUpdaterService().checkForUpdates(channel: 'stable');
+      final res =
+          await AppUpdaterService(repository: '').checkForUpdates(
+        channel: 'stable',
+      );
       expect(res.status, UpdateCheckStatus.notConfigured);
       expect(res.currentVersion, AppUpdaterService.currentVersion);
+    });
+
+    test('reports updateAvailable for a newer GitHub release (mock http)',
+        () async {
+      final client = MockClient((request) async {
+        expect(request.url.host, 'api.github.com');
+        expect(request.url.path, contains('/releases/latest'));
+        return http.Response(
+          jsonEncode({
+            'tag_name': 'v2.0.0',
+            'body':
+                'Что нового\nSHA256: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+            'html_url':
+                'https://github.com/prostoplatidann/MeshUp/releases/tag/v2.0.0',
+            'prerelease': false,
+            'assets': [
+              {
+                'name': 'MEShUp-android-release.apk',
+                'browser_download_url':
+                    'https://github.com/prostoplatidann/MeshUp/releases/download/v2.0.0/MEShUp-android-release.apk',
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final res =
+          await AppUpdaterService(httpClient: client).checkForUpdates(
+        channel: 'stable',
+      );
+      expect(res.status, UpdateCheckStatus.updateAvailable);
+      expect(res.release?.version, '2.0.0');
+      expect(res.release?.sha256Checksum, isNotNull);
+      expect(res.release?.apkDownloadUrl, isNotEmpty);
+    });
+
+    test('beta channel accepts prereleases (mock http)', () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, contains('/releases'));
+        return http.Response(
+          jsonEncode([
+            {
+              'tag_name': 'v1.8.0-rc1',
+              'body': 'Пререлиз\nSHA256: 1111111111111111111111111111111111111111111111111111111111111111',
+              'html_url': 'https://github.com/prostoplatidann/MeshUp/releases/tag/v1.8.0-rc1',
+              'prerelease': true,
+              'draft': false,
+              'assets': [],
+            },
+          ]),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final res =
+          await AppUpdaterService(httpClient: client).checkForUpdates(
+        channel: 'beta',
+      );
+      expect(res.status, UpdateCheckStatus.updateAvailable);
+      expect(res.release?.version, '1.8.0-rc1');
+    });
+
+    test('reports upToDate when release is not newer (mock http)', () async {
+      final client = MockClient((request) async => http.Response(
+            jsonEncode({
+              'tag_name': 'v1.7.0',
+              'prerelease': false,
+              'assets': [],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          ));
+      final res =
+          await AppUpdaterService(httpClient: client).checkForUpdates(
+        channel: 'stable',
+      );
+      expect(res.status, UpdateCheckStatus.upToDate);
+    });
+
+    test('reports error on HTTP failure (mock http)', () async {
+      final client =
+          MockClient((request) async => http.Response('{}', 500));
+      final res =
+          await AppUpdaterService(httpClient: client).checkForUpdates(
+        channel: 'stable',
+      );
+      expect(res.status, UpdateCheckStatus.error);
+    });
+
+    test('reports friendly message on 404 (no releases yet) (mock http)',
+        () async {
+      final client =
+          MockClient((request) async => http.Response('not found', 404));
+      final res =
+          await AppUpdaterService(httpClient: client).checkForUpdates(
+        channel: 'stable',
+      );
+      expect(res.status, UpdateCheckStatus.error);
+      expect(res.message, contains('Релизов пока нет'));
+    });
+
+    test('reports error on malformed JSON (mock http)', () async {
+      final client = MockClient((request) async => http.Response(
+            'not json at all',
+            200,
+            headers: {'content-type': 'application/json'},
+          ));
+      final res =
+          await AppUpdaterService(httpClient: client).checkForUpdates(
+        channel: 'stable',
+      );
+      expect(res.status, UpdateCheckStatus.error);
     });
   });
 }
