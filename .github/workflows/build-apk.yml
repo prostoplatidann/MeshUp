@@ -142,17 +142,24 @@ jobs:
           : "${KEYSTORE:?Release signing not configured}" "${KS_PASS:?}" "${KEY_PASS:?}" "${KEY_ALIAS:?}" "${CERT_SHA256:?}"
           umask 077
           ks=$(mktemp)
-          trap 'rm -f "$ks"' EXIT
+          trap 'rm -f "$ks" /tmp/sign.out /tmp/verify.out' EXIT
           printf '%s' "$KEYSTORE" | base64 -d > "$ks"
           echo "keystore_decoded_bytes=$(wc -c < "$ks")"
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           echo "apksigner=$signer"
+          [[ -n "$signer" ]] || { echo "ANDROID_HOME=$ANDROID_HOME"; ls "$ANDROID_HOME/build-tools" 2>&1 | head -5; exit 1; }
           apk=release_out/MEShUp-android-release.apk
-          "$signer" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS "$apk"
-          actual=$("$signer" verify --verbose --print-certs "$apk" | awk '/Signer #1 certificate SHA-256 digest:/{print $NF}')
+          if ! "$signer" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS "$apk" > /tmp/sign.out 2>&1; then
+            echo "SIGN_FAILED rc=$?"; cat /tmp/sign.out; exit 1
+          fi
+          if ! "$signer" verify --verbose --print-certs "$apk" > /tmp/verify.out 2>&1; then
+            echo "VERIFY_FAILED"; cat /tmp/verify.out; exit 1
+          fi
+          grep -E 'Signer #1 certificate (SHA-256 digest|SHA-256 fingerprint)' /tmp/verify.out || true
+          actual=$(awk '/Signer #1 certificate SHA-256 digest:/{print $NF}' /tmp/verify.out)
           echo "actual_cert_sha256=$actual"
           echo "expected_cert_sha256=$CERT_SHA256"
-          [[ "$actual" =~ ^[[:xdigit:]]{64}$ && "${actual,,}" = "${CERT_SHA256,,}" ]]
+          [[ "$actual" =~ ^[[:xdigit:]]{64}$ && "${actual,,}" = "${CERT_SHA256,,}" ]] || { echo "DIGEST_MISMATCH"; exit 1; }
           sha256sum "$apk" | sed 's@release_out/@@' > "$apk.sha256"
       - name: Attest signed APK
         if: startsWith(github.ref, 'refs/tags/v')
