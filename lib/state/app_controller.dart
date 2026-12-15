@@ -213,6 +213,7 @@ class AppController extends ChangeNotifier {
   bool _osNotificationsGranted = false;
   int _scheduledRemindersCount = 0;
   UpdateCheckResult? _lastUpdateCheck;
+  bool _updateAutoCheckRan = false;
 
   AppController({
     SettingsService? storage,
@@ -542,6 +543,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
 
     unawaited(_syncEventNotifications());
+    unawaited(_maybeAutoCheckForUpdates());
 
     if (_session != null && _session!.isAuthenticated && !_session!.isDemo) {
       unawaited(refreshAll());
@@ -1159,7 +1161,20 @@ class AppController extends ChangeNotifier {
     await logout(); // Wipe the session before removing its unlock barrier.
   }
 
-  // ---------------- GITHUB RELEASES AUTO-UPDATER STUB ----------------
+  // ---------------- GITHUB RELEASES AUTO-UPDATER ----------------
+
+  /// Silent one-shot availability check on cold start (best effort; result is
+  /// surfaced on Profile → Обновления приложения, zero UI blockers).
+  Future<void> _maybeAutoCheckForUpdates() async {
+    if (_updateAutoCheckRan || !_settings.autoCheckUpdates) return;
+    if (_session != null && _session!.isDemo) return; // demo — не ходим в сеть.
+    _updateAutoCheckRan = true;
+    try {
+      await checkForAppUpdates();
+    } catch (_) {
+      // Network/parse problems must never disturb startup.
+    }
+  }
 
   Future<UpdateCheckResult> checkForAppUpdates() async {
     final res = await _updater.checkForUpdates(
