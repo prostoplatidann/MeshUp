@@ -125,6 +125,7 @@ jobs:
           path: release_out/MEShUp-android-release.apk
           if-no-files-found: error
           compression-level: 1
+          retention-days: 14
 
   # The APK above is a build artifact, not a published release. Never tag or
   # publish a release unless both the Dart checks and the APK job succeeded.
