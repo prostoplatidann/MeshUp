@@ -155,8 +155,8 @@ jobs:
           if ! "$signer" verify --verbose --print-certs "$apk" > /tmp/verify.out 2>&1; then
             echo "VERIFY_FAILED"; cat /tmp/verify.out; exit 1
           fi
-          grep -E 'Signer #1 certificate (SHA-256 digest|SHA-256 fingerprint)' /tmp/verify.out || true
-          actual=$(awk '/Signer #1 certificate SHA-256 digest:/{print $NF}' /tmp/verify.out)
+          echo "--- verify.out ---"; cat /tmp/verify.out
+          actual=$(grep -E 'SHA-256 (digest|fingerprint)' /tmp/verify.out | tr -d ':' | awk '{ for (i=1;i<=NF;i++) if ($i ~ /^[0-9a-fA-F]{64}$/) { print $i; exit } }')
           echo "actual_cert_sha256=$actual"
           echo "expected_cert_sha256=$CERT_SHA256"
           [[ "$actual" =~ ^[[:xdigit:]]{64}$ && "${actual,,}" = "${CERT_SHA256,,}" ]] || { echo "DIGEST_MISMATCH"; exit 1; }
