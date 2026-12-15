@@ -144,10 +144,14 @@ jobs:
           ks=$(mktemp)
           trap 'rm -f "$ks"' EXIT
           printf '%s' "$KEYSTORE" | base64 -d > "$ks"
+          echo "keystore_decoded_bytes=$(wc -c < "$ks")"
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          echo "apksigner=$signer"
           apk=release_out/MEShUp-android-release.apk
           "$signer" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS "$apk"
           actual=$("$signer" verify --verbose --print-certs "$apk" | awk '/Signer #1 certificate SHA-256 digest:/{print $NF}')
+          echo "actual_cert_sha256=$actual"
+          echo "expected_cert_sha256=$CERT_SHA256"
           [[ "$actual" =~ ^[[:xdigit:]]{64}$ && "${actual,,}" = "${CERT_SHA256,,}" ]]
           sha256sum "$apk" | sed 's@release_out/@@' > "$apk.sha256"
       - name: Attest signed APK
