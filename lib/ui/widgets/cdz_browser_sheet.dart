@@ -150,6 +150,10 @@ class NativeWebFallbackFooter extends StatelessWidget {
             padding: const EdgeInsets.only(top: 14),
             child: Center(
                 child: TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor:
+                    Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
               onPressed: () async {
                 await openMeshSectionUrl(context, ctrl, title: 'Веб-версия МЭШ', url: url);
                 if (context.mounted) await onReturn?.call();

@@ -193,6 +193,8 @@ class AppController extends ChangeNotifier {
   bool _isPreloadingCache = false;
   bool _isOfflineBanner = false;
   bool _authExpiredNotice = false;
+  /// Deduplicates concurrent `/v2/token/refresh` calls (startup, resume, 401 retry).
+  Future<bool>? _renewInFlight;
   int _lastSyncedAtMs = 0;
   int _cacheSizeBytes = 0;
   String? _scheduleError;
@@ -1136,6 +1138,9 @@ class AppController extends ChangeNotifier {
 
   void handleLifecycleResumed() {
     unawaited(refreshNotificationPermission());
+    // Returning to the app is a cheap moment to top up a nearly expired token,
+    // so the 2-day MESH session does not lapse while the app sits in the background.
+    if (isAuthenticated && !isDemo) unawaited(renewSessionToken());
     if (!_isPinEnabled || !isAuthenticated || _suppressLifecycleLock) return;
     final paused = _pausedAtMs;
     _pausedAtMs = null;
@@ -1383,12 +1388,68 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Renews the MESH `aupd_token` in place with the same request the official
+  /// web client sends (`GET /v2/token/refresh`). A MESH token lives ~2 days, so
+  /// renewing shortly before it lapses keeps the user signed in without a new
+  /// login. Returns `true` when a fresh token was stored.
+  ///
+  /// [force] skips the "expires soon" check (used after a real 401).
+  Future<bool> renewSessionToken({bool force = false}) {
+    final pending = _renewInFlight;
+    if (pending != null) return pending;
+    final future = _renewSessionToken(force: force);
+    _renewInFlight = future;
+    return future.whenComplete(() => _renewInFlight = null);
+  }
+
+  Future<bool> _renewSessionToken({required bool force}) async {
+    final s = _session;
+    if (s == null || s.isDemo || s.token.isEmpty) return false;
+    final exp = s.jwtExpiry;
+    final expiresSoon =
+        exp != null && exp.difference(DateTime.now()) < const Duration(hours: 12);
+    if (!force && !expiresSoon) return false;
+
+    final renewed = await _api.refreshSessionToken(s);
+    if (renewed == null) return false;
+    if (_session?.token != s.token) return false; // session changed meanwhile
+    _session = renewed;
+    await _storage.saveSession(renewed);
+    unawaited(NativeBridge.syncSessionCookies(
+      token: renewed.token,
+      cookieHeader: renewed.cookieHeader,
+    ));
+    return true;
+  }
+
   /// Confirms with `/profile` before showing an expired-session warning so that
   /// isolated sub-service errors never trigger a false auth banner.
   Future<void> _handlePotentialAuthError(MeshApiException e) async {
     final s = _session;
     if (s == null || s.isDemo) return;
     if (!e.isUnauthorized) return;
+
+    // Most 401s are just the 2-day token running out: renew it and confirm the
+    // fresh token with `/profile` before alarming the user. One renew, one
+    // check — a token MESH keeps rejecting still ends in the banner, no loop.
+    if (!s.isDemo && s.token.isNotEmpty) {
+      final renewed = await _api.refreshSessionToken(s);
+      if (renewed != null && _session?.token == s.token) {
+        if (await _api.verifySessionAlive(renewed)) {
+          _session = renewed;
+          await _storage.saveSession(renewed);
+          unawaited(NativeBridge.syncSessionCookies(
+            token: renewed.token,
+            cookieHeader: renewed.cookieHeader,
+          ));
+          _authExpiredNotice = false;
+          notifyListeners();
+          unawaited(refreshAll());
+          return;
+        }
+      }
+    }
+
     final alive = await _api.verifySessionAlive(s);
     if (!alive && _session?.token == s.token) {
       _authExpiredNotice = true;
@@ -1397,13 +1458,18 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> refreshAll({bool skipProfileReload = false}) async {
-    final s = _session;
-    if (s == null || !s.isAuthenticated) return;
-    if (s.isDemo) {
+    final loaded = _session;
+    if (loaded == null || !loaded.isAuthenticated) return;
+    if (loaded.isDemo) {
       _populateDemoData(_selectedDate);
       notifyListeners();
       return;
     }
+
+    // Renew a nearly expired token first, so this sync does not run into a 401.
+    await renewSessionToken();
+    final s = _session;
+    if (s == null || !s.isAuthenticated || s.isDemo) return;
 
     var epoch = _nativeEpoch;
     _isLoading = true;
