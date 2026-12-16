@@ -174,15 +174,14 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                 (_tabIndex + (side == SwipeSide.left ? 1 : -1)).clamp(0, 1)),
             child: Column(
             children: [
-              // Clean 3-segment switcher: Актуальные | Результаты | Награды
+              // Quiet tonal 2-segment switcher: Актуальные | Результаты
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
                 child: Container(
-                  padding: const EdgeInsets.all(3.5),
+                  padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: cs.surfaceContainer,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: cs.outlineVariant),
+                    color: cs.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
                     children: [
@@ -889,13 +888,13 @@ class _TopTabChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Material(
-      color: selected ? cs.primaryContainer : Colors.transparent,
-      borderRadius: BorderRadius.circular(11),
+      color: selected ? cs.surfaceContainerHighest : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8.5),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9.5),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -920,8 +919,9 @@ class _TopTabChip extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
+                    fontFamily: MeshFonts.body,
                     fontSize: 12.5,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     color: selected ? cs.primary : cs.onSurfaceVariant,
                   ),
                 ),
@@ -931,8 +931,9 @@ class _TopTabChip extends StatelessWidget {
                 Text(
                   badge!,
                   style: TextStyle(
+                    fontFamily: MeshFonts.mono,
                     fontSize: 11,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w500,
                     color: selected
                         ? cs.primary
                         : cs.onSurfaceVariant.withValues(alpha: 0.78),

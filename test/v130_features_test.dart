@@ -277,9 +277,9 @@ void main() {
         return http.Response(
           jsonEncode([
             {
-              'tag_name': 'v1.8.0-rc1',
+              'tag_name': 'v1.9.0-rc1',
               'body': 'Пререлиз\nSHA256: 1111111111111111111111111111111111111111111111111111111111111111',
-              'html_url': 'https://github.com/prostoplatidann/MeshUp/releases/tag/v1.8.0-rc1',
+              'html_url': 'https://github.com/prostoplatidann/MeshUp/releases/tag/v1.9.0-rc1',
               'prerelease': true,
               'draft': false,
               'assets': [],
@@ -294,7 +294,7 @@ void main() {
         channel: 'beta',
       );
       expect(res.status, UpdateCheckStatus.updateAvailable);
-      expect(res.release?.version, '1.8.0-rc1');
+      expect(res.release?.version, '1.9.0-rc1');
     });
 
     test('reports upToDate when release is not newer (mock http)', () async {

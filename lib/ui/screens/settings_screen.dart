@@ -552,10 +552,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           child: Text(
                             prof?.initials ?? 'М',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 19,
                               fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                              color: cs.onPrimary,
                             ),
                           ),
                         ),
@@ -770,7 +770,7 @@ class AccountDetailsPage extends StatelessWidget {
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(ctx).colorScheme.error,
-              foregroundColor: Colors.white,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Выйти'),
@@ -914,8 +914,9 @@ class AccountDetailsPage extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w800,
-                                  color:
-                                      selected ? Colors.white : cs.onSurface,
+                                  color: selected
+                                      ? cs.onPrimary
+                                      : cs.onSurface,
                                 ),
                               ),
                             ),
@@ -1266,10 +1267,10 @@ class AppearanceSettingsPage extends StatelessWidget {
                                     : null,
                               ),
                               child: active
-                                  ? const Icon(
+                                  ? Icon(
                                       Icons.check_rounded,
                                       size: 18,
-                                      color: Colors.white,
+                                      color: MeshTheme.onColor(color),
                                     )
                                   : null,
                             ),

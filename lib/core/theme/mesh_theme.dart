@@ -3,6 +3,13 @@ import 'package:flutter/services.dart';
 import '../models/app_settings.dart';
 import '../models/mesh_models.dart';
 
+/// Design-system typography families bundled in `assets/fonts`.
+class MeshFonts {
+  static const String display = 'Manrope';
+  static const String body = 'Inter';
+  static const String mono = 'IBM Plex Mono';
+}
+
 class MeshPalette {
   final ThemePresetId id;
   final String label;
@@ -15,6 +22,8 @@ class MeshPalette {
   final Color textPrimary;
   final Color textSecondary;
   final Color defaultAccent;
+  final Color secondary;
+  final Color tertiary;
 
   const MeshPalette({
     required this.id,
@@ -28,6 +37,8 @@ class MeshPalette {
     required this.textPrimary,
     required this.textSecondary,
     required this.defaultAccent,
+    required this.secondary,
+    required this.tertiary,
   });
 }
 
@@ -48,154 +59,172 @@ class MarkVisualStyle {
 }
 
 class MeshTheme {
-  static const Color markFive = Color(0xFF10B981);
-  static const Color markThree = Color(0xFFF59E0B);
-  static const Color markTwo = Color(0xFFEF4444);
+  // Calm, warm status tones shared by both day and night surfaces.
+  static const Color markFive = Color(0xFF8FC79A);
+  static const Color markThree = Color(0xFFE7B874);
+  static const Color markTwo = Color(0xFFE98989);
 
-  /// Soft periwinkle frame used to outline «today / tomorrow» day blocks
-  /// (matches official dark MESH diary aesthetic).
-  static const Color defaultDarkFrame = Color(0xFF7B8BF5);
-  static const Color defaultLightFrame = Color(0xFF4F6EF7);
+  static const Color inkOnLight = Color(0xFF181512);
+  static const Color paper = Color(0xFFF7F4EF);
+
+  /// Soft warm frame used to outline «today / tomorrow» day blocks.
+  static const Color defaultDarkFrame = Color(0xFFE7B874);
+  static const Color defaultLightFrame = Color(0xFF95002A);
 
   static const Map<ThemePresetId, MeshPalette> presets = {
     ThemePresetId.coal: MeshPalette(
       id: ThemePresetId.coal,
-      label: 'Угольный',
+      label: 'Тёплый уголь',
       brightness: Brightness.dark,
-      bg: Color(0xFF0B0C0F),
-      surface1: Color(0xFF17191F),
-      surface2: Color(0xFF22252E),
-      surface3: Color(0xFF2E323E),
-      border: Color(0xFF2A2E39),
-      textPrimary: Color(0xFFF3F4F6),
-      textSecondary: Color(0xFF9CA3AF),
-      defaultAccent: Color(0xFF3B6EF6),
+      bg: Color(0xFF141210),
+      surface1: Color(0xFF26221F),
+      surface2: Color(0xFF302B27),
+      surface3: Color(0xFF3D3732),
+      border: Color(0xFF2D2824),
+      textPrimary: Color(0xFFF5F2EC),
+      textSecondary: Color(0xFFA8A096),
+      defaultAccent: Color(0xFFF7F4EF),
+      secondary: Color(0xFFE7B874),
+      tertiary: Color(0xFF9CC5A1),
     ),
     ThemePresetId.graphite: MeshPalette(
       id: ThemePresetId.graphite,
       label: 'Графит',
       brightness: Brightness.dark,
-      bg: Color(0xFF12141A),
-      surface1: Color(0xFF1D2028),
-      surface2: Color(0xFF282C37),
-      surface3: Color(0xFF343947),
-      border: Color(0xFF323745),
-      textPrimary: Color(0xFFF3F4F6),
-      textSecondary: Color(0xFFA3AAB8),
-      defaultAccent: Color(0xFF5578EE),
+      bg: Color(0xFF0F1012),
+      surface1: Color(0xFF1B1D20),
+      surface2: Color(0xFF25282C),
+      surface3: Color(0xFF303439),
+      border: Color(0xFF2B2E33),
+      textPrimary: Color(0xFFF3F3F1),
+      textSecondary: Color(0xFFA2A7AE),
+      defaultAccent: Color(0xFFE8E2D8),
+      secondary: Color(0xFFD6A96C),
+      tertiary: Color(0xFF93B9A0),
     ),
     ThemePresetId.midnight: MeshPalette(
       id: ThemePresetId.midnight,
       label: 'Полночь',
       brightness: Brightness.dark,
-      bg: Color(0xFF0A1020),
-      surface1: Color(0xFF131B2E),
-      surface2: Color(0xFF1C2740),
-      surface3: Color(0xFF273554),
-      border: Color(0xFF283655),
-      textPrimary: Color(0xFFF1F5F9),
-      textSecondary: Color(0xFF94A3B8),
-      defaultAccent: Color(0xFF5C7CFA),
+      bg: Color(0xFF0A101E),
+      surface1: Color(0xFF151D30),
+      surface2: Color(0xFF1F2940),
+      surface3: Color(0xFF2A3652),
+      border: Color(0xFF25304A),
+      textPrimary: Color(0xFFF0F5FB),
+      textSecondary: Color(0xFF98A8BF),
+      defaultAccent: Color(0xFFBFD0F2),
+      secondary: Color(0xFFD9B37A),
+      tertiary: Color(0xFF9BC6B4),
     ),
     ThemePresetId.amoled: MeshPalette(
       id: ThemePresetId.amoled,
       label: 'AMOLED',
       brightness: Brightness.dark,
       bg: Color(0xFF000000),
-      surface1: Color(0xFF111216),
-      surface2: Color(0xFF1B1D23),
-      surface3: Color(0xFF262932),
-      border: Color(0xFF262932),
-      textPrimary: Color(0xFFF4F4F5),
-      textSecondary: Color(0xFFA1A1AA),
-      defaultAccent: Color(0xFF4F74F3),
+      surface1: Color(0xFF12100E),
+      surface2: Color(0xFF1C1916),
+      surface3: Color(0xFF282420),
+      border: Color(0xFF24201C),
+      textPrimary: Color(0xFFF5F2EC),
+      textSecondary: Color(0xFFA39B91),
+      defaultAccent: Color(0xFFE7B874),
+      secondary: Color(0xFFE7B874),
+      tertiary: Color(0xFF9CC5A1),
     ),
     ThemePresetId.warm: MeshPalette(
       id: ThemePresetId.warm,
       label: 'Тёплый сланец',
       brightness: Brightness.dark,
-      bg: Color(0xFF131110),
-      surface1: Color(0xFF1F1C19),
-      surface2: Color(0xFF2B2723),
-      surface3: Color(0xFF38332E),
-      border: Color(0xFF38332E),
-      textPrimary: Color(0xFFF5F3F0),
-      textSecondary: Color(0xFFB0A89F),
-      defaultAccent: Color(0xFF7C6CF0),
+      bg: Color(0xFF17130F),
+      surface1: Color(0xFF241E18),
+      surface2: Color(0xFF30271E),
+      surface3: Color(0xFF3D3227),
+      border: Color(0xFF3A2F23),
+      textPrimary: Color(0xFFF7F0E5),
+      textSecondary: Color(0xFFBFB1A0),
+      defaultAccent: Color(0xFFF0D2A4),
+      secondary: Color(0xFFE7B874),
+      tertiary: Color(0xFFA9C9A4),
     ),
     ThemePresetId.light: MeshPalette(
       id: ThemePresetId.light,
       label: 'Светлая МЭШ',
       brightness: Brightness.light,
-      bg: Color(0xFFF2F4F8),
+      bg: Color(0xFFFAFAFA),
       surface1: Color(0xFFFFFFFF),
-      surface2: Color(0xFFF0F3F8),
-      surface3: Color(0xFFE4E9F2),
-      border: Color(0xFFE2E7F0),
-      textPrimary: Color(0xFF111827),
-      textSecondary: Color(0xFF64748B),
-      defaultAccent: Color(0xFF2563EB),
+      surface2: Color(0xFFF4F4F5),
+      surface3: Color(0xFFE4E4E7),
+      border: Color(0xFFE4E4E7),
+      textPrimary: Color(0xFF18181B),
+      textSecondary: Color(0xFF52525B),
+      defaultAccent: Color(0xFF95002A),
+      secondary: Color(0xFF006A63),
+      tertiary: Color(0xFF2F6E4F),
     ),
   };
 
+  /// Curated accent swatches tuned for the warm dark surfaces. In light mode
+  /// [buildTheme] automatically deepens light accents so contrast is preserved.
   static const List<Color> accentSwatches = [
-    Color(0xFF2563EB),
-    Color(0xFF3B6EF6),
-    Color(0xFF5C7CFA),
-    Color(0xFF7C6CF0),
-    Color(0xFF8B5CF6),
-    Color(0xFF10B981),
-    Color(0xFF06B6D4),
-    Color(0xFFF59E0B),
-    Color(0xFFEF4444),
+    Color(0xFFF7F4EF), // warm cream
+    Color(0xFFE7B874), // honey amber
+    Color(0xFF9CC5A1), // sage
+    Color(0xFF8FB9E8), // sky
+    Color(0xFFB9A6E8), // lilac
+    Color(0xFFE9A48F), // peach
+    Color(0xFFE9A2B4), // rose
+    Color(0xFF8FD1C0), // mint
+    Color(0xFFD7C2A0), // sand
+    Color(0xFF6F93F2), // classic blue
   ];
 
   /// Curated dark-mode card/block fill colors.
   static const List<Color> darkBlockFillSwatches = [
-    Color(0xFF141519),
-    Color(0xFF191B20),
-    Color(0xFF1E2128),
-    Color(0xFF23262F),
-    Color(0xFF151E30),
-    Color(0xFF1B1929),
-    Color(0xFF152220),
-    Color(0xFF231E1B),
+    Color(0xFF26221F),
+    Color(0xFF1D1A18),
+    Color(0xFF2B2520),
+    Color(0xFF302418),
+    Color(0xFF1E2B22),
+    Color(0xFF1D2633),
+    Color(0xFF2A2229),
+    Color(0xFF322A24),
   ];
 
   /// Curated light-mode card/block fill colors.
   static const List<Color> lightBlockFillSwatches = [
     Color(0xFFFFFFFF),
-    Color(0xFFF8FAFC),
-    Color(0xFFF1F5F9),
-    Color(0xFFEEF2FF),
-    Color(0xFFECFDF5),
-    Color(0xFFFFFBEB),
-    Color(0xFFFAF5FF),
-    Color(0xFFFDF2F8),
+    Color(0xFFF4F4F5),
+    Color(0xFFFAF5F4),
+    Color(0xFFFFF4E5),
+    Color(0xFFF1F7F2),
+    Color(0xFFEEF4FA),
+    Color(0xFFF6F0FA),
+    Color(0xFFFDF2F4),
   ];
 
   /// Curated regular block border swatches.
   static const List<Color> blockBorderSwatches = [
-    Color(0xFF2A2E39),
-    Color(0xFF3A4050),
-    Color(0xFF4B5563),
-    Color(0xFF3B4F7A),
-    Color(0xFF4C3D75),
-    Color(0xFF2B5B52),
+    Color(0xFF2D2824),
+    Color(0xFF3D3732),
+    Color(0xFF4A423B),
     Color(0xFF6B5335),
+    Color(0xFF2B5B52),
+    Color(0xFF4C3D75),
+    Color(0xFF3B4F7A),
     Color(0xFFCBD5E1),
   ];
 
   /// Curated highlight frame swatches for today's marks / assignments blocks.
   static const List<Color> frameSwatches = [
-    Color(0xFF7B8BF5), // MESH calm periwinkle
-    Color(0xFF3B6EF6), // Classic blue
-    Color(0xFF38BDF8), // Sky
-    Color(0xFF8B5CF6), // Violet
-    Color(0xFF10B981), // Emerald
-    Color(0xFF14B8A6), // Teal
-    Color(0xFFF59E0B), // Amber
-    Color(0xFFF43F5E), // Rose
+    Color(0xFFE7B874), // honey amber
+    Color(0xFF9CC5A1), // sage
+    Color(0xFF8FB9E8), // sky
+    Color(0xFFB9A6E8), // lilac
+    Color(0xFFE98989), // coral
+    Color(0xFFE9A2B4), // rose
+    Color(0xFF8FD1C0), // mint
+    Color(0xFFF7F4EF), // warm cream
   ];
 
   static MeshPalette paletteFor(AppSettings settings) =>
@@ -349,123 +378,364 @@ class MeshTheme {
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-      systemNavigationBarColor: p.surface1,
+      systemNavigationBarColor: p.bg,
       systemNavigationBarIconBrightness:
           isDark ? Brightness.light : Brightness.dark,
     );
   }
 
+  /// Text/icon color that stays readable on top of [background].
+  static Color onColor(Color background) =>
+      background.computeLuminance() > 0.35 ? inkOnLight : Colors.white;
+
+  /// Keeps user-selected accents readable against the active surface.
+  static Color accessibleAccent(Color accent, Brightness brightness) {
+    final lum = accent.computeLuminance();
+    if (brightness == Brightness.dark) {
+      if (lum >= 0.26) return accent;
+      return Color.lerp(accent, Colors.white, 0.42) ?? accent;
+    }
+    if (lum <= 0.22) return accent;
+    return Color.lerp(accent, Colors.black, 0.52) ?? accent;
+  }
+
+  static TextTheme _textTheme(MeshPalette p) {
+    final primary = p.textPrimary;
+    final secondary = p.textSecondary;
+    TextStyle display(double size, double height, FontWeight weight,
+            double letterSpacing) =>
+        TextStyle(
+          fontFamily: MeshFonts.display,
+          fontSize: size,
+          height: height / size,
+          fontWeight: weight,
+          letterSpacing: letterSpacing,
+          color: primary,
+        );
+    TextStyle body(double size, double height, FontWeight weight,
+            Color color, [double letterSpacing = 0]) =>
+        TextStyle(
+          fontFamily: MeshFonts.body,
+          fontSize: size,
+          height: height / size,
+          fontWeight: weight,
+          letterSpacing: letterSpacing,
+          color: color,
+        );
+
+    return TextTheme(
+      displayLarge: display(36, 42, FontWeight.w800, -0.5),
+      displayMedium: display(32, 38, FontWeight.w800, -0.4),
+      displaySmall: display(28, 34, FontWeight.w800, -0.4),
+      headlineLarge: display(24, 30, FontWeight.w700, -0.3),
+      headlineMedium: display(20, 26, FontWeight.w700, -0.2),
+      headlineSmall: display(18, 24, FontWeight.w700, -0.1),
+      titleLarge: display(17, 22, FontWeight.w700, -0.1),
+      titleMedium: display(15, 20, FontWeight.w700, 0),
+      titleSmall: display(14, 18, FontWeight.w600, 0),
+      bodyLarge: body(15, 22, FontWeight.w400, primary),
+      bodyMedium: body(14, 20, FontWeight.w400, primary),
+      bodySmall: body(12, 16, FontWeight.w400, secondary, 0.1),
+      labelLarge: body(14, 18, FontWeight.w600, primary),
+      labelMedium: body(12, 16, FontWeight.w600, secondary, 0.2),
+      labelSmall: body(11, 14, FontWeight.w600, secondary, 0.3),
+    );
+  }
+
   static ThemeData buildTheme(AppSettings settings) {
     final p = paletteFor(settings);
-    final accent = accentFor(settings);
     final isDark = p.brightness == Brightness.dark;
     final radius = settings.cardRadius.clamp(10.0, 26.0);
 
+    final accentRaw = accentFor(settings);
+    final accent = accessibleAccent(accentRaw, p.brightness);
+    final onAccent = onColor(accent);
+    final secondary = p.secondary;
+    final onSecondary = onColor(secondary);
+    final tertiary = p.tertiary;
+    final onTertiary = onColor(tertiary);
+    final error = isDark ? const Color(0xFFFCA5A5) : const Color(0xFFBA1A1A);
+    final onError = isDark ? const Color(0xFF450A0A) : Colors.white;
+
     final blockFill = blockFillFor(settings);
     final blockBorder = blockBorderFor(settings);
+    final outline = blockBorder.a == 0 ? p.border : blockBorder;
+    final surfaceHigh =
+        Color.lerp(blockFill, p.surface3, 0.45) ?? p.surface2;
 
     final scheme = ColorScheme(
       brightness: p.brightness,
       primary: accent,
-      onPrimary: Colors.white,
-      primaryContainer: accent.withValues(alpha: isDark ? 0.20 : 0.12),
-      onPrimaryContainer: isDark ? Colors.white : accent,
-      secondary: const Color(0xFF8B5CF6),
-      onSecondary: Colors.white,
-      secondaryContainer:
-          const Color(0xFF8B5CF6).withValues(alpha: isDark ? 0.20 : 0.11),
-      onSecondaryContainer:
-          isDark ? const Color(0xFFDDD6FE) : const Color(0xFF5B21B6),
-      tertiary: markFive,
-      onTertiary: Colors.white,
-      error: markTwo,
-      onError: Colors.white,
+      onPrimary: onAccent,
+      primaryContainer: accent.withValues(alpha: isDark ? 0.18 : 0.11),
+      onPrimaryContainer: accent,
+      secondary: secondary,
+      onSecondary: onSecondary,
+      secondaryContainer: secondary.withValues(alpha: isDark ? 0.18 : 0.12),
+      onSecondaryContainer: isDark ? Color.lerp(secondary, Colors.white, 0.35)! : secondary,
+      tertiary: tertiary,
+      onTertiary: onTertiary,
+      error: error,
+      onError: onError,
       surface: p.bg,
       onSurface: p.textPrimary,
       onSurfaceVariant: p.textSecondary,
-      surfaceContainerLowest: p.bg,
+      surfaceContainerLowest: isDark
+          ? (p.id == ThemePresetId.amoled ? Colors.black : p.bg)
+          : p.bg,
       surfaceContainerLow: blockFill,
       surfaceContainer: blockFill,
-      surfaceContainerHigh: Color.lerp(blockFill, p.surface3, 0.45) ?? p.surface2,
+      surfaceContainerHigh: surfaceHigh,
       surfaceContainerHighest: p.surface3,
-      outline: blockBorder.a == 0 ? p.border : blockBorder,
-      outlineVariant: p.border.withValues(alpha: 0.6),
+      outline: outline,
+      outlineVariant: p.border.withValues(alpha: isDark ? 0.85 : 0.9),
+    );
+
+    final textTheme = _textTheme(p);
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
+    final buttonText = TextStyle(
+      fontFamily: MeshFonts.body,
+      fontSize: 14.5,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.1,
     );
 
     return ThemeData(
       useMaterial3: true,
       brightness: p.brightness,
+      fontFamily: MeshFonts.body,
       colorScheme: scheme,
       scaffoldBackgroundColor: p.bg,
+      textTheme: textTheme,
+      primaryTextTheme: textTheme.apply(
+        bodyColor: p.textPrimary,
+        displayColor: p.textPrimary,
+      ),
+      iconTheme: IconThemeData(color: p.textSecondary, size: 22),
       appBarTheme: AppBarTheme(
-        backgroundColor: p.surface1,
+        backgroundColor: p.bg,
         foregroundColor: p.textPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
+        toolbarHeight: 60,
+        titleSpacing: 16,
+        titleTextStyle: TextStyle(
+          fontFamily: MeshFonts.display,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+          color: p.textPrimary,
+        ),
         systemOverlayStyle: overlayStyleFor(settings),
       ),
       cardTheme: CardThemeData(
         color: blockFill,
         elevation: 0,
         margin: EdgeInsets.zero,
+        surfaceTintColor: Colors.transparent,
         shape: blockShape(settings),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: p.surface1,
+        backgroundColor: p.surface2,
         surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          fontFamily: MeshFonts.display,
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+          color: p.textPrimary,
+        ),
+        contentTextStyle: TextStyle(
+          fontFamily: MeshFonts.body,
+          fontSize: 14,
+          height: 1.45,
+          color: p.textSecondary,
+        ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radius + 2),
+          borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: p.border),
         ),
       ),
-      tabBarTheme: TabBarThemeData(
-        labelColor: accent,
-        unselectedLabelColor: p.textSecondary,
-        indicatorColor: accent,
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        height: 66,
+      bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: p.surface1,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: accent.withValues(alpha: isDark ? 0.18 : 0.12),
+        modalBackgroundColor: p.surface1,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(radius + 2)),
+          side: BorderSide(color: p.border),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: p.surface2,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: p.border),
+        ),
+        textStyle: TextStyle(
+          fontFamily: MeshFonts.body,
+          fontSize: 14,
+          color: p.textPrimary,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: accent,
+          foregroundColor: onAccent,
+          disabledBackgroundColor: p.surface2,
+          disabledForegroundColor: p.textSecondary,
+          minimumSize: const Size(64, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          shape: buttonShape,
+          textStyle: buttonText.copyWith(fontFamily: MeshFonts.display, fontWeight: FontWeight.w700),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: p.textPrimary,
+          side: BorderSide(color: p.border),
+          minimumSize: const Size(64, 46),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          shape: buttonShape,
+          textStyle: buttonText,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: accent,
+          shape: buttonShape,
+          textStyle: buttonText,
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: p.surface1,
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        hintStyle: TextStyle(color: p.textSecondary, fontSize: 14),
+        labelStyle: TextStyle(color: p.textSecondary),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: p.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: p.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: accent, width: 1.5),
+        ),
+      ),
+      dividerTheme: DividerThemeData(color: p.border, thickness: 1),
+      listTileTheme: ListTileThemeData(
+        iconColor: p.textSecondary,
+        textColor: p.textPrimary,
+        subtitleTextStyle: TextStyle(
+          fontFamily: MeshFonts.body,
+          fontSize: 12.5,
+          color: p.textSecondary,
+        ),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: p.textPrimary,
+        unselectedLabelColor: p.textSecondary,
+        indicatorColor: accent,
+        dividerColor: p.border,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        height: 68,
+        backgroundColor: isDark ? (p.id == ThemePresetId.amoled ? Colors.black : p.bg) : p.surface1,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: Colors.transparent,
         labelBehavior: settings.showNavLabels
             ? NavigationDestinationLabelBehavior.alwaysShow
             : NavigationDestinationLabelBehavior.onlyShowSelected,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return TextStyle(
+            fontFamily: MeshFonts.body,
             fontSize: 11.5,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? accent : p.textSecondary,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? p.textPrimary : p.textSecondary,
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
             size: 23,
-            color: selected ? accent : p.textSecondary,
+            color: selected ? p.textPrimary : p.textSecondary,
           );
         }),
       ),
-      bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: p.surface1,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(radius + 6)),
-        ),
-      ),
       chipTheme: ChipThemeData(
         backgroundColor: p.surface1,
-        selectedColor: accent.withValues(alpha: isDark ? 0.22 : 0.14),
+        selectedColor: p.surface3,
+        disabledColor: p.surface2,
         side: BorderSide(color: p.border),
-        labelStyle: TextStyle(color: p.textPrimary, fontSize: 13),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        labelStyle: TextStyle(
+          fontFamily: MeshFonts.body,
+          color: p.textPrimary,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+        secondaryLabelStyle: TextStyle(
+          fontFamily: MeshFonts.body,
+          color: p.textPrimary,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+        checkmarkColor: accent,
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       ),
-      dividerTheme: DividerThemeData(color: p.border, thickness: 1),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          visualDensity: VisualDensity.compact,
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+          ),
+          side: WidgetStatePropertyAll(BorderSide(color: p.border)),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? p.surface3
+                : Colors.transparent,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? p.textPrimary
+                : p.textSecondary,
+          ),
+          textStyle: WidgetStatePropertyAll(
+            TextStyle(
+              fontFamily: MeshFonts.body,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          ),
+        ),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: accent,
+        linearTrackColor: p.surface2,
+        circularTrackColor: p.surface2,
+      ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: isDark ? p.surface2 : const Color(0xFF1E293B),
-        contentTextStyle: const TextStyle(color: Colors.white),
+        backgroundColor: isDark ? p.surface3 : const Color(0xFF18181B),
+        contentTextStyle: TextStyle(
+          fontFamily: MeshFonts.body,
+          color: isDark ? p.textPrimary : Colors.white,
+          fontSize: 13.5,
+        ),
+        actionTextColor: isDark ? secondary : const Color(0xFFF6DFBE),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),

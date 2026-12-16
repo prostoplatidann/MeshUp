@@ -180,19 +180,13 @@ class _MarksScreenState extends State<MarksScreen> {
       ),
       body: StudioHost(ctrl:ctrl,area:'marks.${_mode.name}',onUnboundSwipe:(side)=>setState(()=>_mode=side==SwipeSide.left?_MarksTabMode.byDate:_MarksTabMode.bySubject),local:[if(_mode==_MarksTabMode.bySubject)StudioAction('tab.byDate','По датам',()=>setState(()=>_mode=_MarksTabMode.byDate),priority:98) else StudioAction('tab.bySubject','По предметам',()=>setState(()=>_mode=_MarksTabMode.bySubject),priority:98)],child:Column(
         children: [
-          // Official «Дневник МЭШ» dual-mode switch: По предметам | По датам
+          // Quiet tonal dual-mode switch: По предметам | По датам
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerLow,
-              border: Border(bottom: BorderSide(color: cs.outline, width: 1)),
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            color: cs.surface,
             child: SegmentedButton<_MarksTabMode>(
               showSelectedIcon: false,
-              style: const ButtonStyle(
-                visualDensity: VisualDensity.compact,
-              ),
               segments: const [
                 ButtonSegment(
                   value: _MarksTabMode.bySubject,
@@ -1321,10 +1315,20 @@ class _MarksScreenState extends State<MarksScreen> {
   }
 
   Widget _periodChip(String key, String label) {
+    final cs = Theme.of(context).colorScheme;
+    final selected = _selectedPeriodKey == key;
     return ChoiceChip(
       visualDensity: VisualDensity.compact,
-      label: Text(label, style: const TextStyle(fontSize: 12.5)),
-      selected: _selectedPeriodKey == key,
+      showCheckmark: false,
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          color: selected ? cs.primary : cs.onSurfaceVariant,
+        ),
+      ),
+      selected: selected,
       onSelected: (_) => setState(() => _selectedPeriodKey = key),
     );
   }

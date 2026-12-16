@@ -236,12 +236,12 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ),
                     icon: _busy
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 18,
                             height: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.white,
+                              color: cs.onPrimary,
                             ),
                           )
                         : const Icon(Icons.login_rounded),
