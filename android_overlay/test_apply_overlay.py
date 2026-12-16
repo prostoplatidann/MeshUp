@@ -32,3 +32,64 @@ class GradleOverlayTest(unittest.TestCase):
                         self.assertEqual('abiFilters.add("armeabi-v7a")' in result, ref.startswith('refs/tags/'))
                         self.assertNotIn('x86', result)
                         self.assertEqual('minifyenabled' in result.lower(), ref.startswith('refs/heads/'))
+                        self.assertIn('xms-wearable-lib_1.4_release.aar', result)
+                        self.assertEqual(result.count('xms-wearable-lib_1.4_release.aar'), 1)
+
+
+class OverlayInstallTest(unittest.TestCase):
+    def test_kotlin_sources_and_watch_aar_installed(self):
+        overlay_dir = Path(__file__).resolve().parent
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            android = root / 'android'
+            with patch.object(overlay, 'ROOT', root), \
+                    patch.object(overlay, 'ANDROID_DIR', android), \
+                    patch.object(overlay, 'OVERLAY_DIR', overlay_dir):
+                overlay.install_kotlin_sources()
+                overlay.install_watch_libs()
+            kt_dir = android / 'app' / 'src' / 'main' / 'kotlin' / 'ru' / 'meshup' / 'meshup_app'
+            for name in ('MainActivity.kt', 'NotificationReceiver.kt', 'WatchSyncBridge.kt'):
+                target = kt_dir / name
+                self.assertTrue(target.exists(), name)
+                self.assertGreater(target.stat().st_size, 100)
+            policy = android / 'app' / 'src' / 'main' / 'java' / 'ru' / 'meshup' / 'meshup_app' / 'PinPenalty.java'
+            self.assertTrue(policy.exists())
+            aar = android / 'app' / 'libs' / 'xms-wearable-lib_1.4_release.aar'
+            self.assertTrue(aar.exists())
+            self.assertGreater(aar.stat().st_size, 10_000)
+            combined = (kt_dir / 'MainActivity.kt').read_text(encoding='utf-8') + \
+                (kt_dir / 'WatchSyncBridge.kt').read_text(encoding='utf-8')
+            self.assertIn('watchSendSchedule', combined)
+            self.assertIn('WatchSyncBridge', combined)
+
+    def test_manifest_watch_permission_and_idempotence(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            android = root / 'android'
+            manifest = android / 'app' / 'src' / 'main' / 'AndroidManifest.xml'
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                '    <application android:label="old">\n'
+                '    </application>\n'
+                '    <queries>\n'
+                '        <intent>\n'
+                '            <action android:name="android.intent.action.VIEW" />\n'
+                '            <data android:scheme="https" />\n'
+                '        </intent>\n'
+                '    </queries>\n'
+                '</manifest>\n',
+                encoding='utf-8',
+            )
+            with patch.object(overlay, 'ROOT', root), \
+                    patch.object(overlay, 'ANDROID_DIR', android), \
+                    patch.dict(os.environ, MESHUP_ID_SUFFIX=''):
+                overlay.patch_manifest()
+                first = manifest.read_text(encoding='utf-8')
+                overlay.patch_manifest()
+                second = manifest.read_text(encoding='utf-8')
+            self.assertEqual(first, second)
+            self.assertIn('android.permission.BLUETOOTH_CONNECT', second)
+            self.assertEqual(second.count('android.permission.BLUETOOTH_CONNECT'), 1)
+            self.assertIn('android:allowBackup="false"', second)
+            self.assertIn('МЭШап', second)

@@ -17,6 +17,7 @@ import '../core/services/demo_data.dart';
 import '../core/services/mesh_api_client.dart';
 import '../core/services/native_bridge.dart';
 import '../core/services/settings_service.dart';
+import '../core/services/watch_schedule_exporter.dart';
 import '../core/utils/date_utils.dart';
 import '../core/utils/filename_formatter.dart';
 import '../core/utils/virtual_marks_math.dart';
@@ -439,6 +440,34 @@ class AppController extends ChangeNotifier {
     }).toList();
   }
 
+  /// Payload for the Xiaomi Band 10 quick-app (7 days starting today).
+  Map<String, dynamic> buildWatchSchedulePayload({DateTime? now}) =>
+      WatchScheduleExporter.build(
+        now: now ?? DateTime.now(),
+        lessonsForDate: lessonsForDate,
+      );
+
+  /// Silently refreshes the copy kept by the Android interconnect bridge, so
+  /// the watch receives the latest data when it asks (`need_schedule`).
+  Future<void> syncWatchCache() async {
+    if (!isAuthenticated || isDemo) return;
+    try {
+      await NativeBridge.cacheWatchSchedule(
+        jsonEncode(buildWatchSchedulePayload()),
+      );
+    } catch (_) {}
+  }
+
+  /// Builds a fresh payload and pushes it to the watch via Android bridge.
+  Future<Map<String, dynamic>> sendWatchSchedule() async {
+    return NativeBridge.sendWatchSchedule(
+      jsonEncode(buildWatchSchedulePayload()),
+    );
+  }
+
+  Future<Map<String, dynamic>> watchSyncStatus() =>
+      NativeBridge.watchSyncStatus();
+
   List<CustomEvent> customEventsForDate(DateTime date) {
     final matches = _customEvents.where((e) => e.occursOn(date)).toList()
       ..sort((a, b) => a.startTime.compareTo(b.startTime));
@@ -544,6 +573,9 @@ class AppController extends ChangeNotifier {
 
     unawaited(_syncEventNotifications());
     unawaited(_maybeAutoCheckForUpdates());
+    if (_lessonsByDate.values.any((day) => day.isNotEmpty)) {
+      unawaited(syncWatchCache());
+    }
 
     if (_session != null && _session!.isAuthenticated && !_session!.isDemo) {
       unawaited(refreshAll());
@@ -1666,6 +1698,7 @@ class AppController extends ChangeNotifier {
       if (epoch == _nativeEpoch) {
         _isLoading = false;
         notifyListeners();
+        unawaited(syncWatchCache());
       }
     }
   }
@@ -1798,6 +1831,7 @@ class AppController extends ChangeNotifier {
 
       unawaited(_persistCache(markSyncedNow: true));
       unawaited(prefetchDayLessonDetails(MeshDateUtils.toIsoDate(anchor)));
+      unawaited(syncWatchCache());
     } on MeshApiException catch (e) {
       if (epoch != _nativeEpoch) return;
       if (MeshApiClient.isNetworkError(e)) {
@@ -1902,6 +1936,7 @@ class AppController extends ChangeNotifier {
       }
       if (anyUpdated) {
         unawaited(_persistCache());
+        unawaited(syncWatchCache());
       }
     } finally {
       if (epoch == _nativeEpoch) _prefetchingDays.remove(isoDate);
@@ -1932,6 +1967,7 @@ class AppController extends ChangeNotifier {
         dayList[idx] = rich;
         notifyListeners();
         unawaited(_persistCache());
+        unawaited(syncWatchCache());
       }
     }
     return rich;

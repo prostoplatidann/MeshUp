@@ -38,14 +38,15 @@ def patch_gradle() -> None:
             text,
             count=1,
         )
-        dep_block = (
-            "\ndependencies {\n"
-            '    implementation("androidx.biometric:biometric:1.1.0")\n'
-            '    implementation("androidx.core:core-ktx:1.13.1")\n'
-            "}\n"
-        )
+        dep_lines = []
         if "androidx.biometric:biometric" not in text:
-            text = text.rstrip() + "\n" + dep_block
+            dep_lines.append('    implementation("androidx.biometric:biometric:1.1.0")')
+        if "androidx.core:core-ktx" not in text:
+            dep_lines.append('    implementation("androidx.core:core-ktx:1.13.1")')
+        if "xms-wearable-lib_1.4_release.aar" not in text:
+            dep_lines.append('    implementation(files("libs/xms-wearable-lib_1.4_release.aar"))')
+        if dep_lines:
+            text = text.rstrip() + "\n\ndependencies {\n" + "\n".join(dep_lines) + "\n}\n"
     else:
         text = re.sub(
             r"minSdkVersion\s+(?:flutter\.minSdkVersion|\d+)",
@@ -53,14 +54,15 @@ def patch_gradle() -> None:
             text,
             count=1,
         )
-        dep_block = (
-            "\ndependencies {\n"
-            "    implementation 'androidx.biometric:biometric:1.1.0'\n"
-            "    implementation 'androidx.core:core-ktx:1.13.1'\n"
-            "}\n"
-        )
+        dep_lines = []
         if "androidx.biometric:biometric" not in text:
-            text = text.rstrip() + "\n" + dep_block
+            dep_lines.append("    implementation 'androidx.biometric:biometric:1.1.0'")
+        if "androidx.core:core-ktx" not in text:
+            dep_lines.append("    implementation 'androidx.core:core-ktx:1.13.1'")
+        if "xms-wearable-lib_1.4_release.aar" not in text:
+            dep_lines.append("    implementation files('libs/xms-wearable-lib_1.4_release.aar')")
+        if dep_lines:
+            text = text.rstrip() + "\n\ndependencies {\n" + "\n".join(dep_lines) + "\n}\n"
 
     # Both versions of the Flutter wrapper declare an android {} application block.
     if "// MEShUp: fast release" not in text:
@@ -175,6 +177,7 @@ def patch_manifest() -> None:
         "android.permission.USE_BIOMETRIC",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.BLUETOOTH_CONNECT",
     ):
         text = _ensure_permission(text, perm)
 
@@ -224,7 +227,7 @@ def patch_manifest() -> None:
 def install_kotlin_sources() -> None:
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "ru" / "meshup" / "meshup_app"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
-    for kt_file in ("MainActivity.kt", "NotificationReceiver.kt"):
+    for kt_file in ("MainActivity.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt"):
         dst = kotlin_dir / kt_file
         shutil.copy2(OVERLAY_DIR / kt_file, dst)
         print("Installed", dst.relative_to(ROOT))
@@ -236,6 +239,20 @@ def install_kotlin_sources() -> None:
     if java_dir.exists():
         for p in java_dir.rglob("MainActivity.java"):
             p.unlink()
+
+
+def install_watch_libs() -> None:
+    """Install the Xiaomi Wearable interconnect SDK (xms-wearable-lib 1.4)."""
+    libs_src = OVERLAY_DIR / "libs"
+    aar = libs_src / "xms-wearable-lib_1.4_release.aar"
+    if not aar.exists():
+        raise FileNotFoundError(aar)
+    libs_dst = ANDROID_DIR / "app" / "libs"
+    libs_dst.mkdir(parents=True, exist_ok=True)
+    for item in sorted(libs_src.glob("*.aar")):
+        dst = libs_dst / item.name
+        shutil.copy2(item, dst)
+        print("Installed", dst.relative_to(ROOT))
 
 
 def install_resources() -> None:
@@ -258,6 +275,7 @@ def main() -> None:
     patch_gradle_properties()
     patch_manifest()
     install_kotlin_sources()
+    install_watch_libs()
     install_resources()
     print("MEShUp Android overlay applied successfully.")
 

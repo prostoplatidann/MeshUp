@@ -81,6 +81,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingNotifPermissionResult: MethodChannel.Result? = null
     private var pendingPickFileResult: MethodChannel.Result? = null
     private var biometricInFlight = false
+    private val watchSync by lazy { WatchSyncBridge(applicationContext) }
 
     private val cacheQueue = java.util.concurrent.Executors.newSingleThreadExecutor()
     // If the system boot counter is unavailable, restarting the process can
@@ -448,8 +449,56 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
 
+                // ---------------- WATCH SYNC (XIAOMI WEARABLE INTERCONNECT) ----------------
+                "watchCacheSchedule" -> {
+                    val payload = call.argument<String>("payload") ?: ""
+                    try {
+                        result.success(watchSync.cachePayload(payload))
+                    } catch (e: Exception) {
+                        result.success(
+                            mapOf(
+                                "ok" to false,
+                                "message" to (e.message ?: "Не удалось сохранить расписание для браслета")
+                            )
+                        )
+                    }
+                }
+
+                "watchSendSchedule" -> {
+                    val payload = call.argument<String>("payload")
+                    try {
+                        watchSync.sendSchedule(payload) { response ->
+                            runOnUiThread { result.success(response) }
+                        }
+                    } catch (e: Exception) {
+                        result.success(
+                            mapOf(
+                                "ok" to false,
+                                "message" to (e.message ?: "Не удалось отправить расписание на браслет")
+                            )
+                        )
+                    }
+                }
+
+                "watchSyncStatus" -> {
+                    try {
+                        result.success(watchSync.status())
+                    } catch (e: Exception) {
+                        result.success(
+                            mapOf(
+                                "ok" to false,
+                                "message" to (e.message ?: "Не удалось получить статус синхронизации")
+                            )
+                        )
+                    }
+                }
+
                 else -> result.notImplemented()
             }
+        }
+        try {
+            watchSync.warmUp()
+        } catch (_: Exception) {
         }
     }
 

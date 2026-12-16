@@ -362,6 +362,100 @@ class NativeBridge {
     }
   }
 
+  // ---------------- WATCH SYNC (XIAOMI WEARABLE INTERCONNECT) ----------------
+
+  static Map<String, dynamic> _stringKeyMap(Map<Object?, Object?>? raw) {
+    if (raw == null) return <String, dynamic>{};
+    final out = <String, dynamic>{};
+    raw.forEach((k, v) {
+      if (k != null) out[k.toString()] = v;
+    });
+    return out;
+  }
+
+  /// Saves the schedule payload in the Android bridge so it can answer the
+  /// watch's `need_schedule` request even without the UI being open.
+  static Future<Map<String, dynamic>> cacheWatchSchedule(String payload) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'watchCacheSchedule',
+        {'payload': payload},
+      );
+      return _stringKeyMap(raw);
+    } on MissingPluginException {
+      return {
+        'ok': false,
+        'message': 'Синхронизация с браслетом доступна только на Android',
+      };
+    } on PlatformException catch (e) {
+      return {
+        'ok': false,
+        'message': e.message ?? 'Не удалось сохранить расписание для браслета',
+      };
+    } catch (_) {
+      return {
+        'ok': false,
+        'message': 'Не удалось сохранить расписание для браслета',
+      };
+    }
+  }
+
+  /// Sends [payload] to the watch via Xiaomi Wearable interconnect. Waits for
+  /// the native bridge's connect/send attempt (bounded by its own timeout).
+  static Future<Map<String, dynamic>> sendWatchSchedule(String payload) async {
+    try {
+      final raw = await _channel
+          .invokeMethod<Map<Object?, Object?>>(
+            'watchSendSchedule',
+            {'payload': payload},
+          )
+          .timeout(const Duration(seconds: 15));
+      return _stringKeyMap(raw);
+    } on MissingPluginException {
+      return {
+        'ok': false,
+        'message': 'Синхронизация с браслетом доступна только на Android',
+      };
+    } on PlatformException catch (e) {
+      return {
+        'ok': false,
+        'message': e.message ?? 'Не удалось отправить расписание на браслет',
+      };
+    } catch (_) {
+      return {
+        'ok': false,
+        'message': 'Браслет не ответил. Проверьте подключение в Mi Fitness.',
+      };
+    }
+  }
+
+  static Future<Map<String, dynamic>> watchSyncStatus() async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'watchSyncStatus',
+      );
+      return _stringKeyMap(raw);
+    } on MissingPluginException {
+      return {
+        'ok': false,
+        'available': false,
+        'message': 'Синхронизация с браслетом доступна только на Android',
+      };
+    } on PlatformException catch (e) {
+      return {
+        'ok': false,
+        'available': false,
+        'message': e.message ?? 'Не удалось получить статус синхронизации',
+      };
+    } catch (_) {
+      return {
+        'ok': false,
+        'available': false,
+        'message': 'Не удалось получить статус синхронизации',
+      };
+    }
+  }
+
   static String inferMimeType(String filename) {
     final lower = filename.toLowerCase();
     if (lower.endsWith('.json')) return 'application/json';

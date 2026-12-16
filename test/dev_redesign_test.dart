@@ -316,9 +316,9 @@ void main() {
         return http.Response(
           jsonEncode([
             {'tag_name': 'v1.8.0', 'prerelease': false, 'draft': false},
-            {'tag_name': 'v1.9.0-beta.1', 'prerelease': true, 'draft': false},
-            {'tag_name': 'v1.9.0-beta.2', 'prerelease': true, 'draft': false},
-            {'tag_name': 'v1.9.0-beta.3', 'prerelease': true, 'draft': true},
+            {'tag_name': 'v2.0.0-beta.1', 'prerelease': true, 'draft': false},
+            {'tag_name': 'v2.0.0-beta.2', 'prerelease': true, 'draft': false},
+            {'tag_name': 'v2.0.0-beta.3', 'prerelease': true, 'draft': true},
           ]),
           200,
           headers: {'content-type': 'application/json'},
@@ -327,7 +327,7 @@ void main() {
       final res = await AppUpdaterService(httpClient: client)
           .checkForUpdates(channel: 'beta');
       expect(res.status, UpdateCheckStatus.updateAvailable);
-      expect(res.release?.version, '1.9.0-beta.2');
+      expect(res.release?.version, '2.0.0-beta.2');
     });
   });
 }

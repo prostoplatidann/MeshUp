@@ -20,6 +20,7 @@ import 'marks_screen.dart';
 import 'schedule_screen.dart';
 import 'school_screen.dart';
 import 'settings_v15_pages.dart';
+import 'watch_sync_page.dart';
 
 part 'profile_controls.dart';
 
@@ -462,6 +463,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 : 'Данные ученика, школа, кружки и подгруппы',
             onTap: () => _open(context, AccountDetailsPage(ctrl: ctrl)),
           ),
+        _MenuTile(
+          icon: Icons.watch_rounded,
+          iconColor: const Color(0xFF2563EB),
+          title: 'Браслет МЭШап (Xiaomi Band)',
+          keywords:
+              'браслет часы band xiaomi расписание синхронизация interconnect rpk передать данные домашние задания',
+          subtitle: 'Расписание и ДЗ на браслете · отправка на Xiaomi Smart Band',
+          onTap: () => _open(
+            context,
+            WatchSyncPage(ctrl: ctrl),
+          ),
+        ),
         _MenuTile(
           icon: Icons.system_update_outlined,
           iconColor: const Color(0xFF10B981),
