@@ -206,6 +206,7 @@ void main() {
       await ctrl.enterDemoMode();
       final today = MeshDateUtils.dateOnly(DateTime.now());
       final yesterday = today.subtract(const Duration(days: 1));
+      final monday = MeshDateUtils.mondayOf(yesterday);
       await ctrl.selectDate(yesterday);
 
       await t.pumpWidget(MaterialApp(
@@ -237,8 +238,37 @@ void main() {
       expect(find.byTooltip('Обновить'), findsNothing);
       expect(find.byKey(const ValueKey('schedule_menu_button')), findsOneWidget);
 
+      // Month switcher is grouped into the same compact week band.
+      final band =
+          t.getRect(find.byKey(const ValueKey('schedule_week_band')));
+      final monthRect =
+          t.getRect(find.byKey(const ValueKey('schedule_month_button')));
+      expect(monthRect.top, greaterThanOrEqualTo(band.top));
+      expect(monthRect.bottom, lessThanOrEqualTo(band.bottom));
+      expect((monthRect.center.dy - band.center.dy).abs(), lessThan(8));
+      expect(band.height, lessThan(78));
+      expect(
+        find.text(MeshDateUtils.shortWeekday(monday)),
+        findsOneWidget,
+      );
+
+      // Returning to today animates the button out and lets the identity
+      // block expand smoothly instead of snapping.
+      final widthWithToday = t
+          .getSize(find.byKey(const ValueKey('schedule_profile_button')))
+          .width;
       await t.tap(find.byKey(const ValueKey('schedule_today_button')));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 80));
+      final widthMid = t
+          .getSize(find.byKey(const ValueKey('schedule_profile_button')))
+          .width;
       await t.pumpAndSettle();
+      final widthFinal = t
+          .getSize(find.byKey(const ValueKey('schedule_profile_button')))
+          .width;
+      expect(widthMid, greaterThan(widthWithToday));
+      expect(widthMid, lessThan(widthFinal));
       expect(ctrl.selectedDate, today);
       expect(find.byKey(const ValueKey('schedule_today_button')), findsNothing);
 

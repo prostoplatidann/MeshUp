@@ -214,9 +214,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       letterSpacing: -0.3,
       color: cs.onSurface,
     );
-    final monthLabel = selected.year == today.year
-        ? MeshDateUtils.monthName(selected)
-        : '${MeshDateUtils.monthName(selected)} ${selected.year}';
+    final monthName = MeshDateUtils.monthName(selected);
+    // Reserve space for the «Сегодня» button (and chevron/menu) so the chosen
+    // name form stays stable while the button slides in; FittedBox handles any
+    // remaining width smoothly during the animation.
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final nameMaxWidth =
+        (screenWidth - 232.0).clamp(72.0, 360.0).toDouble();
+    final displayName =
+        _adaptiveHeaderName(context, headerTitle, nameMaxWidth, nameStyle);
 
     return Scaffold(
       backgroundColor: cs.surface,
@@ -232,7 +238,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
+                    padding: const EdgeInsets.fromLTRB(12, 2, 4, 0),
                     child: Row(
                       children: [
                         Expanded(
@@ -249,79 +255,65 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 4,
-                                    vertical: 4,
+                                    vertical: 2,
                                   ),
                                   child: Row(
                                     children: [
                                       if (showProfileHeader) ...[
                                         CircleAvatar(
-                                          radius: 19,
+                                          radius: 18,
                                           backgroundColor: cs.primaryContainer,
                                           child: Text(
                                             initials,
                                             style: TextStyle(
                                               fontFamily: MeshFonts.display,
-                                              fontSize: 15,
+                                              fontSize: 14.5,
                                               fontWeight: FontWeight.w700,
                                               color: cs.primary,
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(width: 10),
+                                        const SizedBox(width: 9),
                                       ],
                                       Expanded(
                                         child: showProfileHeader
-                                            ? LayoutBuilder(
-                                                builder: (context, constraints) {
-                                                  final displayName =
-                                                      _adaptiveHeaderName(
-                                                    context,
-                                                    headerTitle,
-                                                    constraints.maxWidth,
-                                                    nameStyle,
-                                                  );
-                                                  return Column(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment.start,
-                                                    children: [
-                                                      FittedBox(
-                                                        fit: BoxFit.scaleDown,
-                                                        alignment:
-                                                            Alignment.centerLeft,
-                                                        child: Text(
-                                                          displayName,
-                                                          key: const ValueKey(
-                                                              'schedule_header_name'),
-                                                          maxLines: 1,
-                                                          style: nameStyle,
+                                            ? Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    alignment:
+                                                        Alignment.centerLeft,
+                                                    child: Text(
+                                                      displayName,
+                                                      key: const ValueKey(
+                                                          'schedule_header_name'),
+                                                      maxLines: 1,
+                                                      style: nameStyle,
+                                                    ),
+                                                  ),
+                                                  if (headerClass.isNotEmpty)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                              top: 1),
+                                                      child: Text(
+                                                        headerClass,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: TextStyle(
+                                                          fontFamily:
+                                                              MeshFonts.body,
+                                                          fontSize: 12,
+                                                          color: cs
+                                                              .onSurfaceVariant,
                                                         ),
                                                       ),
-                                                      if (headerClass
-                                                          .isNotEmpty)
-                                                        Padding(
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .only(top: 1),
-                                                          child: Text(
-                                                            headerClass,
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                            style: TextStyle(
-                                                              fontFamily:
-                                                                  MeshFonts.body,
-                                                              fontSize: 12,
-                                                              color: cs
-                                                                  .onSurfaceVariant,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                    ],
-                                                  );
-                                                },
+                                                    ),
+                                                ],
                                               )
                                             : Text(
                                                 'Расписание',
@@ -347,40 +339,54 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             ),
                           ),
                         ),
-                        if (!isToday) ...[
-                          const SizedBox(width: 4),
-                          Tooltip(
-                            message: 'Вернуться к сегодняшнему дню',
-                            child: Semantics(
-                              button: true,
-                              label: 'Сегодня',
-                              child: OutlinedButton(
-                                key: const ValueKey('schedule_today_button'),
-                                onPressed: () => _jumpToDate(today),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(44, 44),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                  ),
-                                  visualDensity: VisualDensity.standard,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.padded,
-                                  shape: const StadiumBorder(),
-                                  backgroundColor: cs.surfaceContainerHigh,
-                                  side: BorderSide(
-                                    color: cs.primary.withValues(alpha: 0.28),
-                                  ),
-                                  textStyle: TextStyle(
-                                    fontFamily: MeshFonts.body,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
+                        // The return-to-today button slides in and pushes the
+                        // identity block smoothly instead of popping in.
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.centerRight,
+                          clipBehavior: Clip.hardEdge,
+                          child: isToday
+                              ? const SizedBox(width: 0, height: 44)
+                              : Padding(
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: Tooltip(
+                                    message: 'Вернуться к сегодняшнему дню',
+                                    child: Semantics(
+                                      button: true,
+                                      label: 'Сегодня',
+                                      child: OutlinedButton(
+                                        key: const ValueKey(
+                                            'schedule_today_button'),
+                                        onPressed: () => _jumpToDate(today),
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(44, 44),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                          ),
+                                          visualDensity:
+                                              VisualDensity.standard,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.padded,
+                                          shape: const StadiumBorder(),
+                                          backgroundColor:
+                                              cs.surfaceContainerHigh,
+                                          side: BorderSide(
+                                            color: cs.primary
+                                                .withValues(alpha: 0.28),
+                                          ),
+                                          textStyle: TextStyle(
+                                            fontFamily: MeshFonts.body,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        child: const Text('Сегодня'),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                child: const Text('Сегодня'),
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                         PopupMenuButton<String>(
                           key: const ValueKey('schedule_menu_button'),
                           tooltip: 'Ещё действия',
@@ -469,7 +475,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       ],
                     ),
                   ),
-                  // Month/date switcher and 7-day strip with horizontal swipe.
+                  // Compact week band: month switcher and seven days share one
+                  // tonal group instead of a separate tall month row.
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onHorizontalDragEnd: (details) {
@@ -478,10 +485,21 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       final delta = vx < 0 ? 7 : -7;
                       _jumpToDate(selected.add(Duration(days: delta)));
                     },
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Container(
+                      key: const ValueKey('schedule_week_band'),
+                      margin: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: cs.outlineVariant.withValues(alpha: 0.55),
+                        ),
+                      ),
+                      child: Row(
                         children: [
                           Tooltip(
                             message: 'Выбрать месяц или дату',
@@ -490,139 +508,174 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               label: 'Выбрать месяц или дату',
                               child: InkWell(
                                 key: const ValueKey('schedule_month_button'),
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(12),
                                 onTap: _pickCalendarDate,
                                 child: ConstrainedBox(
                                   constraints: const BoxConstraints(
                                     minHeight: 44,
                                     minWidth: 44,
+                                    maxWidth: 112,
                                   ),
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                      vertical: 4,
+                                      horizontal: 8,
+                                      vertical: 2,
                                     ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          monthLabel,
-                                          style: TextStyle(
-                                            fontFamily: MeshFonts.body,
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: cs.primary,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                monthName,
+                                                style: TextStyle(
+                                                  fontFamily: MeshFonts.body,
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: cs.primary,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 1),
+                                              Icon(
+                                                Icons
+                                                    .keyboard_arrow_down_rounded,
+                                                size: 18,
+                                                color: cs.primary,
+                                              ),
+                                            ],
                                           ),
-                                        ),
-                                        const SizedBox(width: 2),
-                                        Icon(
-                                          Icons.keyboard_arrow_down_rounded,
-                                          size: 18,
-                                          color: cs.primary,
-                                        ),
-                                      ],
+                                          if (selected.year != today.year)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                  left: 1),
+                                              child: Text(
+                                                '${selected.year}',
+                                                style: TextStyle(
+                                                  fontFamily: MeshFonts.body,
+                                                  fontSize: 10.5,
+                                                  color: cs.onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                          Row(
-                            children: List.generate(7, (i) {
-                              final day = monday.add(Duration(days: i));
-                              final active = day == selected;
-                              final dayIsToday = day == today;
-                              final dayIso = MeshDateUtils.toIsoDate(day);
-                              final hasLessons =
-                                  ctrl.lessonsForDate(dayIso).isNotEmpty ||
-                                      (ctrl.settings
-                                              .showCustomEventsInSchedule &&
-                                          ctrl
-                                              .customEventsForDate(day)
-                                              .isNotEmpty);
+                          const SizedBox(width: 2),
+                          Expanded(
+                            child: Row(
+                              children: List.generate(7, (i) {
+                                final day = monday.add(Duration(days: i));
+                                final active = day == selected;
+                                final dayIsToday = day == today;
+                                final dayIso = MeshDateUtils.toIsoDate(day);
+                                final hasLessons =
+                                    ctrl.lessonsForDate(dayIso).isNotEmpty ||
+                                        (ctrl.settings
+                                                .showCustomEventsInSchedule &&
+                                            ctrl
+                                                .customEventsForDate(day)
+                                                .isNotEmpty);
 
-                              return Expanded(
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(12),
-                                  onTap: () => _jumpToDate(day),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 2, vertical: 2),
-                                    child: AnimatedContainer(
-                                      duration:
-                                          const Duration(milliseconds: 120),
-                                      curve: Curves.easeOut,
+                                return Expanded(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: () => _jumpToDate(day),
+                                    child: Padding(
                                       padding: const EdgeInsets.symmetric(
-                                          vertical: 7),
-                                      decoration: BoxDecoration(
-                                        color: active
-                                            ? cs.surfaceContainerHigh
-                                            : Colors.transparent,
-                                        borderRadius:
-                                            BorderRadius.circular(12),
-                                        border: Border.all(
+                                          horizontal: 2, vertical: 2),
+                                      child: AnimatedContainer(
+                                        duration:
+                                            const Duration(milliseconds: 120),
+                                        curve: Curves.easeOut,
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 6),
+                                        decoration: BoxDecoration(
                                           color: active
-                                              ? cs.primary
-                                                  .withValues(alpha: 0.35)
-                                              : (dayIsToday
-                                                  ? cs.primary
-                                                      .withValues(alpha: 0.5)
-                                                  : Colors.transparent),
-                                          width: 1,
+                                              ? cs.surfaceContainerHigh
+                                              : Colors.transparent,
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: active
+                                                ? cs.primary
+                                                    .withValues(alpha: 0.35)
+                                                : (dayIsToday
+                                                    ? cs.primary.withValues(
+                                                        alpha: 0.5)
+                                                    : Colors.transparent),
+                                            width: 1,
+                                          ),
                                         ),
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            MeshDateUtils.shortWeekday(day),
-                                            style: TextStyle(
-                                              fontFamily: MeshFonts.body,
-                                              fontSize: 11,
-                                              fontWeight: active
-                                                  ? FontWeight.w600
-                                                  : FontWeight.w500,
-                                              color: active
-                                                  ? cs.primary
-                                                  : cs.onSurfaceVariant,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            '${day.day}',
-                                            style: TextStyle(
-                                              fontFamily: MeshFonts.mono,
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w500,
-                                              color: active
-                                                  ? cs.primary
-                                                  : (dayIsToday
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.center,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                MeshDateUtils.shortWeekday(day),
+                                                style: TextStyle(
+                                                  fontFamily: MeshFonts.body,
+                                                  fontSize: 11,
+                                                  height: 1.1,
+                                                  fontWeight: active
+                                                      ? FontWeight.w600
+                                                      : FontWeight.w500,
+                                                  color: active
                                                       ? cs.primary
-                                                      : cs.onSurface),
-                                            ),
+                                                      : cs.onSurfaceVariant,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                '${day.day}',
+                                                style: TextStyle(
+                                                  fontFamily: MeshFonts.mono,
+                                                  fontSize: 14,
+                                                  height: 1.1,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: active
+                                                      ? cs.primary
+                                                      : (dayIsToday
+                                                          ? cs.primary
+                                                          : cs.onSurface),
+                                                ),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Container(
+                                                width: 4,
+                                                height: 4,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color: hasLessons
+                                                      ? (active
+                                                          ? cs.secondary
+                                                          : cs.secondary
+                                                              .withValues(
+                                                                  alpha: 0.7))
+                                                      : Colors.transparent,
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                          const SizedBox(height: 4),
-                                          Container(
-                                            width: 4,
-                                            height: 4,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: hasLessons
-                                                  ? (active
-                                                      ? cs.secondary
-                                                      : cs.secondary
-                                                          .withValues(
-                                                              alpha: 0.7))
-                                                  : Colors.transparent,
-                                            ),
-                                          ),
-                                        ],
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              );
-                            }),
+                                );
+                              }),
+                            ),
                           ),
                         ],
                       ),
