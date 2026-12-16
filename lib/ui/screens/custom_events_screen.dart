@@ -890,17 +890,21 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
 
             // Color picker
             const SizedBox(height: 12),
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 8,
               children: [
-                Text(
-                  'Цвет:',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: cs.onSurfaceVariant,
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Text(
+                    'Цвет:',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
                 ...CustomEvent.colorPalette.map((c) {
                   final active = _colorValue == c;
                   return Padding(

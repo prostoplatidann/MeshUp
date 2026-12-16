@@ -341,7 +341,8 @@ class AttestationSettingsPage extends StatelessWidget {
                         style: TextStyle(fontSize: 12),
                       ),
                       value: s.showGpaSubtextWhenFinalPosted,
-                      onChanged: s.preferFinalMarkInSubjectCard
+                      onChanged: s.preferFinalMarkInSubjectCard &&
+                              s.showSubjectAverages
                           ? (v) => ctrl.updateSettings(
                                 s.copyWith(showGpaSubtextWhenFinalPosted: v),
                               )

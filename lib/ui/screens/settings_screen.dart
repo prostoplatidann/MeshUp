@@ -1864,7 +1864,26 @@ class MarksSettingsPage extends StatelessWidget {
                           ctrl.updateSettings(s.copyWith(colorizeAverages: v)),
                     ),
                     Divider(height: 1, color: cs.outlineVariant),
-                    SwitchListTile(title: const Text('Показывать общий средний балл'),subtitle: const Text('Только сводная карточка, не оценки по предметам'),value:s.showOverallGpa,onChanged:(v)=>ctrl.updateSettings(s.copyWith(showOverallGpa:v))),
+                    SwitchListTile(
+                      title: const Text('Показывать общий средний балл'),
+                      subtitle: const Text(
+                        'Сводная карточка над списком предметов',
+                      ),
+                      value: s.showOverallGpa,
+                      onChanged: (v) =>
+                          ctrl.updateSettings(s.copyWith(showOverallGpa: v)),
+                    ),
+                    Divider(height: 1, color: cs.outlineVariant),
+                    SwitchListTile(
+                      title: const Text('Показывать средние баллы'),
+                      subtitle: const Text(
+                        'Средний балл рядом с каждым предметом и в подробностях',
+                      ),
+                      value: s.showSubjectAverages,
+                      onChanged: (v) => ctrl.updateSettings(
+                        s.copyWith(showSubjectAverages: v),
+                      ),
+                    ),
                     Divider(height: 1, color: cs.outlineVariant),
                     SwitchListTile(
                       title: const Text('Показывать единичный вес (1)'),

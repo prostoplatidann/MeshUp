@@ -92,6 +92,40 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
   }
 
+  String _adaptiveHeaderName(
+    BuildContext context,
+    String raw,
+    double maxWidth,
+    TextStyle style,
+  ) {
+    final clean = raw.trim();
+    if (clean.isEmpty) return 'Расписание';
+    final words = clean
+        .split(RegExp(r'\s+'))
+        .where((word) => word.trim().isNotEmpty)
+        .toList();
+    final candidates = <String>[
+      clean,
+      if (words.length >= 2)
+        '${words.first} ${words[1].substring(0, 1).toUpperCase()}.',
+      if (words.isNotEmpty) words.first,
+      if (words.length > 1) words.last,
+    ];
+    final scaler = MediaQuery.textScalerOf(context);
+    for (final candidate in candidates) {
+      final painter = TextPainter(
+        text: TextSpan(text: candidate, style: style),
+        maxLines: 1,
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+      )..layout();
+      if (painter.width <= maxWidth) return candidate;
+    }
+    // Keep the short form and let FittedBox shrink it instead of clipping to
+    // a single letter like «Д…» on narrow screens or large system fonts.
+    return candidates.length >= 3 ? candidates[2] : clean;
+  }
+
   void _handleAvatarTap() {
     final prof = widget.ctrl.profile;
     if (prof != null && prof.children.length > 1) {
@@ -172,6 +206,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final headerClass = child?.className.trim() ?? '';
     final showYearCalShortcut = ctrl.settings
         .isMeshExtraEnabled(MeshExtraShortcut.scheduleYearCalendar);
+    final showProfileHeader = ctrl.settings.showScheduleProfileHeader;
+    final nameStyle = TextStyle(
+      fontFamily: MeshFonts.display,
+      fontSize: 20,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.3,
+      color: cs.onSurface,
+    );
+    final monthLabel = selected.year == today.year
+        ? MeshDateUtils.monthName(selected)
+        : '${MeshDateUtils.monthName(selected)} ${selected.year}';
 
     return Scaffold(
       backgroundColor: cs.surface,
@@ -187,161 +232,244 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+                    padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
                     child: Row(
                       children: [
                         Expanded(
-                            child: InkWell(
-                                borderRadius: BorderRadius.circular(12),
+                          child: Tooltip(
+                            message: hasMultiChildren
+                                ? 'Выбрать ученика'
+                                : 'Открыть профиль',
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 44),
+                              child: InkWell(
+                                key: const ValueKey('schedule_profile_button'),
+                                borderRadius: BorderRadius.circular(14),
                                 onTap: _handleAvatarTap,
-                                child: Row(children: [
-                                  if (ctrl
-                                      .settings.showScheduleProfileHeader) ...[
-                                    CircleAvatar(
-                                        radius: 19,
-                                        backgroundColor: cs.primaryContainer,
-                                        child: Text(initials,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 4,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      if (showProfileHeader) ...[
+                                        CircleAvatar(
+                                          radius: 19,
+                                          backgroundColor: cs.primaryContainer,
+                                          child: Text(
+                                            initials,
                                             style: TextStyle(
-                                                fontFamily: MeshFonts.display,
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w700,
-                                                color: cs.primary))),
-                                    const SizedBox(width: 11),
-                                  ],
-                                  Expanded(
-                                      child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                        Text(
-                                            ctrl.settings
-                                                    .showScheduleProfileHeader
-                                                ? headerTitle
-                                                : 'Расписание',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                                fontFamily: MeshFonts.display,
-                                                fontSize: 20,
-                                                fontWeight: FontWeight.w700,
-                                                letterSpacing: -0.3,
-                                                color: cs.onSurface)),
-                                        if (ctrl.settings
-                                                .showScheduleProfileHeader &&
-                                            headerClass.isNotEmpty)
-                                          Padding(
-                                            padding: const EdgeInsets.only(top: 1),
-                                            child: Text(headerClass,
+                                              fontFamily: MeshFonts.display,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                              color: cs.primary,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                      ],
+                                      Expanded(
+                                        child: showProfileHeader
+                                            ? LayoutBuilder(
+                                                builder: (context, constraints) {
+                                                  final displayName =
+                                                      _adaptiveHeaderName(
+                                                    context,
+                                                    headerTitle,
+                                                    constraints.maxWidth,
+                                                    nameStyle,
+                                                  );
+                                                  return Column(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment.start,
+                                                    children: [
+                                                      FittedBox(
+                                                        fit: BoxFit.scaleDown,
+                                                        alignment:
+                                                            Alignment.centerLeft,
+                                                        child: Text(
+                                                          displayName,
+                                                          key: const ValueKey(
+                                                              'schedule_header_name'),
+                                                          maxLines: 1,
+                                                          style: nameStyle,
+                                                        ),
+                                                      ),
+                                                      if (headerClass
+                                                          .isNotEmpty)
+                                                        Padding(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .only(top: 1),
+                                                          child: Text(
+                                                            headerClass,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: TextStyle(
+                                                              fontFamily:
+                                                                  MeshFonts.body,
+                                                              fontSize: 12,
+                                                              color: cs
+                                                                  .onSurfaceVariant,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                    ],
+                                                  );
+                                                },
+                                              )
+                                            : Text(
+                                                'Расписание',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                    fontFamily: MeshFonts.body,
-                                                    fontSize: 12,
-                                                    color: cs.onSurfaceVariant)),
+                                                style: nameStyle,
+                                              ),
+                                      ),
+                                      if (showProfileHeader && hasMultiChildren)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(left: 4),
+                                          child: Icon(
+                                            Icons.unfold_more_rounded,
+                                            size: 16,
+                                            color: cs.onSurfaceVariant,
                                           ),
-                                      ])),
-                                  if (hasMultiChildren)
-                                    Icon(Icons.unfold_more_rounded,
-                                        size: 16, color: cs.onSurfaceVariant),
-                                ]))),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                         if (!isToday) ...[
-                          const SizedBox(width: 6),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(999),
-                            onTap: () => _jumpToDate(today),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: cs.surfaceContainerHigh,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: cs.primary.withValues(alpha: 0.28),
+                          const SizedBox(width: 4),
+                          Tooltip(
+                            message: 'Вернуться к сегодняшнему дню',
+                            child: Semantics(
+                              button: true,
+                              label: 'Сегодня',
+                              child: OutlinedButton(
+                                key: const ValueKey('schedule_today_button'),
+                                onPressed: () => _jumpToDate(today),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(44, 44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  visualDensity: VisualDensity.standard,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.padded,
+                                  shape: const StadiumBorder(),
+                                  backgroundColor: cs.surfaceContainerHigh,
+                                  side: BorderSide(
+                                    color: cs.primary.withValues(alpha: 0.28),
+                                  ),
+                                  textStyle: TextStyle(
+                                    fontFamily: MeshFonts.body,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              child: Text(
-                                'Сегодня',
-                                style: TextStyle(
-                                  fontFamily: MeshFonts.body,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: cs.primary,
-                                ),
+                                child: const Text('Сегодня'),
                               ),
                             ),
                           ),
                         ],
-                        if (showYearCalShortcut)
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            tooltip: 'Календарь учебного года',
-                            icon:
-                                const Icon(Icons.date_range_rounded, size: 20),
-                            onPressed: () => openNativeSection(
-                                context, ctrl, SchoolTileId.yearCalendar),
+                        PopupMenuButton<String>(
+                          key: const ValueKey('schedule_menu_button'),
+                          tooltip: 'Ещё действия',
+                          constraints: const BoxConstraints(
+                            minWidth: 220,
+                            maxWidth: 320,
                           ),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: _pickCalendarDate,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 6,
+                          padding: const EdgeInsets.all(8),
+                          icon: const Icon(Icons.more_horiz_rounded),
+                          onSelected: (action) {
+                            switch (action) {
+                              case 'add':
+                                showCustomEventEditorSheet(
+                                  context,
+                                  ctrl,
+                                  initialDate: selected,
+                                );
+                                break;
+                              case 'refresh':
+                                ctrl.refreshAll();
+                                break;
+                              case 'year_calendar':
+                                openNativeSection(
+                                  context,
+                                  ctrl,
+                                  SchoolTileId.yearCalendar,
+                                );
+                                break;
+                            }
+                          },
+                          itemBuilder: (ctx) => [
+                            const PopupMenuItem(
+                              value: 'add',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.add_rounded, size: 20),
+                                  SizedBox(width: 12),
+                                  Flexible(child: Text('Добавить событие')),
+                                ],
+                              ),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  MeshDateUtils.monthName(selected),
-                                  style: TextStyle(
-                                    fontFamily: MeshFonts.body,
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: cs.primary,
+                            PopupMenuItem(
+                              value: 'refresh',
+                              enabled: !ctrl.isLoading,
+                              child: Row(
+                                children: [
+                                  if (ctrl.isLoading)
+                                    const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  else
+                                    const Icon(
+                                      Icons.refresh_rounded,
+                                      size: 20,
+                                    ),
+                                  const SizedBox(width: 12),
+                                  Flexible(
+                                    child: Text(
+                                      ctrl.isLoading
+                                          ? 'Обновление…'
+                                          : 'Обновить',
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 2),
-                                Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 18,
-                                  color: cs.primary,
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          tooltip: 'Добавить своё событие',
-                          icon: const Icon(Icons.add_rounded, size: 23),
-                          onPressed: () => showCustomEventEditorSheet(
-                            context,
-                            ctrl,
-                            initialDate: selected,
-                          ),
-                        ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          tooltip: 'Обновить',
-                          icon: ctrl.isLoading
-                              ? SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: cs.primary,
-                                  ),
-                                )
-                              : const Icon(Icons.refresh_rounded, size: 21),
-                          onPressed:
-                              ctrl.isLoading ? null : () => ctrl.refreshAll(),
+                            if (showYearCalShortcut)
+                              const PopupMenuItem(
+                                value: 'year_calendar',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.date_range_rounded, size: 20),
+                                    SizedBox(width: 12),
+                                    Flexible(
+                                      child: Text('Календарь учебного года'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ),
                       ],
                     ),
                   ),
-                  // 7-day strip with horizontal swipe to shift week
+                  // Month/date switcher and 7-day strip with horizontal swipe.
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onHorizontalDragEnd: (details) {
@@ -351,96 +479,152 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       _jumpToDate(selected.add(Duration(days: delta)));
                     },
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
-                      child: Row(
-                        children: List.generate(7, (i) {
-                          final day = monday.add(Duration(days: i));
-                          final active = day == selected;
-                          final dayIsToday = day == today;
-                          final dayIso = MeshDateUtils.toIsoDate(day);
-                          final hasLessons =
-                              ctrl.lessonsForDate(dayIso).isNotEmpty ||
-                                  (ctrl.settings.showCustomEventsInSchedule &&
-                                      ctrl.customEventsForDate(day).isNotEmpty);
-
-                          return Expanded(
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () => _jumpToDate(day),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 2, vertical: 2),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 120),
-                                  curve: Curves.easeOut,
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 7),
-                                  decoration: BoxDecoration(
-                                    color: active
-                                        ? cs.surfaceContainerHigh
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: active
-                                          ? cs.primary.withValues(alpha: 0.35)
-                                          : (dayIsToday
-                                              ? cs.primary
-                                                  .withValues(alpha: 0.5)
-                                              : Colors.transparent),
-                                      width: 1,
-                                    ),
+                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Tooltip(
+                            message: 'Выбрать месяц или дату',
+                            child: Semantics(
+                              button: true,
+                              label: 'Выбрать месяц или дату',
+                              child: InkWell(
+                                key: const ValueKey('schedule_month_button'),
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: _pickCalendarDate,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 44,
+                                    minWidth: 44,
                                   ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        MeshDateUtils.shortWeekday(day),
-                                        style: TextStyle(
-                                          fontFamily: MeshFonts.body,
-                                          fontSize: 11,
-                                          fontWeight: active
-                                              ? FontWeight.w600
-                                              : FontWeight.w500,
-                                          color: active
-                                              ? cs.primary
-                                              : cs.onSurfaceVariant,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 4,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          monthLabel,
+                                          style: TextStyle(
+                                            fontFamily: MeshFonts.body,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: cs.primary,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        '${day.day}',
-                                        style: TextStyle(
-                                          fontFamily: MeshFonts.mono,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w500,
-                                          color: active
-                                              ? cs.primary
-                                              : (dayIsToday
-                                                  ? cs.primary
-                                                  : cs.onSurface),
+                                        const SizedBox(width: 2),
+                                        Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          size: 18,
+                                          color: cs.primary,
                                         ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Container(
-                                        width: 4,
-                                        height: 4,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: hasLessons
-                                              ? (active
-                                                  ? cs.secondary
-                                                  : cs.secondary
-                                                      .withValues(alpha: 0.7))
-                                              : Colors.transparent,
-                                        ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          );
-                        }),
+                          ),
+                          Row(
+                            children: List.generate(7, (i) {
+                              final day = monday.add(Duration(days: i));
+                              final active = day == selected;
+                              final dayIsToday = day == today;
+                              final dayIso = MeshDateUtils.toIsoDate(day);
+                              final hasLessons =
+                                  ctrl.lessonsForDate(dayIso).isNotEmpty ||
+                                      (ctrl.settings
+                                              .showCustomEventsInSchedule &&
+                                          ctrl
+                                              .customEventsForDate(day)
+                                              .isNotEmpty);
+
+                              return Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () => _jumpToDate(day),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 2, vertical: 2),
+                                    child: AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 120),
+                                      curve: Curves.easeOut,
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 7),
+                                      decoration: BoxDecoration(
+                                        color: active
+                                            ? cs.surfaceContainerHigh
+                                            : Colors.transparent,
+                                        borderRadius:
+                                            BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: active
+                                              ? cs.primary
+                                                  .withValues(alpha: 0.35)
+                                              : (dayIsToday
+                                                  ? cs.primary
+                                                      .withValues(alpha: 0.5)
+                                                  : Colors.transparent),
+                                          width: 1,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            MeshDateUtils.shortWeekday(day),
+                                            style: TextStyle(
+                                              fontFamily: MeshFonts.body,
+                                              fontSize: 11,
+                                              fontWeight: active
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w500,
+                                              color: active
+                                                  ? cs.primary
+                                                  : cs.onSurfaceVariant,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '${day.day}',
+                                            style: TextStyle(
+                                              fontFamily: MeshFonts.mono,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500,
+                                              color: active
+                                                  ? cs.primary
+                                                  : (dayIsToday
+                                                      ? cs.primary
+                                                      : cs.onSurface),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Container(
+                                            width: 4,
+                                            height: 4,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: hasLessons
+                                                  ? (active
+                                                      ? cs.secondary
+                                                      : cs.secondary
+                                                          .withValues(
+                                                              alpha: 0.7))
+                                                  : Colors.transparent,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -696,7 +880,7 @@ class _DayScheduleList extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Своё событие можно добавить кнопкой «+» вверху',
+                'Своё событие можно добавить через меню ⋯ вверху',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
               ),
@@ -885,20 +1069,26 @@ class _BreakDividerRow extends StatelessWidget {
         children: [
           Icon(Icons.directions_walk_rounded, size: 14, color: muted),
           const SizedBox(width: 6),
-          Text(
-            'Перемена ${MeshDateUtils.pluralMinutes(minutes)}',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: muted,
+          Expanded(
+            child: Text(
+              'Перемена ${MeshDateUtils.pluralMinutes(minutes)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: muted,
+              ),
             ),
           ),
-          const Spacer(),
-          if (startTime.isNotEmpty && endTime.isNotEmpty)
+          if (startTime.isNotEmpty && endTime.isNotEmpty) ...[
+            const SizedBox(width: 8),
             Text(
               '$startTime–$endTime',
+              maxLines: 1,
               style: TextStyle(fontSize: 12, color: muted),
             ),
+          ],
         ],
       ),
     );

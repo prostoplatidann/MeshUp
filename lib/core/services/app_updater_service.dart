@@ -95,8 +95,8 @@ class AppUpdaterService {
       : _client = httpClient,
         _repository = repository ?? publicGitHubRepo;
 
-  static const String currentVersion = '1.8.0';
-  static const int currentBuildNumber = 16;
+  static const String currentVersion = '1.9.0-beta.1';
+  static const int currentBuildNumber = 17;
 
   /// Public releases repository (`owner/repo`). Anonymous API access works
   /// only because the repository is public.
@@ -121,33 +121,73 @@ class AppUpdaterService {
     return Uri.parse('https://api.github.com/repos/$slug/$suffix');
   }
 
-  /// Compares semantic versions like `1.3.0` vs `1.4.1` (ignoring `+build` suffix).
-  static bool isNewerVersion(String current, String candidate) {
-    List<int> parseParts(String v) {
-      final core = v
-          .trim()
-          .replaceFirst(RegExp(r'^[vV]'), '')
-          .split('+')
-          .first
-          .split('-')
-          .first;
-      return core
-          .split('.')
-          .map((s) => int.tryParse(s.trim()) ?? 0)
-          .toList();
+  static ({List<int> core, List<String> pre}) _parseSemver(String value) {
+    var raw = value.trim().replaceFirst(RegExp(r'^[vV]'), '');
+    raw = raw.split('+').first;
+    final dash = raw.indexOf('-');
+    final corePart = dash >= 0 ? raw.substring(0, dash) : raw;
+    final prePart = dash >= 0 ? raw.substring(dash + 1) : '';
+    final core = corePart
+        .split('.')
+        .map((part) => int.tryParse(part.trim()) ?? 0)
+        .toList();
+    final pre = prePart.isEmpty
+        ? <String>[]
+        : prePart
+            .split('.')
+            .map((part) => part.trim())
+            .where((part) => part.isNotEmpty)
+            .toList();
+    return (core: core, pre: pre);
+  }
+
+  /// Compares semantic versions, including prerelease identifiers
+  /// (`1.9.0-beta.2` is newer than `1.9.0-beta.1`; stable `1.9.0` is newer
+  /// than any `1.9.0-*` prerelease). Build metadata (`+17`) is ignored.
+  static int compareVersions(String a, String b) {
+    final pa = _parseSemver(a);
+    final pb = _parseSemver(b);
+    final len = pa.core.length > pb.core.length
+        ? pa.core.length
+        : pb.core.length;
+    for (var i = 0; i < len; i++) {
+      final av = i < pa.core.length ? pa.core[i] : 0;
+      final bv = i < pb.core.length ? pb.core[i] : 0;
+      if (av < bv) return -1;
+      if (av > bv) return 1;
     }
 
-    final a = parseParts(current);
-    final b = parseParts(candidate);
-    final len = a.length > b.length ? a.length : b.length;
-    for (var i = 0; i < len; i++) {
-      final av = i < a.length ? a[i] : 0;
-      final bv = i < b.length ? b[i] : 0;
-      if (bv > av) return true;
-      if (bv < av) return false;
+    final aPre = pa.pre;
+    final bPre = pb.pre;
+    if (aPre.isEmpty && bPre.isEmpty) return 0;
+    if (aPre.isEmpty) return 1;
+    if (bPre.isEmpty) return -1;
+    final preLen = aPre.length > bPre.length ? aPre.length : bPre.length;
+    for (var i = 0; i < preLen; i++) {
+      if (i >= aPre.length) return -1;
+      if (i >= bPre.length) return 1;
+      final x = aPre[i];
+      final y = bPre[i];
+      final xn = int.tryParse(x);
+      final yn = int.tryParse(y);
+      if (xn != null && yn != null) {
+        if (xn < yn) return -1;
+        if (xn > yn) return 1;
+      } else if (xn != null && yn == null) {
+        return -1;
+      } else if (xn == null && yn != null) {
+        return 1;
+      } else {
+        final cmp = x.compareTo(y);
+        if (cmp != 0) return cmp < 0 ? -1 : 1;
+      }
     }
-    return false;
+    return 0;
   }
+
+  /// Compares semantic versions like `1.3.0` vs `1.4.1` (ignoring `+build` suffix).
+  static bool isNewerVersion(String current, String candidate) =>
+      compareVersions(candidate, current) > 0;
 
   bool includePrereleasesForChannel(String channel) => channel == 'beta';
 
@@ -203,10 +243,13 @@ class AppUpdaterService {
             for (final raw in decoded) {
               if (raw is! Map) continue;
               if (raw['draft'] == true) continue;
-              release = GitHubReleaseInfo.fromGitHubJson(
+              final candidate = GitHubReleaseInfo.fromGitHubJson(
                 Map<String, dynamic>.from(raw),
               );
-              break;
+              if (release == null ||
+                  compareVersions(candidate.version, release.version) > 0) {
+                release = candidate;
+              }
             }
           }
         } else if (decoded is Map) {

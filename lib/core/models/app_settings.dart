@@ -200,7 +200,12 @@ enum DiaryBadge {
 /// Core tiles are shown by default; secondary captured MESH subsystems are
 /// strictly disabled by default and opt-in only.
 enum SchoolTileId {
-  // --- Core tiles (enabled by default) ---
+  // --- Minimal default dashboard (enabled by default) ---
+  nutritionToday,
+  importantToday,
+  quickAccess,
+
+  // --- Core tiles (available in «Настроить Школу», off by default) ---
   moskvenokBalance,
   foodMenu,
   olympiads,
@@ -225,11 +230,18 @@ enum SchoolTileId {
 }
 
 extension SchoolTileMeta on SchoolTileId {
-  bool get isOptionalMeshExtra =>
-      !AppSettings.defaultSchoolTiles.contains(this);
+  /// Secondary MESH subsystems that can also live as contextual shortcuts.
+  /// Core School blocks (even when hidden) are not optional MESH extras.
+  bool get isOptionalMeshExtra => meshWebUrl != null;
 
   String get title {
     switch (this) {
+      case SchoolTileId.nutritionToday:
+        return 'Питание сегодня';
+      case SchoolTileId.importantToday:
+        return 'Важное';
+      case SchoolTileId.quickAccess:
+        return 'Быстрый доступ';
       case SchoolTileId.moskvenokBalance:
         return 'Баланс «Москвёнок»';
       case SchoolTileId.foodMenu:
@@ -273,6 +285,12 @@ extension SchoolTileMeta on SchoolTileId {
 
   String get subtitle {
     switch (this) {
+      case SchoolTileId.nutritionToday:
+        return 'Баланс «Москвёнок», лимит и питание на сегодня';
+      case SchoolTileId.importantToday:
+        return 'Ближайшая олимпиада или результат на проверке';
+      case SchoolTileId.quickAccess:
+        return 'Олимпиады, о школе и календарь учебного года';
       case SchoolTileId.moskvenokBalance:
         return 'Текущий остаток, дневной лимит и расходы';
       case SchoolTileId.foodMenu:
@@ -438,6 +456,14 @@ class AppSettings {
   ];
 
   static const List<SchoolTileId> defaultSchoolTiles = [
+    SchoolTileId.nutritionToday,
+    SchoolTileId.importantToday,
+    SchoolTileId.quickAccess,
+  ];
+
+  /// Pre-1.9 default list: kept only to migrate untouched installs to the new
+  /// minimal dashboard. Explicit custom tile lists are never rewritten.
+  static const List<SchoolTileId> legacyDefaultSchoolTiles = [
     SchoolTileId.moskvenokBalance,
     SchoolTileId.foodMenu,
     SchoolTileId.olympiads,
@@ -538,7 +564,8 @@ class AppSettings {
   final bool preferFinalMarkInSubjectCard; // show ✓ 5 итог.оценка instead of GPA
   final bool showGpaSubtextWhenFinalPosted; // optional small GPA under period
   final InteractionStyle interactions;
-  final bool showOverallGpa; // Overall GPA only; subject stats are independent.
+  final bool showOverallGpa; // Overall GPA card; off by default.
+  final bool showSubjectAverages; // Subject-card averages; off by default.
   final bool showAttestationCounter;
   final String attestationDisplayMode; // 'deficit' | 'min_only' | 'always'
   final bool attestationAutoByWorkload;
@@ -621,7 +648,8 @@ class AppSettings {
     this.preferFinalMarkInSubjectCard = true,
     this.showGpaSubtextWhenFinalPosted = false,
     this.interactions = const InteractionStyle(),
-    this.showOverallGpa = true,
+    this.showOverallGpa = false,
+    this.showSubjectAverages = false,
     this.showAttestationCounter = true,
     this.attestationDisplayMode = 'deficit',
     this.attestationAutoByWorkload = true,
@@ -780,6 +808,7 @@ class AppSettings {
     bool? showGpaSubtextWhenFinalPosted,
     InteractionStyle? interactions,
     bool? showOverallGpa,
+    bool? showSubjectAverages,
     bool? showAttestationCounter,
     String? attestationDisplayMode,
     bool? attestationAutoByWorkload,
@@ -880,6 +909,7 @@ class AppSettings {
           showGpaSubtextWhenFinalPosted ?? this.showGpaSubtextWhenFinalPosted,
       interactions: interactions ?? this.interactions,
       showOverallGpa: showOverallGpa ?? this.showOverallGpa,
+      showSubjectAverages: showSubjectAverages ?? this.showSubjectAverages,
       showAttestationCounter:
           showAttestationCounter ?? this.showAttestationCounter,
       attestationDisplayMode:
@@ -999,6 +1029,7 @@ class AppSettings {
         'showGpaSubtextWhenFinalPosted': showGpaSubtextWhenFinalPosted,
         'interactions':interactions.toJson(),
         'showOverallGpa': showOverallGpa,
+        'showSubjectAverages': showSubjectAverages,
         'showAttestationCounter': showAttestationCounter,
         'attestationDisplayMode': attestationDisplayMode,
         'attestationAutoByWorkload': attestationAutoByWorkload,
@@ -1090,7 +1121,14 @@ class AppSettings {
           }
         }
       }
-      parsedSchoolTiles = sanitizeSchoolTiles(mapped);
+      final isLegacyDefault = mapped.length == legacyDefaultSchoolTiles.length &&
+          List.generate(
+            mapped.length,
+            (i) => mapped[i] == legacyDefaultSchoolTiles[i],
+          ).every((same) => same);
+      parsedSchoolTiles = isLegacyDefault
+          ? defaultSchoolTiles
+          : sanitizeSchoolTiles(mapped);
     }
 
     final parsedExtras = <String>[];
@@ -1229,7 +1267,8 @@ class AppSettings {
       showGpaSubtextWhenFinalPosted:
           readBool('showGpaSubtextWhenFinalPosted', false),
       interactions: InteractionStyle.fromJson(json['interactions']),
-      showOverallGpa: readBool('showOverallGpa', true),
+      showOverallGpa: readBool('showOverallGpa', false),
+      showSubjectAverages: readBool('showSubjectAverages', false),
       showAttestationCounter: readBool('showAttestationCounter', true),
       attestationDisplayMode: cleanAttMode,
       attestationAutoByWorkload: readBool('attestationAutoByWorkload', true),

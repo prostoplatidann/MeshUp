@@ -439,6 +439,7 @@ class _MarksScreenState extends State<MarksScreen> {
                                       (hasFinalMark &&
                                           !showFinalRight) ||
                                       (showFinalRight &&
+                                          s.showSubjectAverages &&
                                           s.showGpaSubtextWhenFinalPosted &&
                                           baseAvg > 0)) ...[
                                     const SizedBox(height: 2),
@@ -453,6 +454,7 @@ class _MarksScreenState extends State<MarksScreen> {
                                             chronoMarks.length,
                                           ),
                                         if (showFinalRight &&
+                                            s.showSubjectAverages &&
                                             s.showGpaSubtextWhenFinalPosted &&
                                             baseAvg > 0)
                                           'ср. ${baseAvg.toStringAsFixed(2)}',
@@ -499,7 +501,7 @@ class _MarksScreenState extends State<MarksScreen> {
                                 ),
                               ],
                             )
-                          else ...[
+                          else if (s.showSubjectAverages) ...[
                             if (vList.isNotEmpty && baseAvg > 0) ...[
                               Text(
                                 baseAvg.toStringAsFixed(2),
@@ -1226,11 +1228,12 @@ class _MarksScreenState extends State<MarksScreen> {
                                 ),
                                 const SizedBox(width: 6),
                               ],
-                              AveragePillBadge(
-                                average: avg,
-                                dynamicTrend: p.dynamicTrend,
-                                colorizeAverages: s.colorizeAverages,
-                              ),
+                              if (s.showSubjectAverages)
+                                AveragePillBadge(
+                                  average: avg,
+                                  dynamicTrend: p.dynamicTrend,
+                                  colorizeAverages: s.colorizeAverages,
+                                ),
                             ],
                           ),
                           const SizedBox(height: 10),
