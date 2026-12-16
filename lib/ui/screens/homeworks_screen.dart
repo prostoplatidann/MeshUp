@@ -465,10 +465,10 @@ class _HomeworkSubjectSection extends StatelessWidget {
                       ),
                     ),
                     child: hw.isDone
-                        ? const Icon(
+                        ? Icon(
                             Icons.check_rounded,
                             size: 15,
-                            color: Colors.white,
+                            color: cs.onPrimary,
                           )
                         : null,
                   ),

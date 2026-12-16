@@ -122,7 +122,7 @@ class CustomEventsScreen extends StatelessWidget {
                                           ? FontWeight.w700
                                           : FontWeight.w600,
                                       color:
-                                          active ? Colors.white : cs.onSurface,
+                                          active ? cs.onPrimary : cs.onSurface,
                                     ),
                                   ),
                                   selectedColor: cs.primary,
@@ -845,7 +845,7 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
-                          color: active ? Colors.white : cs.onSurface,
+                          color: active ? cs.onPrimary : cs.onSurface,
                         ),
                       ),
                     ),
@@ -919,10 +919,10 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
                               : null,
                         ),
                         child: active
-                            ? const Icon(
+                            ? Icon(
                                 Icons.check_rounded,
                                 size: 14,
-                                color: Colors.white,
+                                color: MeshTheme.onColor(Color(c)),
                               )
                             : null,
                       ),
@@ -974,7 +974,7 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                        color: active ? Colors.white : cs.onSurface,
+                        color: active ? cs.onPrimary : cs.onSurface,
                       ),
                     ),
                     selectedColor: cs.primary,

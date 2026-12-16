@@ -177,36 +177,36 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       backgroundColor: cs.surface,
       body: StudioHost(ctrl:ctrl,area:'schedule',onUnboundSwipe:(side)=>_jumpToDate(DateTime(selected.year,selected.month,selected.day+(side==SwipeSide.left?1:-1))),local:[StudioAction('day.prev','Предыдущий день',()=>_jumpToDate(DateTime(selected.year,selected.month,selected.day-1))),StudioAction('day.next','Следующий день',()=>_jumpToDate(DateTime(selected.year,selected.month,selected.day+1)))],child:Column(
         children: [
-          // Official «Дневник МЭШ»-style unified header + 7-day week strip
+          // Calm unified header + tonal 7-day week strip.
           Container(
             decoration: BoxDecoration(
-              color: cs.surfaceContainerLow,
-              border: Border(bottom: BorderSide(color: cs.outline, width: 1)),
+              color: cs.surface,
             ),
             child: SafeArea(
               bottom: false,
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 8, 6),
+                    padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
                     child: Row(
                       children: [
                         Expanded(
                             child: InkWell(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(12),
                                 onTap: _handleAvatarTap,
                                 child: Row(children: [
                                   if (ctrl
                                       .settings.showScheduleProfileHeader) ...[
                                     CircleAvatar(
-                                        radius: 18,
+                                        radius: 19,
                                         backgroundColor: cs.primaryContainer,
                                         child: Text(initials,
                                             style: TextStyle(
+                                                fontFamily: MeshFonts.display,
                                                 fontSize: 15,
-                                                fontWeight: FontWeight.w800,
+                                                fontWeight: FontWeight.w700,
                                                 color: cs.primary))),
-                                    const SizedBox(width: 10),
+                                    const SizedBox(width: 11),
                                   ],
                                   Expanded(
                                       child: Column(
@@ -220,18 +220,25 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                                 : 'Расписание',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                                fontSize: 15.5,
-                                                fontWeight: FontWeight.w800)),
+                                            style: TextStyle(
+                                                fontFamily: MeshFonts.display,
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w700,
+                                                letterSpacing: -0.3,
+                                                color: cs.onSurface)),
                                         if (ctrl.settings
                                                 .showScheduleProfileHeader &&
                                             headerClass.isNotEmpty)
-                                          Text(headerClass,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                  fontSize: 11.5,
-                                                  color: cs.onSurfaceVariant)),
+                                          Padding(
+                                            padding: const EdgeInsets.only(top: 1),
+                                            child: Text(headerClass,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                    fontFamily: MeshFonts.body,
+                                                    fontSize: 12,
+                                                    color: cs.onSurfaceVariant)),
+                                          ),
                                       ])),
                                   if (hasMultiChildren)
                                     Icon(Icons.unfold_more_rounded,
@@ -240,22 +247,26 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         if (!isToday) ...[
                           const SizedBox(width: 6),
                           InkWell(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(999),
                             onTap: () => _jumpToDate(today),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
+                                horizontal: 12,
+                                vertical: 6,
                               ),
                               decoration: BoxDecoration(
-                                color: cs.primaryContainer,
-                                borderRadius: BorderRadius.circular(10),
+                                color: cs.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: cs.primary.withValues(alpha: 0.28),
+                                ),
                               ),
                               child: Text(
                                 'Сегодня',
                                 style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
+                                  fontFamily: MeshFonts.body,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
                                   color: cs.primary,
                                 ),
                               ),
@@ -285,8 +296,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                 Text(
                                   MeshDateUtils.monthName(selected),
                                   style: TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
+                                    fontFamily: MeshFonts.body,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
                                     color: cs.primary,
                                   ),
                                 ),
@@ -353,74 +365,77 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
                           return Expanded(
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(12),
                               onTap: () => _jumpToDate(day),
                               child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 2),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      MeshDateUtils.shortWeekday(day),
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: active
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        color: active
-                                            ? cs.primary
-                                            : (i >= 5
-                                                ? cs.onSurfaceVariant
-                                                    .withValues(alpha: 0.7)
-                                                : cs.onSurfaceVariant),
-                                      ),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 2, vertical: 2),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 120),
+                                  curve: Curves.easeOut,
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: active
+                                        ? cs.surfaceContainerHigh
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: active
+                                          ? cs.primary.withValues(alpha: 0.35)
+                                          : (dayIsToday
+                                              ? cs.primary
+                                                  .withValues(alpha: 0.5)
+                                              : Colors.transparent),
+                                      width: 1,
                                     ),
-                                    const SizedBox(height: 5),
-                                    Container(
-                                      width: 34,
-                                      height: 34,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: active
-                                            ? cs.primary
-                                            : Colors.transparent,
-                                        shape: BoxShape.circle,
-                                        border: !active && dayIsToday
-                                            ? Border.all(
-                                                color: cs.primary,
-                                                width: 1.4,
-                                              )
-                                            : null,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        MeshDateUtils.shortWeekday(day),
+                                        style: TextStyle(
+                                          fontFamily: MeshFonts.body,
+                                          fontSize: 11,
+                                          fontWeight: active
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: active
+                                              ? cs.primary
+                                              : cs.onSurfaceVariant,
+                                        ),
                                       ),
-                                      child: Text(
+                                      const SizedBox(height: 4),
+                                      Text(
                                         '${day.day}',
                                         style: TextStyle(
-                                          fontSize: 14.5,
-                                          fontWeight:
-                                              active || dayIsToday
-                                                  ? FontWeight.w800
-                                                  : FontWeight.w600,
+                                          fontFamily: MeshFonts.mono,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
                                           color: active
-                                              ? Colors.white
+                                              ? cs.primary
                                               : (dayIsToday
                                                   ? cs.primary
                                                   : cs.onSurface),
                                         ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Container(
-                                      width: 4,
-                                      height: 4,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: hasLessons && !active
-                                            ? cs.primary.withValues(alpha: 0.5)
-                                            : Colors.transparent,
+                                      const SizedBox(height: 4),
+                                      Container(
+                                        width: 4,
+                                        height: 4,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: hasLessons
+                                              ? (active
+                                                  ? cs.secondary
+                                                  : cs.secondary
+                                                      .withValues(alpha: 0.7))
+                                              : Colors.transparent,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),

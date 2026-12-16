@@ -309,7 +309,7 @@ class HomeShellState extends State<HomeShell> {
     return Container(
       decoration: BoxDecoration(
         color: bg,
-        border: Border(top: BorderSide(color: cs.outline, width: 1)),
+        border: Border(top: BorderSide(color: cs.outlineVariant, width: 1)),
       ),
       child: SafeArea(
         top: false,
@@ -391,7 +391,7 @@ class HomeShellState extends State<HomeShell> {
     if (count <= 0) return icon;
     return Badge(
       backgroundColor: cs.primary,
-      textColor: Colors.white,
+      textColor: cs.onPrimary,
       label: Text(
         count > 99 ? '99+' : '$count',
         style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
