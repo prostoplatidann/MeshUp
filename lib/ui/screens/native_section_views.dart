@@ -226,7 +226,8 @@ class _SoftAction extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
           onTap: onTap,
-          child: Padding(
+          child: Container(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(icon, size: 15, color: color),
@@ -325,12 +326,13 @@ class _FinalTable extends StatelessWidget {
             ]),
             const SizedBox(height: 12),
             Wrap(spacing: 7, runSpacing: 7, children: [
-              for (final n in ['5', '4', '3', '2', 'зачёт'])
-                Container(
+              ...['5', '4', '3', '2', 'зачёт'].map((n) {
+                final colors = MeshTheme.tagColors(tone(n), cs.surfaceContainerLow);
+                return Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                        color: tone(n).withValues(alpha: 0.14),
+                        color: colors.background,
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
                             color: tone(n).withValues(alpha: 0.38))),
@@ -338,7 +340,8 @@ class _FinalTable extends StatelessWidget {
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: tone(n))))
+                            color: colors.foreground)));
+              }),
             ]),
           ])),
       const SizedBox(height: 12),

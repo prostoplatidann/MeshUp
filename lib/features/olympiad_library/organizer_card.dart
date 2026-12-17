@@ -360,21 +360,30 @@ class _StarButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: active
-            ? color.withValues(alpha: 0.16)
-            : cs.onSurfaceVariant.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(11),
-        clipBehavior: Clip.antiAlias,
+        type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
+          borderRadius: BorderRadius.circular(11),
           child: SizedBox(
-            width: 36,
-            height: 36,
+            width: 48,
+            height: 48,
             child: Center(
-              child: Icon(
-                active ? Icons.star_rounded : Icons.star_border_rounded,
-                size: 21,
-                color: active ? color : cs.onSurfaceVariant,
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: active
+                      ? color.withValues(alpha: 0.16)
+                      : cs.onSurfaceVariant.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Center(
+                  child: Icon(
+                    active ? Icons.star_rounded : Icons.star_border_rounded,
+                    size: 21,
+                    color: active ? color : cs.onSurfaceVariant,
+                  ),
+                ),
               ),
             ),
           ),
@@ -391,41 +400,50 @@ class _FollowRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
-      decoration: BoxDecoration(
+    return MergeSemantics(
+      child: Material(
         color: followed
             ? cs.primary.withValues(alpha: 0.10)
             : cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-            color: followed
-                ? cs.primary.withValues(alpha: 0.35)
-                : cs.outlineVariant.withValues(alpha: 0.7)),
-      ),
-      child: Row(children: [
-        Icon(Icons.rss_feed_rounded,
-            size: 16, color: followed ? cs.primary : cs.onSurfaceVariant),
-        const SizedBox(width: 8),
-        Expanded(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+              color: followed
+                  ? cs.primary.withValues(alpha: 0.35)
+                  : cs.outlineVariant.withValues(alpha: 0.7)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => onChanged(!followed),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              'Подписка на публикации',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: cs.onSurface,
+            padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+            child: Row(children: [
+              Icon(Icons.rss_feed_rounded,
+                  size: 16,
+                  color: followed ? cs.primary : cs.onSurfaceVariant),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'Подписка на публикации',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              Switch(
+                value: followed,
+                onChanged: onChanged,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ]),
           ),
         ),
-        Switch(
-          value: followed,
-          onChanged: onChanged,
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-      ]),
+      ),
     );
   }
 }
@@ -446,23 +464,26 @@ class _SiteChip extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Flexible(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  height: 1.25,
-                  color: cs.onSurface,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    height: 1.25,
+                    color: cs.onSurface,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 6),
-            Icon(Icons.open_in_new_rounded, size: 14, color: cs.primary),
-          ]),
+              const SizedBox(width: 6),
+              Icon(Icons.open_in_new_rounded, size: 14, color: cs.primary),
+            ]),
+          ),
         ),
       ),
     );
@@ -547,22 +568,25 @@ class _ActionButton extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 15, color: effectiveFg),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: effectiveFg,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 15, color: effectiveFg),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: effectiveFg,
+                  ),
                 ),
               ),
-            ),
-          ]),
+            ]),
+          ),
         ),
       ),
     );

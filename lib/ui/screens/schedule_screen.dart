@@ -1725,10 +1725,13 @@ class _MiniTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = MeshTheme.tagColors(
+      color, Theme.of(context).colorScheme.surfaceContainerLow,
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
+        color: colors.background,
         borderRadius: BorderRadius.circular(7),
       ),
       child: Text(
@@ -1736,7 +1739,7 @@ class _MiniTag extends StatelessWidget {
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
-          color: color,
+          color: colors.foreground,
         ),
       ),
     );
@@ -2073,11 +2076,13 @@ class _CustomEventScheduleCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           _MiniTag(label: 'Моё событие', color: tint),
                           if (event.timeRangeLabel.isNotEmpty) ...[
-                            const SizedBox(width: 8),
                             Text(
                               event.timeRangeLabel,
                               style: TextStyle(
@@ -2089,31 +2094,25 @@ class _CustomEventScheduleCard extends StatelessWidget {
                           ],
                           if (event.reminderEnabled &&
                               s.notificationsEnabled) ...[
-                            const SizedBox(width: 6),
                             Icon(
                               Icons.notifications_active_outlined,
                               size: 14,
-                              color: tint,
+                              color: cs.onSurfaceVariant,
                             ),
                           ],
-                          const Spacer(),
                           if (event.place.isNotEmpty)
-                            Flexible(
-                              child: Text(
-                                event.place,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: cs.onSurfaceVariant,
-                                ),
+                            Text(
+                              event.place,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: cs.onSurfaceVariant,
                               ),
                             ),
-                          const SizedBox(width: 4),
                           if (event.isRecurring)
                             IconButton(
-                                visualDensity: VisualDensity.compact,
                                 tooltip: 'Убрать только на этот день',
                                 icon: const Icon(Icons.event_busy_outlined,
                                     size: 18),

@@ -64,6 +64,23 @@ class MeshTheme {
   static const Color markThree = Color(0xFFE7B874);
   static const Color markTwo = Color(0xFFE98989);
 
+  /// Use an opaque tint so contrast stays predictable on gradient cards.
+  static ({Color background, Color foreground}) tagColors(
+    Color accent, Color surface,
+  ) {
+    final background = Color.alphaBlend(accent.withValues(alpha: 0.14), surface);
+    final luminance = background.computeLuminance();
+    final target = luminance >= 0.18 ? Colors.black : Colors.white;
+    for (var step = 0; step < 10; step++) {
+      final ink = Color.lerp(accent.withValues(alpha: 1), target, step / 10)!;
+      final ratio = (ink.computeLuminance() + 0.05) / (luminance + 0.05);
+      if (ratio >= 4.5 || ratio <= 1 / 4.5) {
+        return (background: background, foreground: ink);
+      }
+    }
+    return (background: background, foreground: target);
+  }
+
   static const Color inkOnLight = Color(0xFF181512);
   static const Color paper = Color(0xFFF7F4EF);
 

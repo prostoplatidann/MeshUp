@@ -474,6 +474,9 @@ class _RuleDialog extends StatefulWidget {
 
 class _RuleDialogState extends State<_RuleDialog> {
   late RuleWindow window = widget.rule.window;
+  // DropdownButtonFormField keeps its own value; bumping this key recreates it
+  // from window.period when the range picker is cancelled.
+  int _dropdownEpoch = 0;
   late final TextEditingController input = TextEditingController(
       text: widget.rule.effect == DisplayEffect.label
           ? (widget.rule.label ?? '')
@@ -509,7 +512,11 @@ class _RuleDialogState extends State<_RuleDialog> {
           firstDate: DateTime(2000),
           lastDate: DateTime(2100, 12, 31),
           initialEntryMode: DatePickerEntryMode.calendarOnly);
-      if (!mounted || range == null) return;
+      if (!mounted) return;
+      if (range == null) {
+        setState(() => _dropdownEpoch++);
+        return;
+      }
       setState(() => window = RuleWindow(
           p, MeshDateUtils.toIsoDate(range.start), MeshDateUtils.toIsoDate(range.end)));
     } else {
@@ -532,6 +539,7 @@ class _RuleDialogState extends State<_RuleDialog> {
                     ? widget.rule.note!
                     : describeSelector(widget.rule.selector)),
                 DropdownButtonFormField<DisplayPeriod>(
+                    key: ValueKey(_dropdownEpoch),
                     isExpanded: true,
                     initialValue: window.period,
                     decoration: const InputDecoration(labelText: 'Когда применять'),
