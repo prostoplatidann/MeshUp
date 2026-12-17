@@ -34,14 +34,38 @@ class RulesRegistryScreen extends StatelessWidget {
               ctrl.settings.blockFrameRules.isEmpty;
           return Scaffold(
               appBar: AppBar(title: ChromeTitle(ctrl, 'registry', 'Реестр правил')),
-              body: ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
+              body: ListView(padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
                   children: [
-                const Text(
-                    'Все сохранённые правила дневника: подписи, цвета, жесты и рамки. '
-                    'Нажмите правило, чтобы изменить, или значок корзины, чтобы удалить. '
-                    'Новое правило можно создать касанием в дневнике в режиме «Жесты, цвета и подписи».',
-                    style: TextStyle(fontSize: 12.5)),
-                const SizedBox(height: 10),
+                Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .outlineVariant
+                                .withValues(alpha: 0.7))),
+                    child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.tune_rounded,
+                              size: 19,
+                              color: Theme.of(context).colorScheme.secondary),
+                          const SizedBox(width: 11),
+                          Expanded(
+                              child: Text(
+                                  'Все сохранённые правила дневника: подписи, цвета, жесты и рамки. '
+                                  'Нажмите правило, чтобы изменить, или значок корзины, чтобы удалить. '
+                                  'Новое правило можно создать касанием в дневнике в режиме «Жесты, цвета и подписи».',
+                                  style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.38,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant))),
+                        ])),
+                const SizedBox(height: 6),
                 _cap('ПЕРЕИМЕНОВАНИЯ', renames.length),
                 if (renames.isEmpty)
                   const _Empty('Переименований нет — названия показываются как в МЭШ.')
@@ -176,25 +200,109 @@ class RulesRegistryScreen extends StatelessWidget {
         context: context,
         useSafeArea: true,
         isScrollControlled: true,
-        builder: (s) => FractionallySizedBox(
+        builder: (s) {
+          final cs = Theme.of(s).colorScheme;
+          return FractionallySizedBox(
             heightFactor: .72,
             child: Column(children: [
-              ListTile(
-                  title: Text(
-                      'Свайп ${parsed.side == SwipeSide.right ? 'вправо' : 'влево'} · ${areaLabel(parsed.area)}'),
-                  subtitle: Text(parsed.role == null
-                      ? 'Для всего экрана'
-                      : 'Для блоков «${parsed.role}»')),
+              const SizedBox(height: 10),
+              Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                      color: cs.outlineVariant,
+                      borderRadius: BorderRadius.circular(2))),
+              Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                            width: 38,
+                            height: 38,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                                color: cs.secondary.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(12)),
+                            child: Icon(
+                                parsed.side == SwipeSide.left
+                                    ? Icons.swipe_left_rounded
+                                    : Icons.swipe_right_rounded,
+                                size: 20,
+                                color: cs.secondary)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                              Text(
+                                  'Свайп ${parsed.side == SwipeSide.right ? 'вправо' : 'влево'} · ${areaLabel(parsed.area)}',
+                                  style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.2)),
+                              const SizedBox(height: 3),
+                              Text(
+                                  parsed.role == null
+                                      ? 'Для всего экрана'
+                                      : 'Для блоков «${parsed.role}»',
+                                  style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: cs.onSurfaceVariant)),
+                            ])),
+                      ])),
               Expanded(
-                  child: ListView(children: [
+                  child: ListView(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                      children: [
                 for (final id in choices)
-                  ListTile(
-                      title: Text(actionLabel(id)),
-                      trailing: id == current ? const Icon(Icons.check) : null,
-                      onTap: () => Navigator.pop(s, id)),
-                ListTile(
-                    title: const Text('Снять назначение'),
-                    onTap: () => Navigator.pop(s, '')),
+                  Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Material(
+                          color: id == current
+                              ? cs.primary.withValues(alpha: 0.12)
+                              : cs.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(14),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                              onTap: () => Navigator.pop(s, id),
+                              child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 12),
+                                  child: Row(children: [
+                                    Expanded(
+                                        child: Text(actionLabel(id),
+                                            style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: id == current
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500))),
+                                    if (id == current)
+                                      Icon(Icons.check_rounded,
+                                          size: 19, color: cs.primary),
+                                  ]))))),
+                Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Material(
+                        color: cs.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(14),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                            onTap: () => Navigator.pop(s, ''),
+                            child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 12),
+                                child: Row(children: [
+                                  Icon(Icons.link_off_rounded,
+                                      size: 18,
+                                      color: cs.onSurfaceVariant),
+                                  const SizedBox(width: 10),
+                                  const Text('Снять назначение',
+                                      style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
+                                          color: Colors.redAccent)),
+                                ]))))),
               ])),
               SafeArea(
                   top: false,
@@ -204,7 +312,8 @@ class RulesRegistryScreen extends StatelessWidget {
                       child: OutlinedButton(
                           onPressed: () => Navigator.pop(s),
                           child: const Text('Отмена'))))
-            ])));
+            ]));
+        });
     if (picked == null) return;
     final action = picked.isEmpty ? null : picked;
     await ctrl.updateSettings(ctrl.settings.copyWith(
@@ -218,8 +327,21 @@ class _Empty extends StatelessWidget {
   const _Empty(this.text);
   @override
   Widget build(BuildContext context) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-      child: Text(text, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)));
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+              color: Theme.of(context)
+                  .colorScheme
+                  .surfaceContainerLow
+                  .withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(14)),
+          child: Text(text,
+              style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.35,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant))));
 }
 
 class _RuleTile extends StatelessWidget {
@@ -235,22 +357,53 @@ class _RuleTile extends StatelessWidget {
       required this.onTap,
       required this.onDelete});
   @override
-  Widget build(BuildContext context) => Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      child: ListTile(
-          leading: leading,
-          title: Text(title, style: const TextStyle(fontSize: 14)),
-          subtitle: DefaultTextStyle.merge(
-              style: TextStyle(
-                  fontSize: 11.5,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant),
-              child: subtitle),
-          isThreeLine: false,
-          onTap: onTap,
-          trailing: IconButton(
-              tooltip: 'Удалить правило',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: onDelete)));
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Material(
+            color: cs.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+                onTap: onTap,
+                child: Padding(
+                    padding:
+                        const EdgeInsets.fromLTRB(14, 10, 6, 10),
+                    child: Row(children: [
+                      Container(
+                          width: 34,
+                          height: 34,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                              color: cs.surfaceContainerHigh
+                                  .withValues(alpha: 0.75),
+                              borderRadius: BorderRadius.circular(10)),
+                          child: IconTheme(
+                              data: IconThemeData(size: 18, color: cs.primary),
+                              child: leading)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Text(title,
+                                style: const TextStyle(
+                                    fontSize: 14, fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 2),
+                            DefaultTextStyle.merge(
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: cs.onSurfaceVariant),
+                                child: subtitle),
+                          ])),
+                      IconButton(
+                          tooltip: 'Удалить правило',
+                          icon: Icon(Icons.delete_outline_rounded,
+                              size: 20, color: cs.onSurfaceVariant),
+                          onPressed: onDelete),
+                    ])))));
+  }
 }
 
 class _BindingTile extends StatelessWidget {
@@ -260,24 +413,55 @@ class _BindingTile extends StatelessWidget {
       {required this.bindingKey, required this.value, required this.onTap});
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final parsed = parseBindingKey(bindingKey);
-    return Card(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        child: ListTile(
-            leading: Icon(
-                parsed?.side == SwipeSide.left
-                    ? Icons.swipe_left_rounded
-                    : Icons.swipe_right_rounded,
-                color: Theme.of(context).colorScheme.primary),
-            title: Text(
-                parsed == null
-                    ? bindingKey
-                    : 'Свайп ${parsed.side == SwipeSide.right ? 'вправо' : 'влево'} → ${actionLabel(value)}',
-                style: const TextStyle(fontSize: 14)),
-            subtitle: Text(parsed == null
-                ? value
-                : '${areaLabel(parsed.area)} · ${parsed.role == null ? 'весь экран' : 'блоки «${parsed.role}»'}'),
-            onTap: onTap));
+    return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Material(
+            color: cs.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+                onTap: onTap,
+                child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(children: [
+                      Container(
+                          width: 34,
+                          height: 34,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                              color: cs.secondary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(10)),
+                          child: Icon(
+                              parsed?.side == SwipeSide.left
+                                  ? Icons.swipe_left_rounded
+                                  : Icons.swipe_right_rounded,
+                              size: 18,
+                              color: cs.secondary)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Text(
+                                parsed == null
+                                    ? bindingKey
+                                    : 'Свайп ${parsed.side == SwipeSide.right ? 'вправо' : 'влево'} → ${actionLabel(value)}',
+                                style: const TextStyle(
+                                    fontSize: 14, fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 2),
+                            Text(
+                                parsed == null
+                                    ? value
+                                    : '${areaLabel(parsed.area)} · ${parsed.role == null ? 'весь экран' : 'блоки «${parsed.role}»'}',
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: cs.onSurfaceVariant)),
+                          ])),
+                      Icon(Icons.chevron_right_rounded,
+                          size: 20, color: cs.onSurfaceVariant),
+                    ])))));
   }
 }
 
@@ -347,10 +531,11 @@ class _RuleDialogState extends State<_RuleDialog> {
                 Text(widget.rule.note?.isNotEmpty == true
                     ? widget.rule.note!
                     : describeSelector(widget.rule.selector)),
-                DropdownButton<DisplayPeriod>(
+                DropdownButtonFormField<DisplayPeriod>(
                     isExpanded: true,
-                    value: window.period,
-                    onChanged: select,
+                    initialValue: window.period,
+                    decoration: const InputDecoration(labelText: 'Когда применять'),
+                    onChanged: (v) => select(v),
                     items: [
                       for (final p in DisplayPeriod.values)
                         DropdownMenuItem(

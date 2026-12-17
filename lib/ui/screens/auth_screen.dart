@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/models/auth_session.dart';
+import '../../core/theme/mesh_theme.dart';
 import '../../core/services/native_bridge.dart';
 import '../../core/utils/app_snack_bar.dart';
 import '../../state/app_controller.dart';
@@ -55,57 +56,117 @@ class _AuthScreenState extends State<AuthScreen> {
     var obscure = true;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Вход по токену'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Вставьте JWT-токен (cookie aupd_token с school.mos.ru). '
-                'Токен защищается ключом Android Keystore и используется для дневника и отдельных запросов к API Библиотеки МЭШ.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+      builder: (ctx) {
+        final dcs = Theme.of(ctx).colorScheme;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            backgroundColor: dcs.surfaceContainerHigh,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+              side: BorderSide(color: dcs.outline),
+            ),
+            titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
+            contentPadding: const EdgeInsets.fromLTRB(22, 0, 22, 4),
+            title: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: dcs.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(Icons.key_rounded, size: 18, color: dcs.primary),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: tokenCtrl,
-                obscureText: obscure,
-                maxLines: 1,
-                autocorrect: false,
-                enableSuggestions: false,
-                enableIMEPersonalizedLearning: false,
-                decoration: InputDecoration(
-                  hintText: 'eyJhbGciOi...',
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    tooltip: obscure ? 'Показать' : 'Скрыть',
-                    icon: Icon(
-                      obscure
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Вход по токену',
+                    style: TextStyle(
+                      fontFamily: MeshFonts.display,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                      color: dcs.onSurface,
                     ),
-                    onPressed: () => setDialogState(() => obscure = !obscure),
                   ),
                 ),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Вставьте JWT-токен (cookie aupd_token с school.mos.ru). '
+                  'Токен защищается ключом Android Keystore и используется для дневника и отдельных запросов к API Библиотеки МЭШ.',
+                  style: TextStyle(
+                    fontFamily: MeshFonts.body,
+                    fontSize: 13,
+                    height: 1.4,
+                    color: dcs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: tokenCtrl,
+                  obscureText: obscure,
+                  maxLines: 1,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
+                  decoration: InputDecoration(
+                    hintText: 'eyJhbGciOi...',
+                    fillColor: dcs.surfaceContainerLow,
+                    prefixIcon: const Icon(Icons.vpn_key_outlined, size: 19),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: dcs.outline),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: dcs.outline),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: dcs.primary, width: 1.5),
+                    ),
+                    suffixIcon: IconButton(
+                      tooltip: obscure ? 'Показать' : 'Скрыть',
+                      icon: Icon(
+                        obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                      onPressed: () => setDialogState(() => obscure = !obscure),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Отмена'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Войти'),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Войти'),
-            ),
-          ],
-        ),
-      ),
+        );
+      },
     );
     final raw = tokenCtrl.text.trim();
     tokenCtrl.clear();
@@ -139,207 +200,427 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
-                      child: Image.asset(
-                        'assets/icons/icon128.png',
-                        width: 84,
-                        height: 84,
-                      ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color.alphaBlend(cs.primary.withValues(alpha: 0.10), cs.surface),
+              cs.surface,
+              Color.alphaBlend(cs.secondary.withValues(alpha: 0.06), cs.surface),
+            ],
+            stops: const [0.0, 0.45, 1.0],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -90,
+              right: -70,
+              child: IgnorePointer(
+                child: Container(
+                  width: 240,
+                  height: 240,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        cs.secondary.withValues(alpha: 0.20),
+                        cs.secondary.withValues(alpha: 0),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'МЭШап',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Удобный дневник МЭШ с функциями МЭШап',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 22),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        children: const [
-                          _FeatureItem(
-                            icon: Icons.calendar_today_rounded,
-                            title: 'Привычное расписание + ЦДЗ',
-                            subtitle:
-                                'Учителя, замены, прямые ссылки, запуск ЦДЗ и баллы LRS',
-                          ),
-                          SizedBox(height: 12),
-                          _FeatureItem(
-                            icon: Icons.grade_rounded,
-                            title: 'Хронологические и виртуальные оценки',
-                            subtitle:
-                                'Оценки по порядку, расчёт балла с весами и цели',
-                          ),
-                          SizedBox(height: 12),
-                          _FeatureItem(
-                            icon: Icons.restaurant_rounded,
-                            title: 'Питание и баланс «Москвёнок»',
-                            subtitle:
-                                'Меню в выбранных переменах и в разделе «Школа»',
-                          ),
-                          SizedBox(height: 12),
-                          _FeatureItem(
-                            icon: Icons.tune_rounded,
-                            title: 'Гибкая настройка интерфейса',
-                            subtitle:
-                                '6 тем, настройка подсветки оценок и имён файлов',
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (_errorText != null) ...[
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: cs.error.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: cs.error.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Text(
-                        _errorText!,
-                        style: TextStyle(fontSize: 13, color: cs.error),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 22),
-                  FilledButton.icon(
-                    onPressed: _busy ? null : _openMosRuLogin,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    icon: _busy
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: cs.onPrimary,
-                            ),
-                          )
-                        : const Icon(Icons.login_rounded),
-                    label: Text(
-                      _busy ? 'Загружаем дневник...' : 'Войти через mos.ru',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : () => widget.ctrl.enterDemoMode(),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    icon: const Icon(Icons.play_circle_outline_rounded),
-                    label: const Text(
-                      'Открыть демо-режим',
-                      style:
-                          TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextButton(
-                    onPressed: _busy ? null : _openManualTokenDialog,
-                    child: Text(
-                      'Войти по токену вручную',
-                      style: TextStyle(color: cs.onSurfaceVariant),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Логин и пароль вводятся только на официальном сайте mos.ru. '
-                    'Данные сессии хранятся локально на вашем устройстве.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+            Positioned(
+              bottom: -110,
+              left: -80,
+              child: IgnorePointer(
+                child: Container(
+                  width: 280,
+                  height: 280,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        cs.primary.withValues(alpha: 0.14),
+                        cs.primary.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(30),
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  cs.primary.withValues(alpha: 0.24),
+                                  cs.secondary.withValues(alpha: 0.18),
+                                ],
+                              ),
+                              border: Border.all(
+                                color: cs.primary.withValues(alpha: 0.32),
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: cs.primary.withValues(
+                                    alpha: isDark ? 0.20 : 0.14,
+                                  ),
+                                  blurRadius: 26,
+                                  offset: const Offset(0, 10),
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(25),
+                              child: Image.asset(
+                                'assets/icons/icon128.png',
+                                width: 84,
+                                height: 84,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          'МЭШап',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: MeshFonts.display,
+                            fontSize: 34,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.6,
+                            height: 1.12,
+                            color: cs.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Удобный дневник МЭШ с функциями МЭШап',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: MeshFonts.body,
+                            fontSize: 15,
+                            height: 1.35,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                          decoration: BoxDecoration(
+                            color: cs.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(
+                              color: cs.outlineVariant.withValues(alpha: 0.7),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: isDark ? 0.18 : 0.05,
+                                ),
+                                blurRadius: 20,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            children: [
+                              _FeatureItem(
+                                icon: Icons.calendar_today_rounded,
+                                accent: cs.primary,
+                                title: 'Привычное расписание + ЦДЗ',
+                                subtitle:
+                                    'Учителя, замены, прямые ссылки, запуск ЦДЗ и баллы LRS',
+                              ),
+                              _featureDivider(cs),
+                              _FeatureItem(
+                                icon: Icons.grade_rounded,
+                                accent: cs.secondary,
+                                title: 'Хронологические и виртуальные оценки',
+                                subtitle:
+                                    'Оценки по порядку, расчёт балла с весами и цели',
+                              ),
+                              _featureDivider(cs),
+                              _FeatureItem(
+                                icon: Icons.restaurant_rounded,
+                                accent: cs.tertiary,
+                                title: 'Питание и баланс «Москвёнок»',
+                                subtitle:
+                                    'Меню в выбранных переменах и в разделе «Школа»',
+                              ),
+                              _featureDivider(cs),
+                              _FeatureItem(
+                                icon: Icons.tune_rounded,
+                                accent: cs.primary,
+                                title: 'Гибкая настройка интерфейса',
+                                subtitle:
+                                    '6 тем, настройка подсветки оценок и имён файлов',
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_errorText != null) ...[
+                          const SizedBox(height: 14),
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+                            decoration: BoxDecoration(
+                              color: cs.error.withValues(alpha: 0.10),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: cs.error.withValues(alpha: 0.30),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.error_outline_rounded,
+                                  size: 19,
+                                  color: cs.error,
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Text(
+                                    _errorText!,
+                                    style: TextStyle(
+                                      fontFamily: MeshFonts.body,
+                                      fontSize: 13,
+                                      height: 1.35,
+                                      fontWeight: FontWeight.w500,
+                                      color: cs.error,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 22),
+                        FilledButton.icon(
+                          onPressed: _busy ? null : _openMosRuLogin,
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 16,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            textStyle: const TextStyle(
+                              fontFamily: MeshFonts.display,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.1,
+                            ),
+                          ),
+                          icon: _busy
+                              ? SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: cs.onPrimary,
+                                  ),
+                                )
+                              : const Icon(Icons.login_rounded, size: 21),
+                          label: Text(
+                            _busy ? 'Загружаем дневник...' : 'Войти через mos.ru',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => widget.ctrl.enterDemoMode(),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 15,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            side: BorderSide(
+                              color: cs.onSurfaceVariant.withValues(alpha: 0.35),
+                            ),
+                            backgroundColor: cs.surfaceContainerLow.withValues(
+                              alpha: 0.55,
+                            ),
+                            foregroundColor: cs.onSurface,
+                            textStyle: const TextStyle(
+                              fontFamily: MeshFonts.body,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          icon: const Icon(
+                            Icons.play_circle_outline_rounded,
+                            size: 21,
+                          ),
+                          label: const Text('Открыть демо-режим'),
+                        ),
+                        const SizedBox(height: 6),
+                        TextButton(
+                          onPressed: _busy ? null : _openManualTokenDialog,
+                          style: TextButton.styleFrom(
+                            foregroundColor: cs.onSurfaceVariant,
+                            textStyle: const TextStyle(
+                              fontFamily: MeshFonts.body,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          child: const Text('Войти по токену вручную'),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+                          decoration: BoxDecoration(
+                            color: cs.surfaceContainerLow.withValues(alpha: 0.72),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: cs.outlineVariant.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: cs.tertiary.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                child: Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 16,
+                                  color: cs.tertiary,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Логин и пароль вводятся только на официальном сайте mos.ru. '
+                                  'Данные сессии хранятся локально на вашем устройстве.',
+                                  style: TextStyle(
+                                    fontFamily: MeshFonts.body,
+                                    fontSize: 12,
+                                    height: 1.4,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  Widget _featureDivider(ColorScheme cs) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Divider(
+          height: 1,
+          thickness: 1,
+          color: cs.outlineVariant.withValues(alpha: 0.55),
+        ),
+      );
 }
 
 class _FeatureItem extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
+  final Color? accent;
 
   const _FeatureItem({
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.accent,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: cs.primary.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(10),
+    final color = accent ?? cs.primary;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: color.withValues(alpha: 0.22)),
+            ),
+            child: Icon(icon, size: 19, color: color),
           ),
-          child: Icon(icon, size: 19, color: cs.primary),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style:
-                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
-              ),
-            ],
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontFamily: MeshFonts.display,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    height: 1.25,
+                    color: cs.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontFamily: MeshFonts.body,
+                    fontSize: 12.5,
+                    height: 1.38,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -677,7 +958,12 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
           ),
           title: const Text(
             'Вход через mos.ru',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            style: TextStyle(
+              fontFamily: MeshFonts.display,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+            ),
           ),
           actions: [
             if (!_detachingWebView)
@@ -697,12 +983,17 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
             ? Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    CircularProgressIndicator(strokeWidth: 2.5),
-                    SizedBox(height: 14),
+                  children: [
+                    const CircularProgressIndicator(strokeWidth: 2.5),
+                    const SizedBox(height: 14),
                     Text(
                       'Открываем дневник...',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontFamily: MeshFonts.display,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),

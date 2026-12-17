@@ -18,29 +18,86 @@ class _RankHistory extends StatelessWidget {
       final x = DateTime.utc(d.year, d.month, d.day).difference(first).inDays;
       if (x >= 0 && x <= 27) points[x] = v.toInt();
     }
+    final cs = Theme.of(context).colorScheme;
     if (points.isEmpty)
-      return const ListTile(
-          title: Text('За эти четыре недели нет данных о месте в классе'));
+      return Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
+          decoration: BoxDecoration(
+              color: cs.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.55))),
+          child: Column(children: [
+            Icon(Icons.show_chart_rounded,
+                size: 30, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
+            const SizedBox(height: 8),
+            const Text('За эти четыре недели нет данных о месте в классе',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.35)),
+          ]));
     final days = points.keys.toList()..sort();
     final maxPlace = points.values.fold(2, (int a, int b) => a > b ? a : b);
     String label(int day) => MeshDateUtils.formatDayMonthShort(
         MeshDateUtils.toIsoDate(first.add(Duration(days: day))));
-    final theme = Theme.of(context), cs = theme.colorScheme;
+    final theme = Theme.of(context);
+    final accent = cs.primary;
     return Card(
+        margin: const EdgeInsets.only(top: 8),
+        color: cs.surfaceContainerLow,
+        clipBehavior: Clip.antiAlias,
         child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Место в классе', style: theme.textTheme.titleMedium),
-              Text('${label(days.last)}: ${points[days.last]} место'),
-              const SizedBox(height: 14),
+              Row(children: [
+                Container(
+                    width: 38,
+                    height: 38,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12)),
+                    child: Icon(Icons.leaderboard_rounded,
+                        size: 20, color: accent)),
+                const SizedBox(width: 11),
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text('Место в классе',
+                          style: theme.textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text('${label(days.last)}: ${points[days.last]} место',
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: accent)),
+                    ])),
+              ]),
+              const SizedBox(height: 16),
               Row(children: [
                 SizedBox(
                     height: 150,
                     child: Column(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [const Text('1'), Text('$maxPlace')])),
+                        children: [
+                          Text('1',
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.onSurfaceVariant)),
+                          Text('$maxPlace',
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.onSurfaceVariant))
+                        ])),
                 const SizedBox(width: 8),
                 Expanded(
                     child: Semantics(
@@ -51,22 +108,57 @@ class _RankHistory extends StatelessWidget {
                             painter: _RankLine([
                               for (final d in days)
                                 Offset(d.toDouble(), points[d]!.toDouble())
-                            ], maxPlace, cs.primary, cs.outlineVariant))))
+                            ], maxPlace, accent, cs.outlineVariant.withValues(alpha: 0.55),
+                                accent.withValues(alpha: 0.10), cs.surfaceContainerLow)))),
               ]),
               Padding(
-                  padding: const EdgeInsets.only(left: 24),
+                  padding: const EdgeInsets.only(left: 24, top: 6),
                   child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [Text(label(0)), Text(label(27))])),
+                      children: [
+                        Text(label(0),
+                            style: TextStyle(
+                                fontSize: 11, color: cs.onSurfaceVariant)),
+                        Text(label(27),
+                            style: TextStyle(
+                                fontSize: 11, color: cs.onSurfaceVariant)),
+                      ])),
+              const SizedBox(height: 4),
+              Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.5)),
               ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  title: const Text('Значения по датам'),
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 2),
+                  childrenPadding: EdgeInsets.zero,
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  iconColor: cs.onSurfaceVariant,
+                  collapsedIconColor: cs.onSurfaceVariant,
+                  title: const Text('Значения по датам',
+                      style: TextStyle(
+                          fontSize: 13.5, fontWeight: FontWeight.w700)),
                   children: [
-                    for (final d in days)
-                      ListTile(
-                          dense: true,
-                          title: Text(label(d)),
-                          trailing: Text('${points[d]} место'))
+                    for (final (i, d) in days.indexed)
+                      Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 10),
+                          decoration: BoxDecoration(
+                              border: i == days.length - 1
+                                  ? null
+                                  : Border(
+                                      bottom: BorderSide(
+                                          color: cs.outlineVariant
+                                              .withValues(alpha: 0.35)))),
+                          child: Row(children: [
+                            Icon(Icons.calendar_today_rounded,
+                                size: 13, color: cs.onSurfaceVariant),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: Text(label(d),
+                                    style: TextStyle(
+                                        fontSize: 13, color: cs.onSurfaceVariant))),
+                            Text('${points[d]} место',
+                                style: const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w700)),
+                          ]))
                   ]),
             ])));
   }
@@ -75,8 +167,9 @@ class _RankHistory extends StatelessWidget {
 class _RankLine extends CustomPainter {
   final List<Offset> samples;
   final int maxPlace;
-  final Color line, grid;
-  const _RankLine(this.samples, this.maxPlace, this.line, this.grid);
+  final Color line, grid, fill, base;
+  const _RankLine(
+      this.samples, this.maxPlace, this.line, this.grid, this.fill, this.base);
   @override
   void paint(Canvas canvas, Size size) {
     const pad = 5.0;
@@ -88,17 +181,33 @@ class _RankLine extends CustomPainter {
       canvas.drawLine(
           Offset(pad, pad + t * h), Offset(pad + w, pad + t * h), pens);
     }
+    final pts = <Offset>[
+      for (final p in samples)
+        Offset(pad + p.dx / 27 * w, pad + (p.dy - 1) / (maxPlace - 1) * h)
+    ];
+    if (pts.length > 1) {
+      final area = Path()..moveTo(pts.first.dx, size.height - pad);
+      for (final p in pts) {
+        area.lineTo(p.dx, p.dy);
+      }
+      area
+        ..lineTo(pts.last.dx, size.height - pad)
+        ..close();
+      canvas.drawPath(area, Paint()..color = fill);
+    }
     final ink = Paint()
       ..color = line
-      ..strokeWidth = 2.5
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
       ..isAntiAlias = true;
-    Offset? prev;
-    for (final p in samples) {
-      final point =
-          Offset(pad + p.dx / 27 * w, pad + (p.dy - 1) / (maxPlace - 1) * h);
-      if (prev != null) canvas.drawLine(prev, point, ink);
-      canvas.drawCircle(point, 3.5, ink);
-      prev = point;
+    for (var i = 1; i < pts.length; i++) {
+      canvas.drawLine(pts[i - 1], pts[i], ink);
+    }
+    final ring = Paint()..color = base;
+    for (final point in pts) {
+      canvas.drawCircle(point, 5.0, ring);
+      canvas.drawCircle(point, 3.4, ink);
     }
   }
 
@@ -107,5 +216,7 @@ class _RankLine extends CustomPainter {
       samples != old.samples ||
       line != old.line ||
       grid != old.grid ||
+      fill != old.fill ||
+      base != old.base ||
       maxPlace != old.maxPlace;
 }

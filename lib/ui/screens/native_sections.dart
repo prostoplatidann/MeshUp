@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/native_section.dart';
 import '../../core/services/mesh_api_client.dart';
+import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
@@ -472,37 +473,87 @@ class _SectionState extends State<_SectionScreen> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
-                  Text(ctrl.isDemo ? 'ДЕМОНСТРАЦИЯ' : 'МОЙ ДНЕВНИК',
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelSmall
-                          ?.copyWith(color: cs.primary, letterSpacing: 1.5)),
-                  const SizedBox(height: 4),
-                  Text(tile.subtitle,
-                      style: Theme.of(context).textTheme.titleMedium),
+                  Row(children: [
+                    Container(
+                        width: 42,
+                        height: 42,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                            color: cs.secondary.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(
+                                color: cs.secondary.withValues(alpha: 0.28))),
+                        child: Icon(widget.icon, size: 21, color: cs.secondary)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Text(ctrl.isDemo ? 'ДЕМОНСТРАЦИЯ' : 'МОЙ ДНЕВНИК',
+                              style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.1,
+                                  color: cs.secondary)),
+                          const SizedBox(height: 2),
+                          Text(tile.subtitle,
+                              style: const TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.2)),
+                        ])),
+                  ]),
                   const SizedBox(height: 12),
                   if (widget.tabs.length > 1)
                     SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
-                        child: Row(children: [
-                          for (final (i, t) in widget.tabs.indexed)
-                            Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: ChoiceChip(
-                                    label: Text(t.label),
-                                    selected: tab == i,
-                                    onSelected: (_) => choose(i)))
-                        ])),
+                        child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                                color: cs.surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                    color: cs.outlineVariant.withValues(alpha: 0.5))),
+                            child: Row(children: [
+                              for (final (i, t) in widget.tabs.indexed)
+                                Padding(
+                                    padding: const EdgeInsets.only(right: 2),
+                                    child: Material(
+                                        color: tab == i
+                                            ? cs.primary.withValues(alpha: 0.16)
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(999),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: InkWell(
+                                            onTap: () => choose(i),
+                                            child: Padding(
+                                                padding: const EdgeInsets
+                                                    .symmetric(
+                                                    horizontal: 13, vertical: 8),
+                                                child: Text(t.label,
+                                                    style: TextStyle(
+                                                        fontSize: 12.5,
+                                                        fontWeight: tab == i
+                                                            ? FontWeight.w800
+                                                            : FontWeight.w600,
+                                                        color: tab == i
+                                                            ? cs.primary
+                                                            : cs.onSurfaceVariant))))),
+                                )
+                            ]))),
                   if (isExamTab)
                     Align(
                         alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                            onPressed: () => showCustomEventEditorSheet(
-                                context, ctrl,
-                                exam: true, initialDate: DateTime.now()),
-                            icon: const Icon(Icons.event_available),
-                            label: const Text(
-                                'Добавить свой экзамен или событие'))),
+                        child: Padding(
+                            padding: const EdgeInsets.only(top: 2, bottom: 2),
+                            child: _SoftAction(
+                                icon: Icons.event_available_rounded,
+                                label: 'Добавить свой экзамен или событие',
+                                color: cs.tertiary,
+                                onTap: () => showCustomEventEditorSheet(
+                                    context, ctrl,
+                                    exam: true,
+                                    initialDate: DateTime.now())))),
                   if (!calendar && !feeds.contains(MeshFeed.rankHistory))
                     Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -511,12 +562,16 @@ class _SectionState extends State<_SectionScreen> {
                             onChanged: (s) => setState(() => query = s),
                             decoration: const InputDecoration(
                                 labelText: 'Поиск в разделе',
-                                prefixIcon: Icon(Icons.search),
+                                prefixIcon: Icon(Icons.search_rounded),
                                 isDense: true))),
-                  Wrap(spacing: 8, runSpacing: 4, children: [
+                  Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     if (tile == SchoolTileId.classRating)
                       ActionChip(
                           avatar: const Icon(Icons.calendar_month, size: 16),
+                          shape: const StadiumBorder(),
+                          side: BorderSide(
+                              color: cs.outlineVariant.withValues(alpha: 0.7)),
+                          backgroundColor: cs.surfaceContainerLow,
                           label: Text(MeshDateUtils.formatRuDate(
                               MeshDateUtils.toIsoDate(date))),
                           onPressed: () async {
@@ -557,14 +612,39 @@ class _SectionState extends State<_SectionScreen> {
                             groupId = v;
                             load();
                           },
-                          child: Chip(
-                              label: Text(ctrl.activeChild?.groups
-                                      .where((g) => g.id == groupId)
-                                      .firstOrNull
-                                      ?.name ??
-                                  'Выберите предмет'),
-                              avatar:
-                                  const Icon(Icons.school_outlined, size: 15))),
+                          child: Container(
+                              padding: const EdgeInsets.fromLTRB(11, 7, 8, 7),
+                              decoration: BoxDecoration(
+                                  color: cs.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                      color: cs.outlineVariant
+                                          .withValues(alpha: 0.7))),
+                              child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.school_outlined,
+                                        size: 14, color: cs.onSurfaceVariant),
+                                    const SizedBox(width: 6),
+                                    ConstrainedBox(
+                                        constraints:
+                                            const BoxConstraints(maxWidth: 190),
+                                        child: Text(
+                                            ctrl.activeChild?.groups
+                                                    .where(
+                                                        (g) => g.id == groupId)
+                                                    .firstOrNull
+                                                    ?.name ??
+                                                'Выберите предмет',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700))),
+                                    const SizedBox(width: 3),
+                                    Icon(Icons.expand_more_rounded,
+                                        size: 16, color: cs.onSurfaceVariant),
+                                  ]))),
                       if (feeds.contains(MeshFeed.programs))
                         _Picker(
                             'Период',
@@ -573,22 +653,65 @@ class _SectionState extends State<_SectionScreen> {
                             (v) => setState(() => phase = v))
                     ],
                   ]),
-                  if (busy) const LinearProgressIndicator(minHeight: 2),
+                  if (busy)
+                    Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: LinearProgressIndicator(
+                                minHeight: 3,
+                                backgroundColor: cs.surfaceContainerLow,
+                                color: cs.primary))),
                   if (errors.isNotEmpty)
-                    ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.cloud_off_outlined),
-                        title: Text(partial
-                            ? 'Часть источников недоступна'
-                            : 'Источник недоступен'),
-                        subtitle: Text([
-                          for (final e in errors.entries)
-                            [_sourceName(e.key), e.value]
-                                .where((s) => s.isNotEmpty)
-                                .join(': '),
-                          if (stale.isNotEmpty)
-                            'Сохранённые данные: ${MeshDateUtils.formatActualAsOf(DateTime.fromMillisecondsSinceEpoch(stale.first))}',
-                        ].toSet().join('\n'))),
+                    Container(
+                        margin: const EdgeInsets.only(top: 4, bottom: 6),
+                        padding: const EdgeInsets.all(13),
+                        decoration: BoxDecoration(
+                            color: cs.error.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                                color: cs.error.withValues(alpha: 0.30))),
+                        child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                  width: 32,
+                                  height: 32,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                      color: cs.error.withValues(alpha: 0.16),
+                                      borderRadius: BorderRadius.circular(10)),
+                                  child: Icon(Icons.cloud_off_rounded,
+                                      size: 17, color: cs.error)),
+                              const SizedBox(width: 11),
+                              Expanded(
+                                  child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                    Text(
+                                        partial
+                                            ? 'Часть источников недоступна'
+                                            : 'Источник недоступен',
+                                        style: const TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w700)),
+                                    const SizedBox(height: 3),
+                                    Text([
+                                      for (final e in errors.entries)
+                                        [_sourceName(e.key), e.value]
+                                            .where((s) => s.isNotEmpty)
+                                            .join(': '),
+                                      if (stale.isNotEmpty)
+                                        'Сохранённые данные: ${MeshDateUtils.formatActualAsOf(DateTime.fromMillisecondsSinceEpoch(stale.first))}',
+                                    ].toSet().join('\n'),
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            height: 1.35,
+                                            color: cs.onSurfaceVariant)),
+                                  ])),
+                            ])),
+                  const SizedBox(height: 8),
                   if (calendar && rows.any((r) => r.kind == 'Год'))
                     _YearView(rows)
                   else if (tile == SchoolTileId.finalMarks && rows.isNotEmpty)
@@ -609,18 +732,41 @@ class _SectionState extends State<_SectionScreen> {
                       rows.isEmpty &&
                       errors.isEmpty &&
                       feeds.every((f) => snapshot(f) != null))
-                    Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 32),
+                    Container(
+                        margin: const EdgeInsets.only(top: 14),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 20, vertical: 28),
+                        decoration: BoxDecoration(
+                            color: cs.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                                color:
+                                    cs.outlineVariant.withValues(alpha: 0.55))),
                         child: Column(children: [
-                          Icon(widget.icon, size: 32, color: cs.outline),
-                          const SizedBox(height: 10),
+                          Container(
+                              width: 56,
+                              height: 56,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                  color: cs.surfaceContainerHigh
+                                      .withValues(alpha: 0.65),
+                                  shape: BoxShape.circle),
+                              child: Icon(widget.icon,
+                                  size: 26,
+                                  color: cs.onSurfaceVariant
+                                      .withValues(alpha: 0.7))),
+                          const SizedBox(height: 12),
                           Text(
                               query.isNotEmpty || group.isNotEmpty
                                   ? 'Ничего не найдено'
                                   : emptyBooks
                                       ? 'Этих данных, кажется, нет даже в официальном клиенте МЭШ'
                                       : '${widget.tabs[tab].label}: записей пока нет',
-                              textAlign: TextAlign.center)
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.35))
                         ])),
                   if (pager &&
                       !busy &&
