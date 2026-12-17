@@ -720,6 +720,24 @@ class MeshTheme {
           ),
         ),
       ),
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return p.surface2;
+          if (states.contains(WidgetState.selected)) {
+            return accent.withValues(alpha: isDark ? 0.40 : 0.32);
+          }
+          return p.surface3;
+        }),
+        trackOutlineColor:
+            const WidgetStatePropertyAll<Color>(Colors.transparent),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return p.textSecondary;
+          if (states.contains(WidgetState.selected)) return accent;
+          return p.textSecondary;
+        }),
+        overlayColor:
+            WidgetStatePropertyAll<Color>(accent.withValues(alpha: 0.12)),
+      ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: accent,
         linearTrackColor: p.surface2,

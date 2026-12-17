@@ -297,11 +297,11 @@ class RulesRegistryScreen extends StatelessWidget {
                                       size: 18,
                                       color: cs.onSurfaceVariant),
                                   const SizedBox(width: 10),
-                                  const Text('Снять назначение',
+                                  Text('Снять назначение',
                                       style: TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w500,
-                                          color: Colors.redAccent)),
+                                          color: cs.error)),
                                 ]))))),
               ])),
               SafeArea(
