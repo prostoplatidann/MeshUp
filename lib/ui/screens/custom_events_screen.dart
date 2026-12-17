@@ -24,6 +24,12 @@ class CustomEventsScreen extends StatelessWidget {
             !ctrl.osNotificationsGranted &&
             events.any((e) => e.enabled && e.reminderEnabled);
 
+        void openEditor() => showCustomEventEditorSheet(
+              context,
+              ctrl,
+              initialDate: ctrl.selectedDate,
+            );
+
         return Scaffold(
           appBar: AppBar(
             title: const Text(
@@ -31,52 +37,29 @@ class CustomEventsScreen extends StatelessWidget {
               style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
             ),
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => showCustomEventEditorSheet(
-              context,
-              ctrl,
-              initialDate: ctrl.selectedDate,
-            ),
-            icon: const Icon(Icons.add_rounded),
-            label: const Text(
-              'Добавить событие',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 92),
+            padding: EdgeInsets.fromLTRB(
+              14,
+              8,
+              14,
+              32 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
-              // Notification control card
+              const _EventsSectionCaption('НАПОМИНАНИЯ', topPadding: 6),
               Card(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  side: BorderSide(color: cs.outline),
-                ),
+                clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
-                    SwitchListTile(
-                      secondary: Icon(
-                        s.notificationsEnabled
-                            ? Icons.notifications_active_outlined
-                            : Icons.notifications_off_outlined,
-                        size: 21,
-                        color: cs.primary,
-                      ),
-                      title: const Text(
-                        'Уведомления о событиях',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      subtitle: Text(
-                        !s.notificationsEnabled
-                            ? 'Напоминания отключены'
-                            : (ctrl.scheduledRemindersCount > 0
-                                ? 'Запланировано напоминаний: ${ctrl.scheduledRemindersCount}'
-                                : 'Локальные push-напоминания по вашему расписанию'),
-                        style: const TextStyle(fontSize: 12),
-                      ),
+                    _SettingsSwitchRow(
+                      icon: s.notificationsEnabled
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_off_outlined,
+                      title: 'Уведомления о событиях',
+                      subtitle: !s.notificationsEnabled
+                          ? 'Напоминания отключены'
+                          : (ctrl.scheduledRemindersCount > 0
+                              ? 'Запланировано напоминаний: ${ctrl.scheduledRemindersCount}'
+                              : 'Локальные push-напоминания по вашему расписанию'),
                       value: s.notificationsEnabled,
                       onChanged: (v) async {
                         await ctrl.updateSettings(
@@ -88,118 +71,109 @@ class CustomEventsScreen extends StatelessWidget {
                       },
                     ),
                     if (s.notificationsEnabled) ...[
-                      SwitchListTile(title:const Text('Скрывать содержание напоминаний'),
-                        subtitle:const Text('Показывать подробности только в дневнике'),
-                        value:s.privateReminders,onChanged:(v)=>ctrl.updateSettings(s.copyWith(privateReminders:v))),
-                      Divider(height: 1, indent: 16, endIndent: 16, color: cs.outlineVariant),
+                      Divider(
+                        height: 1,
+                        indent: 16,
+                        endIndent: 16,
+                        color: cs.outlineVariant,
+                      ),
+                      _SettingsSwitchRow(
+                        icon: Icons.visibility_off_outlined,
+                        title: 'Скрывать содержание напоминаний',
+                        subtitle: 'Показывать подробности только в дневнике',
+                        value: s.privateReminders,
+                        onChanged: (v) => ctrl.updateSettings(
+                          s.copyWith(privateReminders: v),
+                        ),
+                      ),
+                      Divider(
+                        height: 1,
+                        indent: 16,
+                        endIndent: 16,
+                        color: cs.outlineVariant,
+                      ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Напоминать по умолчанию',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: CustomEvent.reminderPresets.map((mins) {
-                                final active = s.defaultReminderMinutes == mins;
-                                return ChoiceChip(
-                                  selected: active,
-                                  showCheckmark: false,
-                                  visualDensity: VisualDensity.compact,
-                                  label: Text(
-                                    CustomEvent.formatReminderLabel(mins),
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: active
-                                          ? FontWeight.w700
-                                          : FontWeight.w600,
-                                      color:
-                                          active ? cs.onPrimary : cs.onSurface,
-                                    ),
-                                  ),
-                                  selectedColor: cs.primary,
-                                  backgroundColor: cs.surfaceContainerHigh,
-                                  side: BorderSide(
-                                    color: active ? cs.primary : cs.outline,
-                                  ),
-                                  onSelected: (_) => ctrl.updateSettings(
-                                    s.copyWith(defaultReminderMinutes: mins),
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                            const SizedBox(height: 8),
                             Row(
                               children: [
-                                if (!ctrl.osNotificationsGranted)
-                                  FilledButton.tonalIcon(
-                                    style: FilledButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                    onPressed: () async {
-                                      final ok = await ctrl
-                                          .requestNotificationPermission();
-                                      if (!context.mounted) return;
-                                      showAppSnackBar(context,
-                                        SnackBar(
-                                          content: Text(
-                                            ok
-                                                ? 'Уведомления разрешены'
-                                                : 'Разрешите уведомления в системных настройках Android',
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                    icon: const Icon(
-                                      Icons.notifications_rounded,
-                                      size: 16,
-                                    ),
-                                    label: const Text(
-                                      'Разрешить в Android',
-                                      style: TextStyle(fontSize: 12),
-                                    ),
-                                  )
-                                else
-                                  TextButton.icon(
-                                    style: TextButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                      ),
-                                    ),
-                                    onPressed: () async {
-                                      final sent =
-                                          await ctrl.sendTestNotification();
-                                      if (!context.mounted) return;
-                                      showAppSnackBar(context,
-                                        SnackBar(
-                                          content: Text(
-                                            sent
-                                                ? 'Тестовое уведомление отправлено'
-                                                : 'Не удалось показать уведомление',
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                    icon: const Icon(
-                                      Icons.send_rounded,
-                                      size: 15,
-                                    ),
-                                    label: const Text(
-                                      'Проверить уведомление',
-                                      style: TextStyle(fontSize: 12),
+                                Icon(
+                                  Icons.timer_outlined,
+                                  size: 16,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Напоминать по умолчанию',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: cs.onSurface,
                                     ),
                                   ),
+                                ),
                               ],
+                            ),
+                            const SizedBox(height: 10),
+                            _ReminderChoiceWrap(
+                              selectedMinutes: s.defaultReminderMinutes,
+                              onSelected: (mins) => ctrl.updateSettings(
+                                s.copyWith(defaultReminderMinutes: mins),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ctrl.osNotificationsGranted
+                                  ? OutlinedButton.icon(
+                                      onPressed: () async {
+                                        final sent =
+                                            await ctrl.sendTestNotification();
+                                        if (!context.mounted) return;
+                                        showAppSnackBar(
+                                          context,
+                                          SnackBar(
+                                            content: Text(
+                                              sent
+                                                  ? 'Тестовое уведомление отправлено'
+                                                  : 'Не удалось показать уведомление',
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.send_rounded,
+                                        size: 17,
+                                      ),
+                                      label: const Text(
+                                        'Проверить уведомление',
+                                      ),
+                                    )
+                                  : FilledButton.icon(
+                                      onPressed: () async {
+                                        final ok = await ctrl
+                                            .requestNotificationPermission();
+                                        if (!context.mounted) return;
+                                        showAppSnackBar(
+                                          context,
+                                          SnackBar(
+                                            content: Text(
+                                              ok
+                                                  ? 'Уведомления разрешены'
+                                                  : 'Разрешите уведомления в системных настройках Android',
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.notifications_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Разрешить в Android'),
+                                    ),
                             ),
                           ],
                         ),
@@ -243,69 +217,84 @@ class CustomEventsScreen extends StatelessWidget {
                 ),
               ],
 
-              const SizedBox(height: 18),
-              Padding(
-                padding: const EdgeInsets.only(left: 4, bottom: 8),
-                child: Text(
-                  events.isEmpty
-                      ? 'РАСПИСАНИЕ СОБЫТИЙ'
-                      : 'РАСПИСАНИЕ СОБЫТИЙ (${events.length})',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.5,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
+              _EventsSectionCaption(
+                events.isEmpty
+                    ? 'РАСПИСАНИЕ СОБЫТИЙ'
+                    : 'РАСПИСАНИЕ СОБЫТИЙ · ${events.length}',
               ),
 
               if (events.isEmpty)
                 Card(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(color: cs.outline),
-                  ),
+                  clipBehavior: Clip.antiAlias,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 30,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(20, 26, 20, 20),
                     child: Column(
                       children: [
-                        Icon(
-                          Icons.event_note_rounded,
-                          size: 46,
-                          color: cs.onSurfaceVariant.withValues(alpha: 0.55),
+                        Container(
+                          width: 60,
+                          height: 60,
+                          decoration: BoxDecoration(
+                            color: cs.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: cs.primary.withValues(alpha: 0.18),
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.event_note_rounded,
+                            size: 28,
+                            color: cs.primary,
+                          ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 14),
                         const Text(
                           'Пока нет своих событий',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: 16.5,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const SizedBox(height: 5),
+                        const SizedBox(height: 6),
                         Text(
                           'Добавляйте репетиторов, секции, кружки, тренировки и любые личные дела — разово или по дням недели с напоминаниями.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12.5,
                             color: cs.onSurfaceVariant,
-                            height: 1.38,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: openEditor,
+                            icon: const Icon(Icons.add_rounded, size: 19),
+                            label: const Text('Добавить событие'),
                           ),
                         ),
                       ],
                     ),
                   ),
                 )
-              else
+              else ...[
                 ...events.map(
                   (ev) => Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: _ManagedEventTile(ctrl: ctrl, event: ev),
                   ),
                 ),
+                const SizedBox(height: 4),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: openEditor,
+                    icon: const Icon(Icons.add_rounded, size: 19),
+                    label: const Text('Добавить событие'),
+                  ),
+                ),
+              ],
             ],
           ),
         );
@@ -325,12 +314,16 @@ class _ManagedEventTile extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final tint = Color(event.colorValue);
     final active = event.enabled;
+    final meta = <String>[
+      if (event.place.isNotEmpty) event.place,
+      if (event.note.isNotEmpty) event.note,
+    ];
 
     return Card(
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: cs.outline),
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: cs.outlineVariant),
       ),
       child: InkWell(
         onTap: () => showCustomEventEditorSheet(
@@ -343,111 +336,124 @@ class _ManagedEventTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
-                width: 5,
+                width: 4,
                 color: active ? tint : cs.outlineVariant,
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 4,
                               children: [
-                                Text(
-                                  event.timeRangeLabel,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: active ? tint : cs.onSurfaceVariant,
+                                if (event.timeRangeLabel.isNotEmpty)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.schedule_rounded,
+                                        size: 14,
+                                        color: active
+                                            ? cs.onSurface
+                                            : cs.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        event.timeRangeLabel,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: active
+                                              ? cs.onSurface
+                                              : cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Flexible(
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: active && event.isRecurring
+                                        ? tint.withValues(alpha: 0.20)
+                                        : cs.surfaceContainerHigh,
+                                    borderRadius: BorderRadius.circular(7),
+                                  ),
                                   child: Text(
                                     event.scheduleSummary,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: cs.onSurfaceVariant,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: active
+                                          ? cs.onSurface
+                                          : cs.onSurfaceVariant,
                                     ),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 5),
                             Text(
                               event.title,
                               style: TextStyle(
-                                fontSize: 15,
+                                fontSize: 15.5,
                                 fontWeight: FontWeight.w800,
                                 color: active
                                     ? cs.onSurface
                                     : cs.onSurfaceVariant,
                               ),
                             ),
-                            if (event.place.isNotEmpty ||
-                                event.note.isNotEmpty) ...[
-                              const SizedBox(height: 3),
+                            if (meta.isNotEmpty) ...[
+                              const SizedBox(height: 2),
                               Text(
-                                [
-                                  if (event.place.isNotEmpty) event.place,
-                                  if (event.note.isNotEmpty) event.note,
-                                ].join(' · '),
+                                meta.join(' · '),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: cs.onSurfaceVariant,
+                                  height: 1.3,
                                 ),
                               ),
                             ],
-                            const SizedBox(height: 5),
-                            Row(
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
                               children: [
-                                Icon(
-                                  event.reminderEnabled
+                                _EventMetaPill(
+                                  icon: event.reminderEnabled
                                       ? Icons.notifications_active_outlined
                                       : Icons.notifications_off_outlined,
-                                  size: 13.5,
-                                  color: event.reminderEnabled
-                                      ? cs.primary
-                                      : cs.onSurfaceVariant,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  event.reminderEnabled
+                                  label: event.reminderEnabled
                                       ? CustomEvent.formatReminderLabel(
                                           event.reminderMinutesBefore,
                                         )
                                       : 'Без напоминания',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: event.reminderEnabled
-                                        ? cs.primary
-                                        : cs.onSurfaceVariant,
-                                  ),
+                                  active: event.reminderEnabled,
                                 ),
-                                if (event.placeAfterLessons) ...[
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    '· После уроков',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: cs.onSurfaceVariant,
-                                    ),
+                                if (event.placeAfterLessons)
+                                  const _EventMetaPill(
+                                    icon: Icons.school_outlined,
+                                    label: 'После уроков',
+                                    active: false,
                                   ),
-                                ],
                               ],
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 4),
                       Switch(
                         value: active,
                         onChanged: (v) =>
@@ -672,50 +678,133 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  InputDecoration _fieldDecoration(
+    BuildContext context, {
+    required String label,
+    required String hint,
+    required IconData icon,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(14);
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: Icon(icon, size: 19),
+      prefixIconColor: cs.onSurfaceVariant,
+      filled: true,
+      fillColor: cs.surfaceContainerHigh,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: cs.outline),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: cs.outline),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide(color: cs.primary, width: 1.5),
+      ),
+    );
+  }
+
+  Widget _modeChip(EventRepeatMode mode, String label) {
+    final active = _repeatMode == mode;
+    return ChoiceChip(
+      selected: active,
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+        ),
+      ),
+      onSelected: (_) => setState(() => _repeatMode = mode),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final viewInsets = MediaQuery.of(context).viewInsets;
+    final viewInsets = MediaQuery.viewInsetsOf(context);
     const dayLabels = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+    final editing = widget.existing != null;
+    final title = editing
+        ? 'Редактировать событие'
+        : (widget.exam ? 'Личный экзамен или событие' : 'Новое событие');
 
     return Padding(
       padding: EdgeInsets.only(bottom: viewInsets.bottom),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: cs.outline,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
             Row(
               children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: cs.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    widget.exam
+                        ? Icons.school_outlined
+                        : Icons.event_available_rounded,
+                    size: 20,
+                    color: cs.primary,
+                  ),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    widget.existing == null
-                        ? (widget.exam
-                            ? 'Личный экзамен или событие'
-                            : 'Новое событие')
-                        : 'Редактировать событие',
+                    title,
                     style: const TextStyle(
-                      fontSize: 18,
+                      fontFamily: MeshFonts.display,
+                      fontSize: 19,
                       fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
                     ),
                   ),
                 ),
-                if (widget.existing != null)
+                if (editing)
                   IconButton(
                     tooltip: 'Удалить событие',
-                    icon: Icon(Icons.delete_outline_rounded, color: cs.error),
+                    style: IconButton.styleFrom(
+                      backgroundColor: cs.error.withValues(alpha: 0.12),
+                      foregroundColor: cs.error,
+                    ),
+                    icon: const Icon(Icons.delete_outline_rounded),
                     onPressed: _delete,
                   ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
             TextField(
               controller: _titleCtrl,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Название',
-                hintText: 'Репетитор по математике, бассейн, кружок...',
+              decoration: _fieldDecoration(
+                context,
+                label: 'Название',
+                hint: 'Репетитор по математике, бассейн, кружок...',
+                icon: Icons.edit_outlined,
               ),
               onChanged: (_) {
                 if (_validationError != null) {
@@ -724,91 +813,67 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
               },
             ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _placeCtrl,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                      labelText: 'Место / кабинет',
-                      hintText: 'Онлайн, каб. 305...',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _noteCtrl,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                      labelText: 'Заметка',
-                      hintText: 'Взять тетрадь...',
-                    ),
-                  ),
-                ),
-              ],
+            TextField(
+              controller: _placeCtrl,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: _fieldDecoration(
+                context,
+                label: 'Место / кабинет',
+                hint: 'Онлайн, каб. 305...',
+                icon: Icons.place_outlined,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _noteCtrl,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: _fieldDecoration(
+                context,
+                label: 'Заметка',
+                hint: 'Взять тетрадь...',
+                icon: Icons.sticky_note_2_outlined,
+              ),
             ),
 
-            // Time pickers
-            const SizedBox(height: 14),
+            const SizedBox(height: 18),
+            const _EditorCaption('ВРЕМЯ'),
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _pickStartTime,
-                    icon: const Icon(Icons.access_time_rounded, size: 17),
-                    label: Text('Начало: ${_fmtTime(_startTime)}'),
+                  child: _PickerTile(
+                    label: 'Начало',
+                    value: _fmtTime(_startTime),
+                    icon: Icons.schedule_rounded,
+                    onTap: _pickStartTime,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _pickEndTime,
-                    icon: const Icon(Icons.schedule_rounded, size: 17),
-                    label: Text(
-                      _endTime != null
-                          ? 'Конец: ${_fmtTime(_endTime!)}'
-                          : 'Конец (опц.)',
-                    ),
+                  child: _PickerTile(
+                    label: 'Конец',
+                    value: _endTime != null ? _fmtTime(_endTime!) : 'Не указан',
+                    icon: Icons.timelapse_rounded,
+                    muted: _endTime == null,
+                    onTap: _pickEndTime,
                   ),
                 ),
               ],
             ),
 
-            // Schedule / recurrence mode
-            const SizedBox(height: 14),
-            Text(
-              'Расписание',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: cs.onSurfaceVariant,
+            const SizedBox(height: 18),
+            if (!widget.exam) ...[
+              const _EditorCaption('РАСПИСАНИЕ'),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _modeChip(EventRepeatMode.once, 'Один раз'),
+                  _modeChip(EventRepeatMode.weekly, 'По дням'),
+                  _modeChip(EventRepeatMode.daily, 'Каждый день'),
+                ],
               ),
-            ),
-            const SizedBox(height: 6),
-            if (!widget.exam) SegmentedButton<EventRepeatMode>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: EventRepeatMode.once,
-                  label: Text('Один раз', style: TextStyle(fontSize: 12)),
-                ),
-                ButtonSegment(
-                  value: EventRepeatMode.weekly,
-                  label: Text('По дням', style: TextStyle(fontSize: 12)),
-                ),
-                ButtonSegment(
-                  value: EventRepeatMode.daily,
-                  label: Text('Каждый день', style: TextStyle(fontSize: 12)),
-                ),
-              ],
-              selected: {_repeatMode},
-              onSelectionChanged: (sel) =>
-                  setState(() => _repeatMode = sel.first),
-            ),
-            const SizedBox(height: 10),
-
+              const SizedBox(height: 10),
+            ],
             if (_repeatMode == EventRepeatMode.weekly) ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -828,8 +893,8 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
                       });
                     },
                     child: Container(
-                      width: 38,
-                      height: 38,
+                      width: 36,
+                      height: 36,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color:
@@ -839,187 +904,514 @@ class _CustomEventEditorSheetState extends State<_CustomEventEditorSheet> {
                           color: active ? cs.primary : cs.outline,
                         ),
                       ),
-                      child: Text(
-                        dayLabels[i],
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: active ? cs.onPrimary : cs.onSurface,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          dayLabels[i],
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: active ? cs.onPrimary : cs.onSurface,
+                          ),
                         ),
                       ),
                     ),
                   );
                 }),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
             ],
-
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _pickAnchorDate,
-                    icon: const Icon(Icons.event_rounded, size: 17),
-                    label: Text(
-                      _repeatMode == EventRepeatMode.once
-                          ? MeshDateUtils.dayMonthGenitive(_anchorDate)
-                          : 'С ${MeshDateUtils.dayMonthGenitive(_anchorDate)}',
-                      style: const TextStyle(fontSize: 12.5),
-                    ),
+                  child: _PickerTile(
+                    label: _repeatMode == EventRepeatMode.once
+                        ? 'Дата'
+                        : 'Начало с',
+                    value: MeshDateUtils.dayMonthGenitive(_anchorDate),
+                    icon: Icons.event_rounded,
+                    onTap: _pickAnchorDate,
                   ),
                 ),
                 if (_repeatMode != EventRepeatMode.once) ...[
                   const SizedBox(width: 8),
                   Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _pickEndDate,
+                    child: _PickerTile(
+                      label: 'Повторять до',
+                      value: _endDate != null
+                          ? MeshDateUtils.dayMonthGenitive(_endDate!)
+                          : 'Бессрочно',
+                      icon: Icons.event_busy_rounded,
+                      muted: _endDate == null,
+                      onTap: _pickEndDate,
                       onLongPress: () => setState(() => _endDate = null),
-                      icon: const Icon(Icons.event_busy_rounded, size: 17),
-                      label: Text(
-                        _endDate != null
-                            ? 'До ${MeshDateUtils.dayMonthGenitive(_endDate!)}'
-                            : 'Бессрочно',
-                        style: const TextStyle(fontSize: 12.5),
-                      ),
                     ),
                   ),
                 ],
               ],
             ),
 
-            // Color picker
-            const SizedBox(height: 12),
+            const SizedBox(height: 18),
+            const _EditorCaption('ЦВЕТ СОБЫТИЯ'),
             Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 8,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 10),
-                  child: Text(
-                    'Цвет:',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: cs.onSurfaceVariant,
+              spacing: 6,
+              runSpacing: 6,
+              children: CustomEvent.colorPalette.map((c) {
+                final active = _colorValue == c;
+                return InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => setState(() => _colorValue = c),
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: active ? cs.primary : Colors.transparent,
+                        width: 2,
+                      ),
+                    ),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Color(c),
+                        shape: BoxShape.circle,
+                      ),
+                      child: active
+                          ? Icon(
+                              Icons.check_rounded,
+                              size: 16,
+                              color: MeshTheme.onColor(Color(c)),
+                            )
+                          : null,
                     ),
                   ),
-                ),
-                ...CustomEvent.colorPalette.map((c) {
-                  final active = _colorValue == c;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => setState(() => _colorValue = c),
-                      child: Container(
-                        width: 26,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          color: Color(c),
-                          shape: BoxShape.circle,
-                          border: active
-                              ? Border.all(color: cs.onSurface, width: 2.2)
-                              : null,
-                        ),
-                        child: active
-                            ? Icon(
-                                Icons.check_rounded,
-                                size: 14,
-                                color: MeshTheme.onColor(Color(c)),
-                              )
-                            : null,
-                      ),
-                    ),
-                  );
-                }),
-              ],
+                );
+              }).toList(),
             ),
 
-            const SizedBox(height: 8),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              visualDensity: VisualDensity.compact,
-              title: const Text(
-                'Показывать в блоке «После уроков»',
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text(
-                'Только для режима «С блоком После уроков». В режиме по времени учитывается начало события.',
-                style: TextStyle(fontSize: 11.5),
-              ),
-              value: _placeAfterLessons,
-              onChanged: (v) => setState(() => _placeAfterLessons = v),
-            ),
-
-            // Reminder section
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              visualDensity: VisualDensity.compact,
-              title: const Text(
-                'Напоминание о событии',
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-              ),
-              value: _reminderEnabled,
-              onChanged: (v) => setState(() => _reminderEnabled = v),
-            ),
-            if (_reminderEnabled) ...[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: CustomEvent.reminderPresets.map((m) {
-                  final active = _reminderMinutes == m;
-                  return ChoiceChip(
-                    selected: active,
-                    showCheckmark: false,
-                    visualDensity: VisualDensity.compact,
-                    label: Text(
-                      CustomEvent.formatReminderLabel(m),
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                        color: active ? cs.onPrimary : cs.onSurface,
+            const SizedBox(height: 18),
+            _EditorCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SheetSwitch(
+                    title: 'Показывать в блоке «После уроков»',
+                    subtitle:
+                        'Только для режима «С блоком После уроков». В режиме по времени учитывается начало события.',
+                    value: _placeAfterLessons,
+                    onChanged: (v) =>
+                        setState(() => _placeAfterLessons = v),
+                  ),
+                  Divider(height: 20, color: cs.outlineVariant),
+                  _SheetSwitch(
+                    title: 'Напоминание о событии',
+                    subtitle: _reminderEnabled
+                        ? CustomEvent.formatReminderLabel(_reminderMinutes)
+                        : 'Напоминание выключено',
+                    value: _reminderEnabled,
+                    onChanged: (v) => setState(() => _reminderEnabled = v),
+                  ),
+                  if (_reminderEnabled) ...[
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _ReminderChoiceWrap(
+                        selectedMinutes: _reminderMinutes,
+                        onSelected: (m) =>
+                            setState(() => _reminderMinutes = m),
                       ),
                     ),
-                    selectedColor: cs.primary,
-                    backgroundColor: cs.surfaceContainerHigh,
-                    side: BorderSide(
-                      color: active ? cs.primary : cs.outline,
-                    ),
-                    onSelected: (_) => setState(() => _reminderMinutes = m),
-                  );
-                }).toList(),
+                  ],
+                ],
               ),
-              const SizedBox(height: 6),
-            ],
+            ),
 
             if (_validationError != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                _validationError!,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: cs.error,
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: cs.error.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.error_outline_rounded,
+                        size: 18, color: cs.error),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _validationError!,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: cs.error,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
 
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
                 onPressed: _save,
                 icon: const Icon(Icons.check_rounded, size: 19),
                 label: Text(
-                  widget.existing == null
-                      ? 'Добавить событие'
-                      : 'Сохранить изменения',
+                  editing ? 'Сохранить изменения' : 'Добавить событие',
                 ),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+// ============================================================================
+// SHARED WARM-STYLE WIDGETS FOR EVENTS PAGE AND EDITOR
+// ============================================================================
+
+class _EventsSectionCaption extends StatelessWidget {
+  final String title;
+  final double topPadding;
+
+  const _EventsSectionCaption(this.title, {this.topPadding = 18});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(6, topPadding, 6, 8),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 11.5,
+          letterSpacing: 0.8,
+          fontWeight: FontWeight.w800,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+class _EditorCaption extends StatelessWidget {
+  final String title;
+
+  const _EditorCaption(this.title);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 11.5,
+          letterSpacing: 0.8,
+          fontWeight: FontWeight.w800,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsSwitchRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _SettingsSwitchRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: cs.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(icon, size: 19, color: cs.primary),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurface,
+                      height: 1.25,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: cs.onSurfaceVariant,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Switch(value: value, onChanged: onChanged),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReminderChoiceWrap extends StatelessWidget {
+  final int selectedMinutes;
+  final ValueChanged<int> onSelected;
+
+  const _ReminderChoiceWrap({
+    required this.selectedMinutes,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: CustomEvent.reminderPresets.map((mins) {
+        final active = selectedMinutes == mins;
+        return ChoiceChip(
+          selected: active,
+          showCheckmark: false,
+          visualDensity: VisualDensity.compact,
+          label: Text(
+            CustomEvent.formatReminderLabel(mins),
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+            ),
+          ),
+          onSelected: (_) => onSelected(mins),
+        );
+      }).toList(),
+    );
+  }
+}
+
+class _EventMetaPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool active;
+
+  const _EventMetaPill({
+    required this.icon,
+    required this.label,
+    required this.active,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final color = active ? cs.primary : cs.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12.5, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: active ? cs.onSurface : cs.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PickerTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  final bool muted;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  const _PickerTile({
+    required this.label,
+    required this.value,
+    required this.icon,
+    this.muted = false,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(14);
+    return Material(
+      color: cs.surfaceContainerHigh,
+      borderRadius: radius,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 9, 10, 10),
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(color: cs.outline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label.toUpperCase(),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 16,
+                    color: muted ? cs.onSurfaceVariant : cs.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      value,
+                      softWrap: true,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: muted ? cs.onSurfaceVariant : cs.onSurface,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EditorCard extends StatelessWidget {
+  final Widget child;
+
+  const _EditorCard({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cs.outline),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _SheetSwitch extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _SheetSwitch({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurface,
+                  height: 1.25,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: cs.onSurfaceVariant,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Switch(value: value, onChanged: onChanged),
+      ],
     );
   }
 }

@@ -42,18 +42,20 @@ class CustomEvent {
     this.placeAfterLessons = true,
     this.reminderEnabled = true,
     this.reminderMinutesBefore = 15,
-    this.colorValue = 0xFF3B6EF6,
+    this.colorValue = 0xFF8FB9E8,
     this.enabled = true,
   });
 
+  /// Warm event accents shared with the app palette; new events blend into
+  /// the diary cards instead of introducing saturated Material hues.
   static const List<int> colorPalette = [
-    0xFF3B6EF6, // Синий
-    0xFF10B981, // Изумрудный
-    0xFF8B5CF6, // Фиолетовый
-    0xFFF59E0B, // Янтарный
-    0xFF06B6D4, // Бирюзовый
-    0xFFEC4899, // Розовый
-    0xFFEF4444, // Коралловый
+    0xFF8FB9E8, // Небо
+    0xFF9CC5A1, // Шалфей
+    0xFFB9A6E8, // Сирень
+    0xFFE7B874, // Мёд
+    0xFF8FD1C0, // Мята
+    0xFFE9A2B4, // Роза
+    0xFFE9A48F, // Персик
   ];
 
   static const List<int> reminderPresets = [0, 5, 10, 15, 30, 60, 120];
@@ -293,7 +295,7 @@ class CustomEvent {
       reminderMinutesBefore:
           ((json['reminderMinutesBefore'] as num?)?.toInt() ?? 15)
               .clamp(0, 1440),
-      colorValue: (json['colorValue'] as num?)?.toInt() ?? 0xFF3B6EF6,
+      colorValue: (json['colorValue'] as num?)?.toInt() ?? 0xFF8FB9E8,
       enabled: json['enabled'] is bool ? json['enabled'] as bool : true,
     );
   }
