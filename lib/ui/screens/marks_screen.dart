@@ -866,6 +866,186 @@ class _MarksScreenState extends State<MarksScreen> {
     );
   }
 
+  /// Week / All switcher bar inspired by official MESH «По дате».
+  ///
+  /// On narrow screens or with enlarged text the controls wrap onto two rows:
+  /// the week navigator keeps the full range readable on its own row, and
+  /// «Сегодня» / «Все дни» move below. The bar never clips or ellipsizes the
+  /// range label and uses a minimum height instead of a fixed one.
+  Widget _buildDateFilterPanel(
+    BuildContext context,
+    ColorScheme cs,
+    String rangeLabel,
+    DateTime currentWeekMon,
+  ) {
+    final isWeek = _filterDatesByWeek;
+    final showToday = isWeek && _dateWeekMonday != currentWeekMon;
+    final scaler = MediaQuery.textScalerOf(context);
+    const rangeStyle = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700);
+    const todayStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w700);
+    const chipStyle = TextStyle(fontSize: 12);
+    final labelStyle = TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+      color: cs.onSurfaceVariant,
+    );
+
+    double measure(String text, TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        maxLines: 1,
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    // Generous button/chip paddings so the single-row estimate never
+    // underestimates the real widget widths.
+    const gap = 8.0;
+    const navButton = 40.0;
+    final navMinWidth = navButton * 2 + measure(rangeLabel, rangeStyle) + 12;
+    final todayWidth = measure('Сегодня', todayStyle) + 56;
+    final filterLabel = isWeek ? 'Все дни' : 'По неделям';
+    final filterWidth = measure(filterLabel, chipStyle) + 56 + (isWeek ? 22 : 0);
+    final allLabelWidth = measure('Все оценки по дням', labelStyle);
+
+    final filterChip = FilterChip(
+      key: const ValueKey('marks_date_filter_chip'),
+      visualDensity: VisualDensity.compact,
+      selected: isWeek,
+      label: Text(filterLabel, style: chipStyle),
+      onSelected: (v) => setState(() {
+        _filterDatesByWeek = v;
+        if (v) _dateWeekMonday = currentWeekMon;
+      }),
+    );
+
+    final weekNav = Container(
+      key: const ValueKey('marks_week_navigator'),
+      constraints: const BoxConstraints(minHeight: 36),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Предыдущая неделя',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            icon: const Icon(Icons.chevron_left_rounded, size: 20),
+            onPressed: () => setState(
+              () => _dateWeekMonday =
+                  _dateWeekMonday.subtract(const Duration(days: 7)),
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+              child: Text(
+                rangeLabel,
+                textAlign: TextAlign.center,
+                softWrap: true,
+                style: rangeStyle,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Следующая неделя',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            icon: const Icon(Icons.chevron_right_rounded, size: 20),
+            onPressed: () => setState(
+              () => _dateWeekMonday =
+                  _dateWeekMonday.add(const Duration(days: 7)),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final todayChip = ActionChip(
+      key: const ValueKey('marks_date_today_chip'),
+      visualDensity: VisualDensity.compact,
+      label: const Text('Сегодня', style: todayStyle),
+      onPressed: () => setState(() => _dateWeekMonday = currentWeekMon),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final avail = box.maxWidth;
+          if (isWeek) {
+            final needed = navMinWidth +
+                gap +
+                filterWidth +
+                (showToday ? gap + todayWidth : 0);
+            if (avail >= needed) {
+              return Row(
+                children: [
+                  Expanded(child: weekNav),
+                  if (showToday) ...[
+                    const SizedBox(width: gap),
+                    todayChip,
+                  ],
+                  const SizedBox(width: gap),
+                  filterChip,
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                weekNav,
+                const SizedBox(height: gap),
+                if (showToday)
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [todayChip, filterChip],
+                  )
+                else
+                  Align(alignment: Alignment.centerRight, child: filterChip),
+              ],
+            );
+          }
+
+          if (avail >= allLabelWidth + gap + filterWidth) {
+            return Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Все оценки по дням',
+                    softWrap: true,
+                    style: labelStyle,
+                  ),
+                ),
+                const SizedBox(width: gap),
+                filterChip,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Все оценки по дням', softWrap: true, style: labelStyle),
+              const SizedBox(height: gap),
+              Align(alignment: Alignment.centerRight, child: filterChip),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   /// «По датам» feed matching official «Дневник МЭШ»: marks grouped by lesson date.
   Widget _buildByDateList(
     BuildContext context,
@@ -940,95 +1120,7 @@ class _MarksScreenState extends State<MarksScreen> {
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
       children: [
         ...marksShortcutCards(context, ctrl),
-        // Week / All switcher bar inspired by official MESH «По дате»
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(
-            children: [
-              if (_filterDatesByWeek) ...[
-                Expanded(
-                  child: Container(
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: cs.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          icon:
-                              const Icon(Icons.chevron_left_rounded, size: 20),
-                          onPressed: () => setState(
-                            () => _dateWeekMonday = _dateWeekMonday
-                                .subtract(const Duration(days: 7)),
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            rangeLabel,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          icon:
-                              const Icon(Icons.chevron_right_rounded, size: 20),
-                          onPressed: () => setState(
-                            () => _dateWeekMonday =
-                                _dateWeekMonday.add(const Duration(days: 7)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (_dateWeekMonday != currentWeekMon) ...[
-                  const SizedBox(width: 8),
-                  ActionChip(
-                    visualDensity: VisualDensity.compact,
-                    label: const Text(
-                      'Сегодня',
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
-                    onPressed: () =>
-                        setState(() => _dateWeekMonday = currentWeekMon),
-                  ),
-                ],
-                const SizedBox(width: 8),
-              ] else ...[
-                Text(
-                  'Все оценки по дням',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-                const Spacer(),
-              ],
-              FilterChip(
-                visualDensity: VisualDensity.compact,
-                selected: _filterDatesByWeek,
-                label: Text(
-                  _filterDatesByWeek ? 'Все дни' : 'По неделям',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                onSelected: (v) => setState(() {
-                  _filterDatesByWeek = v;
-                  if (v) _dateWeekMonday = currentWeekMon;
-                }),
-              ),
-            ],
-          ),
-        ),
+        _buildDateFilterPanel(context, cs, rangeLabel, currentWeekMon),
 
         if (days.isEmpty)
           Padding(
