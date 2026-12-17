@@ -429,6 +429,107 @@ class AttestationStatus {
   }
 }
 
+/// User-defined target for one subject or for the overall GPA.
+///
+/// [grade] is the chosen target mark (3, 4 or 5) shown as a label/preset,
+/// while [threshold] is the explicit, editable average mark used in all
+/// calculations (for example grade 4 with threshold 3.50).
+class SubjectGoal {
+  static const int minGrade = 3;
+  static const int maxGrade = 5;
+  static const double minThreshold = 2.5;
+  static const double maxThreshold = 5.0;
+
+  final int grade;
+  final double threshold;
+
+  const SubjectGoal({required this.grade, required this.threshold});
+
+  /// Default average threshold for a chosen target mark.
+  static double defaultThresholdForGrade(int grade) {
+    switch (grade.clamp(minGrade, maxGrade)) {
+      case 5:
+        return 4.5;
+      case 4:
+        return 3.5;
+      default:
+        return 2.5;
+    }
+  }
+
+  /// Builds a goal for [grade] with its default threshold.
+  factory SubjectGoal.forGrade(int grade) {
+    final g = grade.clamp(minGrade, maxGrade);
+    return SubjectGoal(grade: g, threshold: defaultThresholdForGrade(g));
+  }
+
+  /// Grade label matching [threshold], used to migrate legacy `targetGpa`.
+  static int gradeForThreshold(double threshold) {
+    if (threshold >= 4.5 - 1e-9) return 5;
+    if (threshold >= 3.5 - 1e-9) return 4;
+    return 3;
+  }
+
+  static double _sanitizeThreshold(double value) {
+    if (value.isNaN || value.isInfinite) return minThreshold;
+    final clamped = value.clamp(minThreshold, maxThreshold);
+    return ((clamped + 1e-9) * 100.0).round() / 100.0;
+  }
+
+  SubjectGoal copyWith({int? grade, double? threshold}) {
+    return SubjectGoal(
+      grade: (grade ?? this.grade).clamp(minGrade, maxGrade),
+      threshold:
+          _sanitizeThreshold(threshold ?? this.threshold),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'grade': grade,
+        'threshold': threshold,
+      };
+
+  factory SubjectGoal.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return SubjectGoal.forGrade(maxGrade);
+    final rawGrade = json['grade'];
+    final parsedGrade = rawGrade is num && rawGrade.isFinite
+        ? rawGrade.toInt()
+        : int.tryParse('${rawGrade ?? ''}'.trim());
+    final grade = (parsedGrade ?? maxGrade).clamp(minGrade, maxGrade);
+
+    final rawThreshold = json['threshold'];
+    double? parsedThreshold;
+    if (rawThreshold is num) {
+      parsedThreshold = rawThreshold.toDouble();
+    } else {
+      parsedThreshold =
+          double.tryParse('${rawThreshold ?? ''}'.trim().replaceAll(',', '.'));
+    }
+    if (parsedThreshold == null ||
+        parsedThreshold.isNaN ||
+        parsedThreshold.isInfinite) {
+      parsedThreshold = defaultThresholdForGrade(grade);
+    }
+    final normalized = _sanitizeThreshold(parsedThreshold);
+    return SubjectGoal(
+      grade: parsedGrade == null ? gradeForThreshold(normalized) : grade,
+      threshold: normalized,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SubjectGoal &&
+      other.grade == grade &&
+      (other.threshold - threshold).abs() < 1e-9;
+
+  @override
+  int get hashCode => Object.hash(grade, (threshold * 100).round());
+
+  @override
+  String toString() => 'SubjectGoal($grade, ${threshold.toStringAsFixed(2)})';
+}
+
 class AppSettings {
   /// Sentinel value for [customBlockBorderColor] meaning «no regular border».
   static const int borderlessSentinel = 0x00000000;
@@ -560,7 +661,9 @@ class AppSettings {
   final bool showWeightedGpa;
   final bool showGoalProgress;
   final bool virtualMarksEnabled;
-  final double targetGpa;
+  final double targetGpa; // overall goal threshold (legacy field, still used)
+  final int overallGoalGrade; // 3..5 label/preset for targetGpa
+  final Map<String, SubjectGoal> subjectGoals; // normalized subject key -> goal
   final bool preferFinalMarkInSubjectCard; // show ✓ 5 итог.оценка instead of GPA
   final bool showGpaSubtextWhenFinalPosted; // optional small GPA under period
   final InteractionStyle interactions;
@@ -645,6 +748,8 @@ class AppSettings {
     this.showGoalProgress = true,
     this.virtualMarksEnabled = true,
     this.targetGpa = 4.50,
+    this.overallGoalGrade = 5,
+    this.subjectGoals = const {},
     this.preferFinalMarkInSubjectCard = true,
     this.showGpaSubtextWhenFinalPosted = false,
     this.interactions = const InteractionStyle(),
@@ -681,6 +786,45 @@ class AppSettings {
     final key = PinnedMaterial.normalizeSubjectKey(subjectName);
     return subjectAttestationOverrides[key];
   }
+
+  /// General goal applied to the overall GPA and to subjects without their own.
+  SubjectGoal get overallGoal =>
+      SubjectGoal(grade: overallGoalGrade, threshold: targetGpa);
+
+  SubjectGoal? subjectGoalFor(String subjectName) {
+    final key = PinnedMaterial.normalizeSubjectKey(subjectName);
+    if (key.isEmpty) return null;
+    return subjectGoals[key];
+  }
+
+  bool hasSubjectGoal(String subjectName) => subjectGoalFor(subjectName) != null;
+
+  /// Goal for [subjectName]: its own when set, otherwise the general goal.
+  SubjectGoal goalForSubject(String subjectName) =>
+      subjectGoalFor(subjectName) ?? overallGoal;
+
+  AppSettings withSubjectGoal(String subjectName, SubjectGoal goal) {
+    final key = PinnedMaterial.normalizeSubjectKey(subjectName);
+    if (key.isEmpty) return this;
+    return copyWith(
+      subjectGoals: Map<String, SubjectGoal>.unmodifiable({
+        ...subjectGoals,
+        key: goal,
+      }),
+    );
+  }
+
+  AppSettings withoutSubjectGoal(String subjectName) {
+    final key = PinnedMaterial.normalizeSubjectKey(subjectName);
+    if (key.isEmpty || !subjectGoals.containsKey(key)) return this;
+    final next = Map<String, SubjectGoal>.from(subjectGoals)..remove(key);
+    return copyWith(subjectGoals: Map<String, SubjectGoal>.unmodifiable(next));
+  }
+
+  AppSettings withOverallGoal(SubjectGoal goal) => copyWith(
+        overallGoalGrade: goal.grade,
+        targetGpa: goal.threshold,
+      );
 
   /// Evaluates required & recommended marks count for attestation in [subjectName].
   AttestationStatus evaluateAttestation({
@@ -804,6 +948,8 @@ class AppSettings {
     bool? showGoalProgress,
     bool? virtualMarksEnabled,
     double? targetGpa,
+    int? overallGoalGrade,
+    Map<String, SubjectGoal>? subjectGoals,
     bool? preferFinalMarkInSubjectCard,
     bool? showGpaSubtextWhenFinalPosted,
     InteractionStyle? interactions,
@@ -903,6 +1049,11 @@ class AppSettings {
       showGoalProgress: showGoalProgress ?? this.showGoalProgress,
       virtualMarksEnabled: virtualMarksEnabled ?? this.virtualMarksEnabled,
       targetGpa: targetGpa ?? this.targetGpa,
+      overallGoalGrade: (overallGoalGrade ?? this.overallGoalGrade)
+          .clamp(SubjectGoal.minGrade, SubjectGoal.maxGrade),
+      subjectGoals: subjectGoals == null
+          ? this.subjectGoals
+          : Map<String, SubjectGoal>.unmodifiable(subjectGoals),
       preferFinalMarkInSubjectCard:
           preferFinalMarkInSubjectCard ?? this.preferFinalMarkInSubjectCard,
       showGpaSubtextWhenFinalPosted:
@@ -952,6 +1103,9 @@ class AppSettings {
       notificationsEnabled: notificationsEnabled,
       defaultReminderMinutes: defaultReminderMinutes,
       subjectAttestationOverrides: subjectAttestationOverrides,
+      targetGpa: targetGpa,
+      overallGoalGrade: overallGoalGrade,
+      subjectGoals: subjectGoals,
       autoCheckUpdates: autoCheckUpdates,
       updateChannel: updateChannel,
       food: food,
@@ -1025,6 +1179,11 @@ class AppSettings {
         'showGoalProgress': showGoalProgress,
         'virtualMarksEnabled': virtualMarksEnabled,
         'targetGpa': targetGpa,
+        'overallGoalGrade': overallGoalGrade,
+        'subjectGoals': {
+          for (final entry in subjectGoals.entries)
+            entry.key: entry.value.toJson(),
+        },
         'preferFinalMarkInSubjectCard': preferFinalMarkInSubjectCard,
         'showGpaSubtextWhenFinalPosted': showGpaSubtextWhenFinalPosted,
         'interactions':interactions.toJson(),
@@ -1178,6 +1337,26 @@ class AppSettings {
         ? rawAttMode
         : 'deficit';
 
+    final parsedTargetGpa = readDouble(json['targetGpa'], 4.50, 2.5, 5.0);
+    final defaultOverallGrade = SubjectGoal.gradeForThreshold(parsedTargetGpa);
+    final rawOverallGrade = json['overallGoalGrade'];
+    final parsedOverallGrade = (rawOverallGrade is num || rawOverallGrade is String)
+        ? readInt(rawOverallGrade, defaultOverallGrade, 3, 5)
+        : defaultOverallGrade;
+
+    final parsedSubjectGoals = <String, SubjectGoal>{};
+    final rawSubjectGoals = json['subjectGoals'];
+    if (rawSubjectGoals is Map) {
+      for (final entry in rawSubjectGoals.entries) {
+        final key = PinnedMaterial.normalizeSubjectKey(entry.key.toString());
+        if (key.isEmpty || key.length > 120) continue;
+        if (entry.value is! Map) continue;
+        parsedSubjectGoals[key] = SubjectGoal.fromJson(
+          Map<String, dynamic>.from(entry.value as Map),
+        );
+      }
+    }
+
     final rawChannel = json['updateChannel']?.toString() ?? 'stable';
     final cleanChannel = rawChannel == 'beta' ? 'beta' : 'stable';
 
@@ -1261,7 +1440,9 @@ class AppSettings {
       showWeightedGpa: readBool('showWeightedGpa', true),
       showGoalProgress: readBool('showGoalProgress', true),
       virtualMarksEnabled: readBool('virtualMarksEnabled', true),
-      targetGpa: readDouble(json['targetGpa'], 4.50, 2.5, 5.0),
+      targetGpa: parsedTargetGpa,
+      overallGoalGrade: parsedOverallGrade,
+      subjectGoals: Map<String, SubjectGoal>.unmodifiable(parsedSubjectGoals),
       preferFinalMarkInSubjectCard:
           readBool('preferFinalMarkInSubjectCard', true),
       showGpaSubtextWhenFinalPosted:

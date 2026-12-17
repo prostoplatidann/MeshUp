@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/models/auth_session.dart';
 import '../../core/services/native_bridge.dart';
+import '../../core/utils/app_snack_bar.dart';
 import '../../state/app_controller.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -621,7 +622,7 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
       }
 
       if (manual && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        showAppSnackBar(context,
           const SnackBar(
             content: Text(
               'Вход ещё не завершён — войдите в аккаунт mos.ru и дождитесь перехода в МЭШ',

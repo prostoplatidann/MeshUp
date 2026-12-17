@@ -8,6 +8,7 @@ import '../../core/models/olympiad_models.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/services/mesh_api_client.dart';
 import '../../core/theme/mesh_theme.dart';
+import '../../core/utils/app_snack_bar.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
 import '../studio/studio_host.dart';
@@ -27,7 +28,7 @@ Future<void> openOlympiadUrl(
   final safe = OlympiadParsing.sanitizeHttpUrl(url, allowBareDomain: true);
   if (safe.isEmpty) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      showAppSnackBar(context,
         const SnackBar(content: Text('Ссылка недоступна или имеет неверный формат')),
       );
     }
@@ -2293,7 +2294,7 @@ class _OlympiadDetailSheetState extends State<_OlympiadDetailSheet> {
       );
       if (!mounted) return;
       if (url == null || url.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        showAppSnackBar(context,
           const SnackBar(content: Text('Ссылка на разбор пока недоступна')),
         );
         return;

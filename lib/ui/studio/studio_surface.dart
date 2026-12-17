@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import '../../core/models/app_settings.dart';
+import '../../core/utils/app_snack_bar.dart';
 import '../../state/app_controller.dart';
 import 'studio_pick.dart';
 
@@ -142,7 +143,7 @@ class _StudioSurfaceState extends State<StudioSurface> {
   Future<void> _askInner(BuildContext context, Offset global) async {
     final sheetContext = _sheetContext();
     if (sheetContext == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      showAppSnackBar(context, const SnackBar(
           content: Text('Режим окраски готов, но экран ещё не открылся. '
               'Попробуйте ещё раз.')));
       return;
@@ -184,7 +185,7 @@ class _StudioSurfaceState extends State<StudioSurface> {
       case 'paint':
         if (!mounted) return;
         if (elements.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          showAppSnackBar(context, const SnackBar(
               content: Text(
                   'Здесь нет подписей для окраски. Используйте «Нажать кнопку».')));
           return;

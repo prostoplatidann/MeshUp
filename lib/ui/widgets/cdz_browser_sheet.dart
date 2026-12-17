@@ -6,6 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/models/olympiad_models.dart';
 import '../../core/services/native_bridge.dart';
+import '../../core/utils/app_snack_bar.dart';
 import '../../state/app_controller.dart';
 
 Future<void> launchExternalUrl(BuildContext context, String rawUrl) async {
@@ -22,7 +23,7 @@ Future<void> launchExternalUrl(BuildContext context, String rawUrl) async {
     }
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      showAppSnackBar(context,
         SnackBar(content: Text('Не удалось открыть ссылку в браузере')),
       );
     }
@@ -37,7 +38,6 @@ Future<void> openCdzMaterial(
   LessonItem? lessonToRefreshLrs,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
-  messenger.hideCurrentSnackBar();
 
   String? url;
   try {
@@ -48,7 +48,7 @@ Future<void> openCdzMaterial(
     );
   } catch (e) {
     if (context.mounted) {
-      messenger.showSnackBar(
+      showAppSnackBarOn(messenger,
         SnackBar(content: Text('Не удалось запустить материал: $e')),
       );
     }
@@ -57,7 +57,7 @@ Future<void> openCdzMaterial(
 
   if (url == null || url.isEmpty) {
     if (context.mounted) {
-      messenger.showSnackBar(
+      showAppSnackBarOn(messenger,
         const SnackBar(
           content: Text(
             'Не удалось получить подписанную ссылку ЦДЗ. Попробуйте обновить урок.',
@@ -101,7 +101,7 @@ Future<void> openMeshSectionUrl(
   final session = ctrl.session;
   if (session == null || ctrl.isDemo) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      showAppSnackBar(context,
         SnackBar(
           content: Text(
             'Раздел «$title» открывается после входа в аккаунт МЭШ.',

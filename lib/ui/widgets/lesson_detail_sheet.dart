@@ -7,6 +7,7 @@ import '../../features/homework_answer/answer_button.dart';
 import 'package:flutter/services.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/theme/mesh_theme.dart';
+import '../../core/utils/app_snack_bar.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/filename_formatter.dart';
 import '../../state/app_controller.dart';
@@ -35,7 +36,7 @@ Future<void> copyTeacherName(
   await Clipboard.setData(ClipboardData(text: fullTeacher));
   if (!context.mounted) return;
   final staffUrl = ctrl.settings.schoolStaffUrl.trim();
-  ScaffoldMessenger.of(context).showSnackBar(
+  showAppSnackBar(context,
     SnackBar(
       content: Text(
         staffUrl.isNotEmpty

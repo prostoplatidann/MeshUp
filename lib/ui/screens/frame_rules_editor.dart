@@ -3,9 +3,11 @@ import 'package:flutter/rendering.dart' show RenderBox;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import '../../core/models/app_settings.dart';
 import '../../core/theme/mesh_theme.dart';
+import '../../core/utils/app_snack_bar.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
 import '../studio/studio_pick.dart';
+import '../widgets/mesh_color_picker.dart';
 
 /// A long press on a calendar block opens a small menu: frame rule, coloring
 /// or renaming of any caption in the block. Every entry leads to the same
@@ -144,7 +146,7 @@ void _openEditor(BuildContext context, AppController ctrl,
     {BlockFrameRule? original, BlockFrameRule? draft}) {
   if (original == null &&
       ctrl.settings.blockFrameRules.length >= BlockFrameRule.maxRules) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+    showAppSnackBar(context, const SnackBar(
         content: Text('Список правил заполнен. Удалите ненужное правило.')));
     return;
   }
@@ -245,6 +247,21 @@ class _RuleEditorState extends State<_RuleEditor> {
     hex.dispose();
     super.dispose();
   }
+
+  Future<void> _pickColor() async {
+    final s = widget.ctrl.settings;
+    final initial = _parseColor(hex.text) ??
+        (MeshTheme.frameColor(
+                    s, const BlockFrameRule(FrameTarget.lesson, FrameWhen.daily)) ??
+                MeshTheme.defaultDarkFrame)
+            .toARGB32();
+    final picked =
+        await showMeshColorPicker(context, initialColor: Color(initial));
+    if (!mounted || picked == null) return;
+    setState(() => hex.text = _hex(picked.toARGB32()));
+  }
+
+  void _resetColor() => setState(() => hex.clear());
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
@@ -478,6 +495,37 @@ class _RuleEditorState extends State<_RuleEditor> {
                                           onPressed: () => setState(() => hex
                                               .text = _hex(swatch.toARGB32())))
                                   ]),
+                                  const SizedBox(height: 4),
+                                  Row(children: [
+                                    Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: BoxDecoration(
+                                            color: color == null
+                                                ? Colors.transparent
+                                                : Color(color),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            border: Border.all(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .outlineVariant))),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                        child: OutlinedButton.icon(
+                                            onPressed: _pickColor,
+                                            icon: const Icon(
+                                                Icons.palette_outlined),
+                                            label:
+                                                const Text('Выбрать цвет…'))),
+                                    if (hex.text.trim().isNotEmpty) ...[
+                                      const SizedBox(width: 6),
+                                      TextButton(
+                                          onPressed: _resetColor,
+                                          child: const Text('Сбросить')),
+                                    ],
+                                  ]),
+                                  const SizedBox(height: 8),
                                   Card(
                                       shape: MeshTheme.blockShape(s,
                                           frame: preview),

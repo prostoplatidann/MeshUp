@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/models/pinned_material.dart';
+import '../../core/utils/app_snack_bar.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
 
@@ -22,7 +23,7 @@ Future<void> handlePinAttachmentTap(
   if (existing != null) {
     await ctrl.unpinMaterial(existing.id);
     if (context.mounted) {
-      messenger.showSnackBar(
+      showAppSnackBarOn(messenger,
         SnackBar(
           content: Text(
             'Файл «${existing.title}» убран из закреплённых по предмету «$subject»',
@@ -88,7 +89,7 @@ Future<void> handlePinAttachmentTap(
     customTitle: chosenTitle.isNotEmpty ? chosenTitle : attachment.name,
   );
   if (context.mounted) {
-    messenger.showSnackBar(
+    showAppSnackBarOn(messenger,
       SnackBar(
         content: Text('Закреплено для «${pinned.subjectName}»: ${pinned.title}'),
       ),
@@ -102,19 +103,18 @@ Future<void> openPinnedMaterialWithFeedback(
   PinnedMaterial item,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
-  messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(
+  replaceAppSnackBarOn(messenger,
     SnackBar(
       content: Text('Открываем «${item.title}»...'),
       duration: const Duration(seconds: 2),
     ),
+    dedupeKey: 'open-pinned:${item.id}',
   );
   try {
     final res = await ctrl.openPinnedMaterial(item);
     if (!context.mounted) return;
-    messenger.hideCurrentSnackBar();
     if (!res.opened) {
-      messenger.showSnackBar(
+      replaceAppSnackBarOn(messenger,
         SnackBar(
           content: Text('Сохранено: ${res.displayPath}'),
           action: res.shareFallbackPath != null &&
@@ -130,8 +130,7 @@ Future<void> openPinnedMaterialWithFeedback(
     }
   } catch (e) {
     if (!context.mounted) return;
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
+    replaceAppSnackBarOn(messenger,
       SnackBar(content: Text('Не удалось открыть файл: $e')),
     );
   }
@@ -343,10 +342,11 @@ class _PinnedRow extends StatelessWidget {
                 } else if (action == 'unpin') {
                   await ctrl.unpinMaterial(item.id);
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    showAppSnackBar(context,
                       SnackBar(
                         content: Text('Откреплено: ${item.title}'),
                       ),
+                      dedupeKey: 'unpin:${item.id}',
                     );
                   }
                 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/services/native_bridge.dart';
+import '../../core/utils/app_snack_bar.dart';
 import '../../ui/widgets/cdz_browser_sheet.dart' show launchExternalUrl;
 import 'public_source_client.dart';
 import 'library_models.dart';
@@ -38,8 +39,7 @@ class _PublicationTileState extends State<PublicationTile> {
     }
     if (mounted) {
       setState(() => downloading = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      showAppSnackBar(context, SnackBar(content: Text(message)));
     }
   }
 

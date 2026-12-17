@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/theme/mesh_theme.dart';
+import '../../core/utils/app_snack_bar.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/filename_formatter.dart';
 import '../../state/app_controller.dart';
@@ -241,7 +242,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                   await c.loadEarlierHomework();
                 } catch (_) {
                   if (mounted)
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    showAppSnackBar(context, const SnackBar(
                         content:
                             Text('Не удалось загрузить предыдущий месяц')));
                 } finally {

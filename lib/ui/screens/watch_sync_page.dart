@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../state/app_controller.dart';
+import '../../core/theme/mesh_theme.dart';
+import '../../core/utils/app_snack_bar.dart';
+import 'watch_sync_status.dart';
 
 /// «Браслет МЭШап»: передача расписания на Xiaomi Smart Band 10 (Vela quick-app)
 /// через Xiaomi Wearable interconnect (xms-wearable-lib).
@@ -17,27 +20,44 @@ class WatchSyncPage extends StatefulWidget {
 
 class _WatchSyncPageState extends State<WatchSyncPage> {
   bool _busy = false;
-  Map<String, dynamic> _status = const {};
+  bool _refreshing = false;
+  bool _loaded = false;
+  WatchSyncStatus _status = const WatchSyncStatus();
   String? _feedback;
   bool _feedbackOk = true;
 
   @override
   void initState() {
     super.initState();
-    _refreshStatus();
-    // Нативный мост поднимает соединение в фоне (warmUp), поэтому статус
-    // обновляем ещё раз после короткой паузы.
-    unawaited(Future<void>.delayed(const Duration(milliseconds: 1200), () {
-      if (mounted) _refreshStatus();
-    }));
+    unawaited(_refreshStatus());
   }
 
   Future<void> _refreshStatus() async {
-    final res = await widget.ctrl.watchSyncStatus();
-    if (!mounted) return;
-    setState(() {
-      _status = res;
-    });
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    try {
+      final res = await widget.ctrl.watchSyncStatus().timeout(
+        const Duration(seconds: 20),
+      );
+      if (!mounted) return;
+      setState(() {
+        _loaded = true;
+        _status = WatchSyncStatus.fromMap(res);
+      });
+    } catch (_) {
+      // Мост обязан возвращать map, но на всякий случай не роняем экран.
+      if (!mounted) return;
+      setState(() {
+        _loaded = true;
+        _status = const WatchSyncStatus(
+          ok: false,
+          available: false,
+          okMessage: 'Не удалось получить статус синхронизации',
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
   }
 
   Future<void> _send() async {
@@ -61,7 +81,7 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
     });
     await _refreshStatus();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    showAppSnackBar(context,
       SnackBar(
         content: Text(
           _feedback ?? (ok ? 'Готово' : 'Ошибка отправки'),
@@ -130,7 +150,7 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
         actions: [
           IconButton(
             tooltip: 'Обновить статус',
-            onPressed: _busy ? null : _refreshStatus,
+            onPressed: _busy || _refreshing ? null : _refreshStatus,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -146,20 +166,20 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
               lessonCount += (d['lessons'] as List).length;
             }
           }
-          final available = _status['available'] == true;
-          final connected = _status['connected'] == true;
-          final listener = _status['listenerRegistered'] == true;
-          final permission = _status['permissionGranted'] == true;
-          final hasPayload = _status['hasPayload'] == true;
-          final lastError = (_status['lastError'] ?? '').toString().trim();
-          final lastResult = (_status['lastResult'] ?? '').toString().trim();
-          final lastResultLabel = switch (lastResult) {
-            'sent' => 'отправлено',
-            'ack' => 'браслет подтвердил приём',
-            'cached' => 'сохранено на телефоне',
-            'error' => 'ошибка',
-            _ => '—',
+          final available = _status.available;
+          final connected = _status.connected;
+          final listener = _status.listenerRegistered;
+          final permission = _status.permissionGranted;
+          final hasPayload = _status.hasPayload;
+          final lastError = _status.lastError;
+          final overall = _status.overall;
+          final overallColor = switch (overall) {
+            WatchSyncOverall.ready => cs.primary,
+            WatchSyncOverall.serviceUnavailable => cs.error,
+            _ => MeshTheme.markThree,
           };
+          final lastResultLabel = _status.lastResultLabel;
+          final showResult = lastResultLabel.isNotEmpty;
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),
@@ -210,7 +230,7 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
                         ),
                         child: Text(
                           'В текущем пакете: ${days.length} дн. · $lessonCount '
-                          '${_lessonsWord(lessonCount)} · ${_formatBytes(_status['payloadBytes'])}',
+                          '${_lessonsWord(lessonCount)} · ${_formatBytes(_status.payloadBytes)}',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -224,7 +244,7 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
               ),
               const SizedBox(height: 12),
               FilledButton.icon(
-                onPressed: _busy ? null : _send,
+                onPressed: _busy || _refreshing ? null : _send,
                 icon: _busy
                     ? const SizedBox(
                         width: 18,
@@ -279,7 +299,46 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
                   ),
                 ),
               ],
+              if (_loaded && _status.hasBridgeError) ...[
+                const SizedBox(height: 12),
+                Card(
+                  color: cs.errorContainer.withValues(alpha: 0.55),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.info_outline_rounded,
+                            size: 20, color: cs.error),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _status.title,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              height: 1.35,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
+              if (!_loaded)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                ),
+              if (_loaded) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
                 child: Text(
@@ -302,6 +361,13 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
                     children: [
                       _statusRow(
                         context,
+                        'Итог',
+                        _status.title,
+                        valueColor: overallColor,
+                      ),
+                      Divider(height: 1, color: cs.outlineVariant),
+                      _statusRow(
+                        context,
                         'Служба Xiaomi Wearable',
                         available ? 'доступна' : 'недоступна',
                         valueColor: available ? cs.primary : cs.error,
@@ -311,8 +377,8 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
                         context,
                         'Браслет',
                         connected
-                            ? ((_status['device'] ?? '').toString().trim().isNotEmpty
-                                ? '${_status['device']}'
+                            ? (_status.device.isNotEmpty
+                                ? _status.device
                                 : 'найден')
                             : 'не найден',
                         valueColor: connected ? cs.primary : cs.onSurfaceVariant,
@@ -323,14 +389,16 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
                         'Доступ к устройству',
                         permission
                             ? 'разрешён'
-                            : 'не подтверждён (появится запрос в Mi Fitness)',
+                            : 'не подтверждён',
                         valueColor: permission ? cs.primary : cs.onSurfaceVariant,
                       ),
                       Divider(height: 1, color: cs.outlineVariant),
                       _statusRow(
                         context,
                         'Канал связи',
-                        listener ? 'подключён' : 'ожидает',
+                        listener
+                            ? 'подключён'
+                            : (available && connected ? 'ожидает' : '—'),
                         valueColor: listener ? cs.primary : cs.onSurfaceVariant,
                       ),
                       Divider(height: 1, color: cs.outlineVariant),
@@ -338,28 +406,32 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
                         context,
                         'Данные для браслета',
                         hasPayload
-                            ? 'сохранены (${_formatBytes(_status['payloadBytes'])})'
+                            ? 'сохранены (${_formatBytes(_status.payloadBytes)})'
                             : 'ещё не сохранены',
                       ),
                       Divider(height: 1, color: cs.outlineVariant),
                       _statusRow(
                         context,
                         'Обновлены на телефоне',
-                        _formatTs(_status['payloadUpdatedAt']),
+                        _formatTs(_status.payloadUpdatedAtMs),
                       ),
                       Divider(height: 1, color: cs.outlineVariant),
                       _statusRow(
                         context,
                         'Последняя отправка',
-                        _formatTs(_status['lastSentAt']),
+                        _formatTs(_status.lastSentAtMs),
                       ),
                       Divider(height: 1, color: cs.outlineVariant),
                       _statusRow(
                         context,
-                        'Ответ браслета',
-                        lastResultLabel == '—'
-                            ? '—'
-                            : '$lastResultLabel (${_formatTs(_status['lastAckAt'])})',
+                          'Последнее действие',
+                          showResult ? lastResultLabel : '—',
+                        ),
+                        Divider(height: 1, color: cs.outlineVariant),
+                        _statusRow(
+                          context,
+                          'Последнее подтверждение браслета',
+                          _formatTs(_status.lastAckAtMs),
                       ),
                       if (lastError.isNotEmpty) ...[
                         Divider(height: 1, color: cs.outlineVariant),
@@ -374,6 +446,32 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
                   ),
                 ),
               ),
+              const SizedBox(height: 10),
+              Card(
+                color: cs.surfaceContainerHigh.withValues(alpha: 0.6),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.help_outline_rounded,
+                          size: 18, color: cs.onSurfaceVariant),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _status.detail,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.4,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              ],
               const SizedBox(height: 14),
               Card(
                 child: Padding(

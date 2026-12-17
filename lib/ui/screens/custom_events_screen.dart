@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/models/custom_event.dart';
 import '../../core/theme/mesh_theme.dart';
+import '../../core/utils/app_snack_bar.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
 
@@ -148,8 +149,7 @@ class CustomEventsScreen extends StatelessWidget {
                                       final ok = await ctrl
                                           .requestNotificationPermission();
                                       if (!context.mounted) return;
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                      showAppSnackBar(context,
                                         SnackBar(
                                           content: Text(
                                             ok
@@ -180,8 +180,7 @@ class CustomEventsScreen extends StatelessWidget {
                                       final sent =
                                           await ctrl.sendTestNotification();
                                       if (!context.mounted) return;
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                      showAppSnackBar(context,
                                         SnackBar(
                                           content: Text(
                                             sent

@@ -249,13 +249,12 @@ class MeshTheme {
 
   /// Effective border color for non-highlighted blocks (`Colors.transparent` when borderless).
   static Color blockBorderFor(AppSettings settings) {
-    final p = paletteFor(settings);
     final custom = settings.customBlockBorderColor;
     if (custom != null) {
       if (custom == AppSettings.borderlessSentinel) return Colors.transparent;
       return Color(custom);
     }
-    return p.border;
+    return Colors.transparent;
   }
 
   static Color? frameColor(AppSettings settings, BlockFrameRule? rule) {
@@ -298,11 +297,9 @@ class MeshTheme {
         side: BorderSide.none,
       );
     }
-    final regularWidth =
-        settings.customBlockBorderColor != null ? w : 1.0;
     return RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
-      side: BorderSide(color: borderColor, width: regularWidth),
+      side: BorderSide(color: borderColor, width: w),
     );
   }
 

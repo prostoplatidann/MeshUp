@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/mesh_color_picker.dart';
 import '../studio/studio_pick.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/theme/mesh_theme.dart';
@@ -308,6 +309,14 @@ class _RuleDialogState extends State<_RuleDialog> {
   String? get label =>
       widget.rule.effect == DisplayEffect.label ? DisplayRule.cleanLabel(input.text) : null;
 
+  Future<void> pickColor() async {
+    final initial = color ?? widget.rule.color ?? 0xff3e61c4;
+    final picked =
+        await showMeshColorPicker(context, initialColor: Color(initial));
+    if (!mounted || picked == null) return;
+    setState(() => input.text = _hex(picked.toARGB32()));
+  }
+
   Future<void> select(DisplayPeriod? p) async {
     if (p == null) return;
     if (p == DisplayPeriod.range) {
@@ -358,7 +367,28 @@ class _RuleDialogState extends State<_RuleDialog> {
                   Text(window.from == window.to
                       ? window.from
                       : '${window.from} — ${window.to}'),
-                if (widget.rule.effect == DisplayEffect.color)
+                if (widget.rule.effect == DisplayEffect.color) ...[
+                  Row(children: [
+                    Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                            color: color == null
+                                ? Colors.transparent
+                                : Color(color!),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outlineVariant))),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: OutlinedButton.icon(
+                            onPressed: pickColor,
+                            icon: const Icon(Icons.palette_outlined),
+                            label: const Text('Выбрать цвет…'))),
+                  ]),
+                  const SizedBox(height: 6),
                   Wrap(children: [
                     for (final c in const [
                       0xff3e61c4,
@@ -375,6 +405,7 @@ class _RuleDialogState extends State<_RuleDialog> {
                           onPressed: () =>
                               setState(() => input.text = _hex(c)))
                   ]),
+                ],
                 TextField(
                     controller: input,
                     maxLength: widget.rule.effect == DisplayEffect.label ? 80 : 7,
@@ -424,11 +455,38 @@ class _LegacyColorDialogState extends State<_LegacyColorDialog> {
         : null;
   }
 
+  Future<void> pickColor() async {
+    final picked = await showMeshColorPicker(context,
+        initialColor: Color(color ?? widget.initial));
+    if (!mounted || picked == null) return;
+    setState(() => input.text = _hex(picked.toARGB32()));
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
           title: const Text('Изменить цвет'),
           content: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                      color: color == null
+                          ? Colors.transparent
+                          : Color(color!),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color:
+                              Theme.of(context).colorScheme.outlineVariant))),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: OutlinedButton.icon(
+                      onPressed: pickColor,
+                      icon: const Icon(Icons.palette_outlined),
+                      label: const Text('Выбрать цвет…'))),
+            ]),
+            const SizedBox(height: 6),
             Wrap(children: [
               for (final c in const [
                 0xff3e61c4,

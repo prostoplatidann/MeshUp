@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/models/mesh_models.dart';
+import '../../core/utils/app_snack_bar.dart';
 import '../../core/utils/filename_formatter.dart';
 import '../../state/app_controller.dart';
 import 'pinned_materials_widgets.dart';
@@ -36,7 +37,7 @@ class _LessonAttachmentRowState extends State<LessonAttachmentRow> {
       final result = await ctrl.downloadAttachment(widget.attachment,
           subject: widget.subject, teacher: widget.teacher);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      showAppSnackBar(context,
           SnackBar(content: Text('Сохранено: ${result.displayPath}')));
       final path = result.shareFallbackPath;
       // A MediaStore content URI has already been saved to Downloads. It is
@@ -46,7 +47,7 @@ class _LessonAttachmentRowState extends State<LessonAttachmentRow> {
       }
     } catch (e) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
+        showAppSnackBar(context,
             SnackBar(content: Text('Не удалось открыть вложение: $e')));
     } finally {
       if (mounted) setState(() => _busy = false);

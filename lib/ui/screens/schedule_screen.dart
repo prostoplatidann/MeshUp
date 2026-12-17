@@ -9,6 +9,7 @@ import '../../core/models/custom_event.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/models/schedule_day.dart';
 import '../../core/theme/mesh_theme.dart';
+import '../../core/utils/app_snack_bar.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/filename_formatter.dart';
 import '../../state/app_controller.dart';
@@ -1006,7 +1007,7 @@ class _DayScheduleList extends StatelessWidget {
                 );
                 await ctrl.hideAfterSchoolLesson(lesson);
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
+                showAppSnackBar(context,
                   SnackBar(
                     content: Text('Скрыто: ${lesson.subjectName}'),
                     action: SnackBarAction(
@@ -1018,6 +1019,7 @@ class _DayScheduleList extends StatelessWidget {
                       ),
                     ),
                   ),
+                  dedupeKey: 'hide-after-school:${lesson.id}',
                 );
               })));
       // Breaks and meals belong to the real consecutive lessons, not to an

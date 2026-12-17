@@ -482,7 +482,7 @@ class MainActivity : FlutterFragmentActivity() {
 
                 "watchSyncStatus" -> {
                     try {
-                        result.success(watchSync.status())
+                        watchSync.refreshStatus { result.success(it) }
                     } catch (e: Exception) {
                         result.success(
                             mapOf(
@@ -495,10 +495,6 @@ class MainActivity : FlutterFragmentActivity() {
 
                 else -> result.notImplemented()
             }
-        }
-        try {
-            watchSync.warmUp()
-        } catch (_: Exception) {
         }
     }
 

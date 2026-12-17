@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/models/interaction_style.dart';
 import '../../core/utils/date_utils.dart';
+import '../widgets/mesh_color_picker.dart';
 
 class DisplayPick {
   final RuleWindow window;
@@ -83,6 +84,15 @@ class _ScopedEditorState extends State<ScopedEditor> {
     super.dispose();
   }
 
+  Future<void> pickColor() async {
+    final current =
+        color ?? widget.current?.color ?? widget.legacyColor ?? 0xff3e61c4;
+    final picked =
+        await showMeshColorPicker(context, initialColor: Color(current));
+    if (!mounted || picked == null) return;
+    setState(() => input.text = '#${hex(picked.toARGB32())}');
+  }
+
   Future<void> select(DisplayPeriod? p) async {
     if (p == null) return;
     if (p == DisplayPeriod.range) {
@@ -153,7 +163,28 @@ class _ScopedEditorState extends State<ScopedEditor> {
                   Text(window.from == window.to
                       ? window.from
                       : '${window.from} — ${window.to}'),
-                if (!widget.isLabel)
+                if (!widget.isLabel) ...[
+                  Row(children: [
+                    Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                            color: color == null
+                                ? Colors.transparent
+                                : Color(color!),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outlineVariant))),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: OutlinedButton.icon(
+                            onPressed: pickColor,
+                            icon: const Icon(Icons.palette_outlined),
+                            label: const Text('Выбрать цвет…'))),
+                  ]),
+                  const SizedBox(height: 8),
                   Wrap(children: [
                     for (final c in const [
                       0xff3e61c4,
@@ -170,6 +201,7 @@ class _ScopedEditorState extends State<ScopedEditor> {
                           onPressed: () =>
                               setState(() => input.text = '#${hex(c)}'))
                   ]),
+                ],
                 TextField(
                     controller: input,
                     maxLength: widget.isLabel ? 80 : 7,

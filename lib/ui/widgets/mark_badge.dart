@@ -39,10 +39,7 @@ class MarkTileBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: style.background,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(
-          color: style.border,
-          width: mark.isExam ? 1.4 : 1.0,
-        ),
+        border: mark.isExam ? Border.all(color: style.border, width: 1.4) : null,
       ),
       child: Stack(
         clipBehavior: Clip.none,
@@ -228,9 +225,6 @@ class AveragePillBadge extends StatelessWidget {
     final bg = hasAvg && colorizeAverages
         ? fg.withValues(alpha: 0.14)
         : cs.surfaceContainerHigh;
-    final border = hasAvg && colorizeAverages
-        ? fg.withValues(alpha: 0.36)
-        : cs.outline;
 
     final trendUp = dynamicTrend.toUpperCase() == 'UP';
     final trendDown = dynamicTrend.toUpperCase() == 'DOWN';
@@ -244,7 +238,6 @@ class AveragePillBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(large ? 14 : 10),
-        border: Border.all(color: border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

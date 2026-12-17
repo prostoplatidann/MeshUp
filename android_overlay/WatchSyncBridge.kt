@@ -113,8 +113,16 @@ class WatchSyncBridge(context: Context) {
         }
     }
 
-    fun warmUp() {
-        primeConnection()
+    fun refreshStatus(callback: (Map<String, Any?>) -> Unit) {
+        // A manual refresh must re-query Mi Fitness even for a cached node.
+        enqueueConnect(launchApp = false, askPermission = false) { _, error ->
+            val snapshot = status().toMutableMap()
+            if (error != null) {
+                snapshot["lastError"] = error
+                snapshot["listenerRegistered"] = false
+            }
+            callback(snapshot)
+        }
     }
 
     fun status(): Map<String, Any?> {
@@ -346,6 +354,8 @@ class WatchSyncBridge(context: Context) {
                     try {
                         if (nodes.isNullOrEmpty()) {
                             currentNodeId = null
+                            listenerNodeId = null
+                            prefs.edit().remove(KEY_DEVICE).remove(KEY_PERMISSION).apply()
                             done(
                                 null,
                                 "Браслет не найден. Проверьте, что он подключён к телефону в Mi Fitness."

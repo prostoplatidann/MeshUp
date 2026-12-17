@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../features/marks/goal_math.dart';
+import '../../features/marks/subject_goal_editor.dart';
+import '../../features/marks/subject_goal_row.dart';
+import '../../features/marks/subject_indicators.dart';
 import '../studio/studio_host.dart';
 import '../studio/studio_block.dart';
 import '../studio/studio_pick.dart';
@@ -70,9 +74,10 @@ class _MarksScreenState extends State<MarksScreen> {
   }) _resolveSubjectView(SubjectMarksSummary subj) {
     if (_selectedPeriodKey == _periodAll) {
       final all = subj.allChronologicalMarks;
-      final yearVal = (subj.yearMark != null && subj.yearMark!.trim().isNotEmpty)
-          ? subj.yearMark!.trim()
-          : null;
+      final yearVal =
+          (subj.yearMark != null && subj.yearMark!.trim().isNotEmpty)
+              ? subj.yearMark!.trim()
+              : null;
       return (
         marks: all,
         subtitle: 'За весь год',
@@ -88,9 +93,10 @@ class _MarksScreenState extends State<MarksScreen> {
         if (p.title == _selectedPeriodKey) {
           final sorted = List<MarkItem>.from(p.marks)
             ..sort(MarkItem.compareChronological);
-          final fixed = (p.fixedValue != null && p.fixedValue!.trim().isNotEmpty)
-              ? p.fixedValue!.trim()
-              : null;
+          final fixed =
+              (p.fixedValue != null && p.fixedValue!.trim().isNotEmpty)
+                  ? p.fixedValue!.trim()
+                  : null;
           return (
             marks: sorted,
             subtitle: p.title,
@@ -163,8 +169,7 @@ class _MarksScreenState extends State<MarksScreen> {
     return Scaffold(
       appBar: AppBar(
         title: ChromeTitle(ctrl, 'marks', 'Оценки',
-            style: const TextStyle(
-                fontSize: 20, fontWeight: FontWeight.w800)),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         actions: [
           if (ctrl.hasAnyVirtualMarks)
             TextButton(
@@ -178,41 +183,63 @@ class _MarksScreenState extends State<MarksScreen> {
           ),
         ],
       ),
-      body: StudioHost(ctrl:ctrl,area:'marks.${_mode.name}',onUnboundSwipe:(side)=>setState(()=>_mode=side==SwipeSide.left?_MarksTabMode.byDate:_MarksTabMode.bySubject),local:[if(_mode==_MarksTabMode.bySubject)StudioAction('tab.byDate','По датам',()=>setState(()=>_mode=_MarksTabMode.byDate),priority:98) else StudioAction('tab.bySubject','По предметам',()=>setState(()=>_mode=_MarksTabMode.bySubject),priority:98)],child:Column(
-        children: [
-          // Quiet tonal dual-mode switch: По предметам | По датам
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-            color: cs.surface,
-            child: SegmentedButton<_MarksTabMode>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: _MarksTabMode.bySubject,
-                  label: Text('По предметам'),
+      body: StudioHost(
+          ctrl: ctrl,
+          area: 'marks.${_mode.name}',
+          onUnboundSwipe: (side) => setState(() => _mode =
+              side == SwipeSide.left
+                  ? _MarksTabMode.byDate
+                  : _MarksTabMode.bySubject),
+          local: [
+            if (_mode == _MarksTabMode.bySubject)
+              StudioAction('tab.byDate', 'По датам',
+                  () => setState(() => _mode = _MarksTabMode.byDate),
+                  priority: 98)
+            else
+              StudioAction('tab.bySubject', 'По предметам',
+                  () => setState(() => _mode = _MarksTabMode.bySubject),
+                  priority: 98)
+          ],
+          child: Column(
+            children: [
+              // Quiet tonal dual-mode switch: По предметам | По датам
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                color: cs.surface,
+                child: SegmentedButton<_MarksTabMode>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: _MarksTabMode.bySubject,
+                      label: Text('По предметам'),
+                    ),
+                    ButtonSegment(
+                      value: _MarksTabMode.byDate,
+                      label: Text('По датам'),
+                    ),
+                  ],
+                  selected: {_mode},
+                  onSelectionChanged: (sel) {
+                    if (sel.isNotEmpty) setState(() => _mode = sel.first);
+                  },
                 ),
-                ButtonSegment(
-                  value: _MarksTabMode.byDate,
-                  label: Text('По датам'),
+              ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () => ctrl.refreshAll(),
+                  child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: KeyedSubtree(
+                          key: ValueKey(_mode),
+                          child: _mode == _MarksTabMode.bySubject
+                              ? _buildBySubjectList(
+                                  context, subjects, periodTitles)
+                              : _buildByDateList(context, subjects))),
                 ),
-              ],
-              selected: {_mode},
-              onSelectionChanged: (sel) {
-                if (sel.isNotEmpty) setState(() => _mode = sel.first);
-              },
-            ),
-          ),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: () => ctrl.refreshAll(),
-              child: AnimatedSwitcher(duration:const Duration(milliseconds:200),child:KeyedSubtree(key:ValueKey(_mode),child: _mode == _MarksTabMode.bySubject
-                  ? _buildBySubjectList(context, subjects, periodTitles)
-                  : _buildByDateList(context, subjects))),
-            ),
-          ),
-        ],
-      )),
+              ),
+            ],
+          )),
     );
   }
 
@@ -226,12 +253,14 @@ class _MarksScreenState extends State<MarksScreen> {
     final s = ctrl.settings;
     final pad = s.compactCards ? 11.0 : 14.0;
 
-    final resolvedList =
-        subjects.map((subj) => (subj: subj, view: _resolveSubjectView(subj))).toList();
+    final resolvedList = subjects
+        .map((subj) => (subj: subj, view: _resolveSubjectView(subj)))
+        .toList();
 
     final allReal = resolvedList.expand((e) => e.view.marks).toList();
-    final allVirtual =
-        subjects.expand((subj) => ctrl.virtualMarksFor(subj.subjectId)).toList();
+    final allVirtual = subjects
+        .expand((subj) => ctrl.virtualMarksFor(subj.subjectId))
+        .toList();
 
     final baseOverall = VirtualMarksMath.computeStats(
       allReal,
@@ -245,6 +274,11 @@ class _MarksScreenState extends State<MarksScreen> {
     final overallDisplay = liveOverall.average > 0
         ? liveOverall.average
         : _fallbackOverall(resolvedList.map((e) => e.view.serverAvg).toList());
+    final overallGoal = s.overallGoal;
+    final overallGoalStatus =
+        SubjectGoalMath.evaluate(liveOverall, overallGoal);
+    final overallGoalLabel =
+        SubjectGoalMath.goalLabel(overallGoal, overall: true);
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -273,67 +307,91 @@ class _MarksScreenState extends State<MarksScreen> {
         ],
 
         // Overall GPA summary card
-        if (s.showOverallGpa) ...[StudioBlock(id:'overall',role:'overall',label:'Общий средний балл',open:widget.onOpenSettings,builder:(bg)=>Card(color:bg,
-          child: Padding(
-            padding: EdgeInsets.all(pad),
-            child: Row(
-              children: [
-                AveragePillBadge(
-                  average: overallDisplay,
-                  colorizeAverages: s.colorizeAverages,
-                  large: true,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const StudioText('title','Общий средний балл',
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      StudioText('count',
-                        [
-                          MeshDateUtils.pluralMarks(baseOverall.countedCount),
-                          s.showWeightedGpa ? 'с весом' : 'без веса',
-                          if (allVirtual.isNotEmpty && baseOverall.average > 0)
-                            'было ${baseOverall.average.toStringAsFixed(2)}',
-                        ].join(' · '),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 7,
-                        runSpacing: 6,
+        if (s.showOverallGpa) ...[
+          StudioBlock(
+              id: 'overall',
+              role: 'overall',
+              label: 'Общий средний балл',
+              open: widget.onOpenSettings,
+              builder: (bg) => Card(
+                    color: bg,
+                    child: Padding(
+                      padding: EdgeInsets.all(pad),
+                      child: Row(
                         children: [
-                          ActionChip(
-                            visualDensity: VisualDensity.compact,
-                            avatar: const Icon(Icons.tune_rounded, size: 14),
-                            label: Text(
-                              'Цель ${s.targetGpa.toStringAsFixed(2)}',
-                              style: const TextStyle(fontSize: 11.5),
+                          AveragePillBadge(
+                            average: overallDisplay,
+                            colorizeAverages: s.colorizeAverages,
+                            large: true,
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const StudioText(
+                                  'title',
+                                  'Общий средний балл',
+                                  style: TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                StudioText(
+                                  'count',
+                                  [
+                                    MeshDateUtils.pluralMarks(
+                                        baseOverall.countedCount),
+                                    s.showWeightedGpa ? 'с весом' : 'без веса',
+                                    if (allVirtual.isNotEmpty &&
+                                        baseOverall.average > 0)
+                                      'было ${baseOverall.average.toStringAsFixed(2)}',
+                                  ].join(' · '),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                if (overallGoalStatus != null &&
+                                    s.showGoalProgress)
+                                  SubjectGoalRow(
+                                    status: overallGoalStatus,
+                                    label: overallGoalLabel,
+                                    colorize: s.colorizeAverages,
+                                    onEdit: _editOverallGoal,
+                                  )
+                                else
+                                  Wrap(
+                                    spacing: 7,
+                                    runSpacing: 6,
+                                    children: [
+                                      ActionChip(
+                                        key:
+                                            const ValueKey('overall-goal-chip'),
+                                        visualDensity: VisualDensity.compact,
+                                        avatar: const Icon(Icons.flag_outlined,
+                                            size: 14),
+                                        label: Text(
+                                          overallGoalLabel,
+                                          style:
+                                              const TextStyle(fontSize: 11.5),
+                                        ),
+                                        onPressed: _editOverallGoal,
+                                      ),
+                                    ],
+                                  ),
+                              ],
                             ),
-                            onPressed: widget.onOpenSettings,
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        )),
-        const SizedBox(height: 10),
-
+                    ),
+                  )),
+          const SizedBox(height: 10),
         ],
-        ...marksShortcutCards(context,ctrl),
+        ...marksShortcutCards(context, ctrl),
 
         if (resolvedList.isEmpty)
           Padding(
@@ -370,25 +428,23 @@ class _MarksScreenState extends State<MarksScreen> {
               weighted: s.showWeightedGpa,
             );
 
-            final baseAvg = realStats.average > 0
-                ? realStats.average
-                : view.serverAvg;
+            final baseAvg =
+                realStats.average > 0 ? realStats.average : view.serverAvg;
             final currAvg = vList.isNotEmpty ? virtStats.average : baseAvg;
             final delta =
                 vList.isNotEmpty && baseAvg > 0 ? currAvg - baseAvg : 0.0;
             final activeStats = vList.isNotEmpty ? virtStats : realStats;
-            final fivesNeeded = VirtualMarksMath.fivesNeededForTarget(
-              activeStats,
-              s.targetGpa,
-            );
+            final subjectGoal = s.goalForSubject(subj.subjectName);
+            final hasOwnGoal = s.hasSubjectGoal(subj.subjectName);
+            final goalStatus =
+                SubjectGoalMath.evaluate(activeStats, subjectGoal);
             final calcOpen =
                 _expandedCalculatorSubjects.contains(subj.subjectId);
             final hasFinalMark =
                 view.fixedMark != null && view.fixedMark!.trim().isNotEmpty;
             final showFinalRight =
                 hasFinalMark && s.preferFinalMarkInSubjectCard && vList.isEmpty;
-            final hasNoMarksYet =
-                !hasFinalMark &&
+            final hasNoMarksYet = !hasFinalMark &&
                 vList.isEmpty &&
                 realStats.countedCount == 0 &&
                 chronoMarks.isEmpty;
@@ -408,366 +464,400 @@ class _MarksScreenState extends State<MarksScreen> {
 
             return Padding(
               padding: EdgeInsets.only(bottom: s.compactCards ? 8 : 10),
-              child: StudioBlock(id:'subject-${subj.subjectId}',role:'subject',subject:subj.subjectName,label:subj.subjectName,open:()=>_showSubjectDetailSheet(context,subj),builder:(bg)=>Card(color:bg,
-                shape: MeshTheme.blockShape(s),
-                child: Padding(
-                  padding: EdgeInsets.all(pad),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Subject header row (tap title to open full subject period & chronological view)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: () =>
-                                  _showSubjectDetailSheet(context, subj),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+              child: StudioBlock(
+                  id: 'subject-${subj.subjectId}',
+                  role: 'subject',
+                  subject: subj.subjectName,
+                  label: subj.subjectName,
+                  open: () => _showSubjectDetailSheet(context, subj),
+                  builder: (bg) => Card(
+                        color: bg,
+                        shape: MeshTheme.blockShape(s),
+                        child: Padding(
+                          padding: EdgeInsets.all(pad),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Subject header row (tap title to open full subject period & chronological view)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  StudioText('title',
-                                    subj.subjectName,lesson:true,
-                                    style: TextStyle(
-                                      fontSize: s.compactCards ? 15 : 16,
-                                      fontWeight: FontWeight.w800,
+                                  Expanded(
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(8),
+                                      onTap: () => _showSubjectDetailSheet(
+                                          context, subj),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          StudioText(
+                                            'title',
+                                            subj.subjectName,
+                                            lesson: true,
+                                            style: TextStyle(
+                                              fontSize:
+                                                  s.compactCards ? 15 : 16,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          if (view.subtitle.isNotEmpty ||
+                                              hasNoMarksYet ||
+                                              (hasFinalMark &&
+                                                  !showFinalRight) ||
+                                              (showFinalRight &&
+                                                  s.showSubjectAverages &&
+                                                  s.showGpaSubtextWhenFinalPosted &&
+                                                  baseAvg > 0)) ...[
+                                            const SizedBox(height: 2),
+                                            StudioText(
+                                              'summary',
+                                              [
+                                                if (view.subtitle.isNotEmpty)
+                                                  view.subtitle,
+                                                if (hasNoMarksYet)
+                                                  'В этом периоде оценок пока нет'
+                                                else if (chronoMarks.isNotEmpty)
+                                                  MeshDateUtils.pluralMarks(
+                                                    chronoMarks.length,
+                                                  ),
+                                                if (showFinalRight &&
+                                                    s.showSubjectAverages &&
+                                                    s.showGpaSubtextWhenFinalPosted &&
+                                                    baseAvg > 0)
+                                                  'ср. ${baseAvg.toStringAsFixed(2)}',
+                                                if (hasFinalMark &&
+                                                    !showFinalRight)
+                                                  'Итог: ${view.fixedMark}',
+                                              ].join(' · '),
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: cs.onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                  if (view.subtitle.isNotEmpty ||
-                                      hasNoMarksYet ||
-                                      (hasFinalMark &&
-                                          !showFinalRight) ||
-                                      (showFinalRight &&
-                                          s.showSubjectAverages &&
-                                          s.showGpaSubtextWhenFinalPosted &&
-                                          baseAvg > 0)) ...[
-                                    const SizedBox(height: 2),
-                                    StudioText('summary',
-                                      [
-                                        if (view.subtitle.isNotEmpty)
-                                          view.subtitle,
-                                        if (hasNoMarksYet)
-                                          'В этом периоде оценок пока нет'
-                                        else if (chronoMarks.isNotEmpty)
-                                          MeshDateUtils.pluralMarks(
-                                            chronoMarks.length,
+                                  const SizedBox(width: 8),
+                                  if (showFinalRight)
+                                    PostedFinalMarkBadge(
+                                      value: view.fixedMark!,
+                                      label: view.isYearFinal
+                                          ? 'год.оценка'
+                                          : 'итог.оценка',
+                                      colorize: s.colorizeMarks,
+                                    )
+                                  else if (hasNoMarksYet)
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          '—',
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w800,
+                                            color: cs.onSurfaceVariant,
                                           ),
-                                        if (showFinalRight &&
-                                            s.showSubjectAverages &&
-                                            s.showGpaSubtextWhenFinalPosted &&
-                                            baseAvg > 0)
-                                          'ср. ${baseAvg.toStringAsFixed(2)}',
-                                        if (hasFinalMark && !showFinalRight)
-                                          'Итог: ${view.fixedMark}',
-                                      ].join(' · '),
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: cs.onSurfaceVariant,
+                                        ),
+                                        Text(
+                                          'нет оценок',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  else if (s.showSubjectAverages) ...[
+                                    if (vList.isNotEmpty && baseAvg > 0) ...[
+                                      Text(
+                                        baseAvg.toStringAsFixed(2),
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: cs.onSurfaceVariant,
+                                          decoration:
+                                              TextDecoration.lineThrough,
+                                        ),
                                       ),
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 13,
+                                        color: cs.secondary,
+                                      ),
+                                      const SizedBox(width: 4),
+                                    ],
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        AveragePillBadge(
+                                          average: currAvg,
+                                          dynamicTrend:
+                                              vList.isEmpty ? view.trend : '',
+                                          colorizeAverages: s.colorizeAverages,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'средний балл',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                  if (s.virtualMarksEnabled &&
+                                      !showFinalRight) ...[
+                                    const SizedBox(width: 2),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: 'Виртуальные оценки',
+                                      icon: Icon(
+                                        calcOpen
+                                            ? Icons.expand_less_rounded
+                                            : Icons.add_circle_outline_rounded,
+                                        size: 21,
+                                        color: calcOpen || vList.isNotEmpty
+                                            ? cs.secondary
+                                            : cs.onSurfaceVariant,
+                                      ),
+                                      onPressed: () {
+                                        setState(() {
+                                          if (calcOpen) {
+                                            _expandedCalculatorSubjects
+                                                .remove(subj.subjectId);
+                                          } else {
+                                            _expandedCalculatorSubjects
+                                                .add(subj.subjectId);
+                                          }
+                                        });
+                                      },
                                     ),
                                   ],
                                 ],
                               ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          if (showFinalRight)
-                            _PostedFinalMarkBadge(
-                              value: view.fixedMark!,
-                              label: view.isYearFinal
-                                  ? 'год.оценка'
-                                  : 'итог.оценка',
-                              colorize: s.colorizeMarks,
-                            )
-                          else if (hasNoMarksYet)
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
+
+                              if (delta.abs() >= 0.01) ...[
+                                const SizedBox(height: 4),
                                 Text(
-                                  '—',
+                                  'С виртуальными: ${delta > 0 ? '+' : ''}${delta.toStringAsFixed(2)}',
                                   style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                ),
-                                Text(
-                                  'нет оценок',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    color: cs.onSurfaceVariant,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: delta >= 0
+                                        ? MeshTheme.markFive
+                                        : cs.error,
                                   ),
                                 ),
                               ],
-                            )
-                          else if (s.showSubjectAverages) ...[
-                            if (vList.isNotEmpty && baseAvg > 0) ...[
-                              Text(
-                                baseAvg.toStringAsFixed(2),
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: cs.onSurfaceVariant,
-                                  decoration: TextDecoration.lineThrough,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 13,
-                                color: cs.secondary,
-                              ),
-                              const SizedBox(width: 4),
-                            ],
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                AveragePillBadge(
-                                  average: currAvg,
-                                  dynamicTrend:
-                                      vList.isEmpty ? view.trend : '',
-                                  colorizeAverages: s.colorizeAverages,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'средний балл',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                          if (s.virtualMarksEnabled && !showFinalRight) ...[
-                            const SizedBox(width: 2),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              tooltip: 'Виртуальные оценки',
-                              icon: Icon(
-                                calcOpen
-                                    ? Icons.expand_less_rounded
-                                    : Icons.add_circle_outline_rounded,
-                                size: 21,
-                                color: calcOpen || vList.isNotEmpty
-                                    ? cs.secondary
-                                    : cs.onSurfaceVariant,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  if (calcOpen) {
-                                    _expandedCalculatorSubjects
-                                        .remove(subj.subjectId);
-                                  } else {
-                                    _expandedCalculatorSubjects
-                                        .add(subj.subjectId);
-                                  }
-                                });
-                              },
-                            ),
-                          ],
-                        ],
-                      ),
 
-                      if (delta.abs() >= 0.01) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          'С виртуальными: ${delta > 0 ? '+' : ''}${delta.toStringAsFixed(2)}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: delta >= 0 ? MeshTheme.markFive : cs.error,
-                          ),
-                        ),
-                      ],
-
-                      // Strict chronological left-to-right marks row (oldest -> newest)
-                      if (chronoMarks.isNotEmpty || vList.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            ...chronoMarks.map(
-                              (m) => MarkTileBadge(
-                                mark: m,
-                                settings: s,
-                                size: s.compactCards ? 34 : 38,
-                                onTap: () =>
-                                    showMarkDetailSheet(context, ctrl, m),
-                              ),
-                            ),
-                            ...List.generate(vList.length, (i) {
-                              return VirtualMarkTileBadge(
-                                entry: vList[i],
-                                showUnitWeight: s.showUnitWeight,
-                                size: s.compactCards ? 34 : 38,
-                                onRemove: () => ctrl.removeVirtualMarkAt(
-                                  subj.subjectId,
-                                  i,
-                                ),
-                              );
-                            }),
-                          ],
-                        ),
-                      ],
-
-                      // Attestation remaining marks counter (tappable to customize norm for this subject)
-                      if (showAttBadge) ...[
-                        const SizedBox(height: 9),
-                        _AttestationBadgeRow(
-                          status: attStatus,
-                          displayMode: s.attestationDisplayMode,
-                          onTap: () =>
-                              editSubjectNorm(context, subj.subjectName, ctrl),
-                        ),
-                      ],
-
-                      // Official MESH-style goal progress bar below marks (hidden once final mark is posted)
-                      if (s.showGoalProgress &&
-                          !hasFinalMark &&
-                          currAvg > 0 &&
-                          activeStats.countedCount > 0) ...[
-                        const SizedBox(height: 10),
-                        _GoalProgressRow(
-                          currentAvg: currAvg,
-                          targetGpa: s.targetGpa,
-                          fivesNeeded: fivesNeeded,
-                          colorize: s.colorizeAverages,
-                        ),
-                      ],
-
-                      // Inline virtual marks calculator (integer weights 1..5 ONLY — never 1.5!)
-                      if (calcOpen && s.virtualMarksEnabled) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(11),
-                          decoration: BoxDecoration(
-                            color: cs.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: cs.outline),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    'Виртуальная оценка (вес ×$_selectedVirtualWeight)',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  if (vList.isNotEmpty)
-                                    InkWell(
-                                      onTap: () =>
-                                          ctrl.clearVirtualMarksForSubject(
-                                        subj.subjectId,
-                                      ),
-                                      child: Text(
-                                        'Сбросить',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: cs.primary,
-                                        ),
+                              // Strict chronological left-to-right marks row (oldest -> newest)
+                              if (chronoMarks.isNotEmpty ||
+                                  vList.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    ...chronoMarks.map(
+                                      (m) => MarkTileBadge(
+                                        mark: m,
+                                        settings: s,
+                                        size: s.compactCards ? 34 : 38,
+                                        onTap: () => showMarkDetailSheet(
+                                            context, ctrl, m),
                                       ),
                                     ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [2, 3, 4, 5].map((val) {
-                                  return Expanded(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 3,
-                                      ),
-                                      child: FilledButton.tonal(
-                                        style: FilledButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 8,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
-                                        ),
-                                        onPressed: () => ctrl.addVirtualMark(
+                                    ...List.generate(vList.length, (i) {
+                                      return VirtualMarkTileBadge(
+                                        entry: vList[i],
+                                        showUnitWeight: s.showUnitWeight,
+                                        size: s.compactCards ? 34 : 38,
+                                        onRemove: () =>
+                                            ctrl.removeVirtualMarkAt(
                                           subj.subjectId,
-                                          val,
-                                          weight: _selectedVirtualWeight,
+                                          i,
                                         ),
-                                        child: Text(
-                                          '+$val',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 15,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                }).toList(),
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Text(
-                                    'Вес:',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: cs.onSurfaceVariant,
-                                    ),
+                                      );
+                                    }),
+                                  ],
+                                ),
+                              ],
+
+                              // Attestation remaining marks counter (tappable to customize norm for this subject)
+                              if (showAttBadge) ...[
+                                const SizedBox(height: 9),
+                                AttestationBadgeRow(
+                                  status: attStatus,
+                                  displayMode: s.attestationDisplayMode,
+                                  onTap: () => editSubjectNorm(
+                                      context, subj.subjectName, ctrl),
+                                ),
+                              ],
+
+                              // Subject/general goal progress below marks (hidden once final mark is posted)
+                              if (s.showGoalProgress &&
+                                  !hasFinalMark &&
+                                  currAvg > 0 &&
+                                  goalStatus != null) ...[
+                                const SizedBox(height: 10),
+                                SubjectGoalRow(
+                                  status: goalStatus,
+                                  label: SubjectGoalMath.goalLabel(
+                                    subjectGoal,
+                                    overall: !hasOwnGoal,
                                   ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: SingleChildScrollView(
-                                      scrollDirection: Axis.horizontal,
-                                      child: Row(
-                                        children: VirtualMarksMath
-                                            .availableWeights
-                                            .map((w) {
-                                          final selected =
-                                              _selectedVirtualWeight == w;
-                                          return Padding(
-                                            padding: const EdgeInsets.only(
-                                              right: 6,
+                                  colorize: s.colorizeAverages,
+                                  onEdit: () => _editSubjectGoal(subj),
+                                ),
+                              ],
+
+                              // Inline virtual marks calculator (integer weights 1..5 ONLY — never 1.5!)
+                              if (calcOpen && s.virtualMarksEnabled) ...[
+                                const SizedBox(height: 12),
+                                Container(
+                                  padding: const EdgeInsets.all(11),
+                                  decoration: BoxDecoration(
+                                    color: cs.surfaceContainerHigh,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            'Виртуальная оценка (вес ×$_selectedVirtualWeight)',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: cs.onSurfaceVariant,
                                             ),
-                                            child: ChoiceChip(
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              label: Text(
-                                                '×$w',
-                                                style: const TextStyle(
+                                          ),
+                                          const Spacer(),
+                                          if (vList.isNotEmpty)
+                                            InkWell(
+                                              onTap: () => ctrl
+                                                  .clearVirtualMarksForSubject(
+                                                subj.subjectId,
+                                              ),
+                                              child: Text(
+                                                'Сбросить',
+                                                style: TextStyle(
                                                   fontSize: 12,
                                                   fontWeight: FontWeight.w700,
+                                                  color: cs.primary,
                                                 ),
                                               ),
-                                              selected: selected,
-                                              onSelected: (_) => setState(
-                                                () =>
-                                                    _selectedVirtualWeight = w,
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [2, 3, 4, 5].map((val) {
+                                          return Expanded(
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 3,
+                                              ),
+                                              child: FilledButton.tonal(
+                                                style: FilledButton.styleFrom(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    vertical: 8,
+                                                  ),
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            10),
+                                                  ),
+                                                ),
+                                                onPressed: () =>
+                                                    ctrl.addVirtualMark(
+                                                  subj.subjectId,
+                                                  val,
+                                                  weight:
+                                                      _selectedVirtualWeight,
+                                                ),
+                                                child: Text(
+                                                  '+$val',
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w800,
+                                                    fontSize: 15,
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           );
                                         }).toList(),
                                       ),
-                                    ),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Text(
+                                            'Вес:',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: cs.onSurfaceVariant,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: SingleChildScrollView(
+                                              scrollDirection: Axis.horizontal,
+                                              child: Row(
+                                                children: VirtualMarksMath
+                                                    .availableWeights
+                                                    .map((w) {
+                                                  final selected =
+                                                      _selectedVirtualWeight ==
+                                                          w;
+                                                  return Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                      right: 6,
+                                                    ),
+                                                    child: ChoiceChip(
+                                                      visualDensity:
+                                                          VisualDensity.compact,
+                                                      label: Text(
+                                                        '×$w',
+                                                        style: const TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                      ),
+                                                      selected: selected,
+                                                      onSelected: (_) =>
+                                                          setState(
+                                                        () =>
+                                                            _selectedVirtualWeight =
+                                                                w,
+                                                      ),
+                                                    ),
+                                                  );
+                                                }).toList(),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
-                      ],
-                    ],
-                  ),
-                ),
-              )),
+                      )),
             );
           }),
         NativeWebFallbackFooter(
@@ -791,7 +881,7 @@ class _MarksScreenState extends State<MarksScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(vertical: 64),
         children: [
-          ...marksShortcutCards(context,ctrl),
+          ...marksShortcutCards(context, ctrl),
           Icon(
             Icons.history_rounded,
             size: 50,
@@ -849,7 +939,7 @@ class _MarksScreenState extends State<MarksScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
       children: [
-        ...marksShortcutCards(context,ctrl),
+        ...marksShortcutCards(context, ctrl),
         // Week / All switcher bar inspired by official MESH «По дате»
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -862,14 +952,14 @@ class _MarksScreenState extends State<MarksScreen> {
                     decoration: BoxDecoration(
                       color: cs.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(11),
-                      border: Border.all(color: cs.outline),
                     ),
                     child: Row(
                       children: [
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
-                          icon: const Icon(Icons.chevron_left_rounded, size: 20),
+                          icon:
+                              const Icon(Icons.chevron_left_rounded, size: 20),
                           onPressed: () => setState(
                             () => _dateWeekMonday = _dateWeekMonday
                                 .subtract(const Duration(days: 7)),
@@ -905,7 +995,8 @@ class _MarksScreenState extends State<MarksScreen> {
                     visualDensity: VisualDensity.compact,
                     label: const Text(
                       'Сегодня',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                     onPressed: () =>
                         setState(() => _dateWeekMonday = currentWeekMon),
@@ -980,98 +1071,121 @@ class _MarksScreenState extends State<MarksScreen> {
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: FrameCell(ctrl: ctrl, target: FrameTarget.marks, day: dt, now: now, builder: (frame) => StudioBlock(id:'day-${InteractionStyle.elementKey(dayIso)}',role:'day',family:'marks/day',day:dayIso,label:leftTitle,builder:(bg)=>Card(color:bg,
-                clipBehavior: Clip.antiAlias,
-                shape: MeshTheme.blockShape(s, frame: frame),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 13, 16, 10),
-                      child: Row(
-                        children: [
-                          StudioText('date',
-                            leftTitle,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.5,
-                              color:
-                                  frame != null ? cs.onSurface : cs.onSurfaceVariant,
-                            ),
-                          ),
-                          const Spacer(),
-                          if (rightTitle.isNotEmpty)
-                            StudioText('weekday',
-                              rightTitle,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: frame != null
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: frame != null
-                                    ? cs.onSurface
-                                    : cs.onSurfaceVariant,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Divider(height: 1, color: cs.outlineVariant),
-                    ...List.generate(dayMarks.length, (i) {
-                      final m = dayMarks[i];
-                      return Column(
-                        children: [
-                          if (i > 0)
-                            Divider(
-                              height: 1,
-                              indent: 16,
-                              endIndent: 16,
-                              color: cs.outlineVariant,
-                            ),
-                          ListTile(
-                            dense: s.compactCards,
-                            contentPadding:
-                                const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                            onTap: () => showMarkDetailSheet(context, ctrl, m),
-                            title: Text(
-                              m.subjectName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
-                            ),
-                            subtitle: m.controlFormName.isNotEmpty ||
-                                    m.comment.isNotEmpty
-                                ? Padding(
-                                    padding: const EdgeInsets.only(top: 2),
-                                    child: Text(
-                                      [
-                                        if (m.controlFormName.isNotEmpty)
-                                          m.controlFormName,
-                                        if (m.comment.isNotEmpty) m.comment,
-                                      ].join(' · '),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: cs.onSurfaceVariant,
+              child: FrameCell(
+                  ctrl: ctrl,
+                  target: FrameTarget.marks,
+                  day: dt,
+                  now: now,
+                  builder: (frame) => StudioBlock(
+                      id: 'day-${InteractionStyle.elementKey(dayIso)}',
+                      role: 'day',
+                      family: 'marks/day',
+                      day: dayIso,
+                      label: leftTitle,
+                      builder: (bg) => Card(
+                            color: bg,
+                            clipBehavior: Clip.antiAlias,
+                            shape: MeshTheme.blockShape(s, frame: frame),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(16, 13, 16, 10),
+                                  child: Row(
+                                    children: [
+                                      StudioText(
+                                        'date',
+                                        leftTitle,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.5,
+                                          color: frame != null
+                                              ? cs.onSurface
+                                              : cs.onSurfaceVariant,
+                                        ),
                                       ),
-                                    ),
-                                  )
-                                : null,
-                            trailing: MarkTileBadge(
-                              mark: m,
-                              settings: s,
-                              size: 40,
+                                      const Spacer(),
+                                      if (rightTitle.isNotEmpty)
+                                        StudioText(
+                                          'weekday',
+                                          rightTitle,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: frame != null
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: frame != null
+                                                ? cs.onSurface
+                                                : cs.onSurfaceVariant,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                Divider(height: 1, color: cs.outlineVariant),
+                                ...List.generate(dayMarks.length, (i) {
+                                  final m = dayMarks[i];
+                                  return Column(
+                                    children: [
+                                      if (i > 0)
+                                        Divider(
+                                          height: 1,
+                                          indent: 16,
+                                          endIndent: 16,
+                                          color: cs.outlineVariant,
+                                        ),
+                                      ListTile(
+                                        dense: s.compactCards,
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                                horizontal: 16, vertical: 2),
+                                        onTap: () => showMarkDetailSheet(
+                                            context, ctrl, m),
+                                        title: Text(
+                                          m.subjectName,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 15,
+                                          ),
+                                        ),
+                                        subtitle: m.controlFormName
+                                                    .isNotEmpty ||
+                                                m.comment.isNotEmpty
+                                            ? Padding(
+                                                padding: const EdgeInsets.only(
+                                                    top: 2),
+                                                child: Text(
+                                                  [
+                                                    if (m.controlFormName
+                                                        .isNotEmpty)
+                                                      m.controlFormName,
+                                                    if (m.comment.isNotEmpty)
+                                                      m.comment,
+                                                  ].join(' · '),
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12.5,
+                                                    color: cs.onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              )
+                                            : null,
+                                        trailing: MarkTileBadge(
+                                          mark: m,
+                                          settings: s,
+                                          size: 40,
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                }),
+                              ],
                             ),
-                          ),
-                        ],
-                      );
-                    }),
-                  ],
-                ),
-              ))),
+                          ))),
             );
           }),
         NativeWebFallbackFooter(
@@ -1082,239 +1196,352 @@ class _MarksScreenState extends State<MarksScreen> {
 
   void _showSubjectDetailSheet(BuildContext context, SubjectMarksSummary subj) {
     final ctrl = widget.ctrl;
-    final s = ctrl.settings;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) {
-        final cs = Theme.of(ctx).colorScheme;
-        final periods = subj.periods.isNotEmpty
-            ? subj.periods
-            : [
-                SubjectPeriodInfo(
-                  title: 'Оценки по предмету',
-                  average: subj.serverAverage,
-                  fixedValue: subj.finalMark,
-                  marks: List<MarkItem>.from(subj.marks)
-                    ..sort(MarkItem.compareChronological),
-                ),
-              ];
-
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.72,
-          minChildSize: 0.45,
-          maxChildSize: 0.94,
-          builder: (_, scrollCtrl) {
-            return ListView(
-              controller: scrollCtrl,
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: cs.outline,
-                      borderRadius: BorderRadius.circular(2),
+        return AnimatedBuilder(
+          animation: ctrl,
+          builder: (ctx, _) {
+            final s = ctrl.settings;
+            final cs = Theme.of(ctx).colorScheme;
+            final periods = subj.periods.isNotEmpty
+                ? subj.periods
+                : [
+                    SubjectPeriodInfo(
+                      title: 'Оценки по предмету',
+                      average: subj.serverAverage,
+                      fixedValue: subj.finalMark,
+                      marks: List<MarkItem>.from(subj.marks)
+                        ..sort(MarkItem.compareChronological),
                     ),
-                  ),
-                ),
-                Row(
+                  ];
+            final view = _resolveSubjectView(subj);
+            final vList = ctrl.virtualMarksFor(subj.subjectId);
+            final selectedStats = VirtualMarksMath.computeStats(
+              view.marks,
+              virtualMarks: vList,
+              weighted: s.showWeightedGpa,
+            );
+            final subjectGoal = s.goalForSubject(subj.subjectName);
+            final hasOwnGoal = s.hasSubjectGoal(subj.subjectName);
+            final goalLabel = SubjectGoalMath.goalLabel(
+              subjectGoal,
+              overall: !hasOwnGoal,
+            );
+            final goalStatus =
+                SubjectGoalMath.evaluate(selectedStats, subjectGoal);
+
+            return DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.72,
+              minChildSize: 0.45,
+              maxChildSize: 0.94,
+              builder: (_, scrollCtrl) {
+                return ListView(
+                  controller: scrollCtrl,
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
                   children: [
-                    Expanded(
-                      child: Text(
-                        subj.subjectName,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
+                    Center(
+                      child: Container(
+                        width: 38,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: cs.outline,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
                     ),
-                    ActionChip(
-                      visualDensity: VisualDensity.compact,
-                      avatar: const Icon(Icons.fact_check_outlined, size: 15),
-                      label: Text(
-                        s.attestationOverrideFor(subj.subjectName) != null
-                            ? 'Норма: ${s.attestationOverrideFor(subj.subjectName)}'
-                            : 'Норма аттест.',
-                        style: const TextStyle(fontSize: 11.5),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            subj.subjectName,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          avatar:
+                              const Icon(Icons.fact_check_outlined, size: 15),
+                          label: Text(
+                            s.attestationOverrideFor(subj.subjectName) != null
+                                ? 'Норма: ${s.attestationOverrideFor(subj.subjectName)}'
+                                : 'Норма аттест.',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            editSubjectNorm(context, subj.subjectName, ctrl);
+                          },
+                        ),
+                      ],
+                    ),
+                    if (subj.yearMark != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Годовая оценка: ${subj.yearMark}',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: cs.primary,
+                        ),
                       ),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        editSubjectNorm(context, subj.subjectName, ctrl);
-                      },
-                    ),
-                  ],
-                ),
-                if (subj.yearMark != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    'Годовая оценка: ${subj.yearMark}',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: cs.primary,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                ...periods.map((p) {
-                  final sorted = List<MarkItem>.from(p.marks)
-                    ..sort(MarkItem.compareChronological);
-                  final stats = VirtualMarksMath.computeStats(
-                    sorted,
-                    weighted: s.showWeightedGpa,
-                  );
-                  final avg = stats.average > 0 ? stats.average : p.average;
-
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
+                    ],
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: cs.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: cs.outline),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      p.title.isNotEmpty ? p.title : 'Период',
-                                      style: const TextStyle(
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    if (p.dateRangeLabel.isNotEmpty)
-                                      Text(
-                                        p.dateRangeLabel,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: cs.onSurfaceVariant,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              if (p.fixedValue != null) ...[
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: MeshTheme.markFive
-                                        .withValues(alpha: 0.16),
-                                    borderRadius: BorderRadius.circular(9),
-                                  ),
-                                  child: Text(
-                                    'Итог ${p.fixedValue}',
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: MeshTheme.markFive,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                              ],
-                              if (s.showSubjectAverages)
-                                AveragePillBadge(
-                                  average: avg,
-                                  dynamicTrend: p.dynamicTrend,
-                                  colorizeAverages: s.colorizeAverages,
-                                ),
-                            ],
+                          Text(
+                            'Выбранный период: '
+                            '${view.subtitle.isNotEmpty ? view.subtitle : 'текущий'}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: cs.onSurfaceVariant,
+                            ),
                           ),
-                          const SizedBox(height: 10),
-                          if (sorted.isEmpty)
-                            Text(
-                              'Оценок в этом периоде нет',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: cs.onSurfaceVariant,
-                              ),
+                          const SizedBox(height: 8),
+                          if (goalStatus != null && s.showGoalProgress)
+                            SubjectGoalRow(
+                              status: goalStatus,
+                              label: goalLabel,
+                              colorize: s.colorizeAverages,
+                              onEdit: () => _editSubjectGoal(subj),
                             )
                           else
-                            ...sorted.map(
-                              (m) => Padding(
-                                padding: const EdgeInsets.only(top: 7),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(10),
-                                  onTap: () =>
-                                      showMarkDetailSheet(context, ctrl, m),
-                                  child: Row(
-                                    children: [
-                                      MarkTileBadge(
-                                        mark: m,
-                                        settings: s,
-                                        size: 36,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              m.controlFormName.isNotEmpty
-                                                  ? m.controlFormName
-                                                  : 'Оценка за урок',
-                                              style: const TextStyle(
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            Text(
-                                              [
-                                                if (m.date.isNotEmpty)
-                                                  MeshDateUtils.formatRuDate(
-                                                      m.date),
-                                                'вес ×${m.weight}',
-                                                if (m.comment.isNotEmpty)
-                                                  m.comment,
-                                              ].join(' · '),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                color: cs.onSurfaceVariant,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 18,
-                                        color: cs.onSurfaceVariant,
-                                      ),
-                                    ],
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                ActionChip(
+                                  key: const ValueKey('detail-goal-chip'),
+                                  visualDensity: VisualDensity.compact,
+                                  avatar:
+                                      const Icon(Icons.flag_outlined, size: 15),
+                                  label: Text(
+                                    goalLabel,
+                                    style: const TextStyle(fontSize: 11.5),
                                   ),
+                                  onPressed: () => _editSubjectGoal(subj),
                                 ),
-                              ),
+                              ],
                             ),
                         ],
                       ),
                     ),
-                  );
-                }),
-              ],
+                    const SizedBox(height: 14),
+                    ...periods.map((p) {
+                      final sorted = List<MarkItem>.from(p.marks)
+                        ..sort(MarkItem.compareChronological);
+                      final stats = VirtualMarksMath.computeStats(
+                        sorted,
+                        weighted: s.showWeightedGpa,
+                      );
+                      final avg = stats.average > 0 ? stats.average : p.average;
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: cs.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          p.title.isNotEmpty
+                                              ? p.title
+                                              : 'Период',
+                                          style: const TextStyle(
+                                            fontSize: 15.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        if (p.dateRangeLabel.isNotEmpty)
+                                          Text(
+                                            p.dateRangeLabel,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: cs.onSurfaceVariant,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (p.fixedValue != null) ...[
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: MeshTheme.markFive
+                                            .withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(9),
+                                      ),
+                                      child: Text(
+                                        'Итог ${p.fixedValue}',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: MeshTheme.markFive,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  if (s.showSubjectAverages)
+                                    AveragePillBadge(
+                                      average: avg,
+                                      dynamicTrend: p.dynamicTrend,
+                                      colorizeAverages: s.colorizeAverages,
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              if (sorted.isEmpty)
+                                Text(
+                                  'Оценок в этом периоде нет',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                )
+                              else
+                                ...sorted.map(
+                                  (m) => Padding(
+                                    padding: const EdgeInsets.only(top: 7),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () =>
+                                          showMarkDetailSheet(context, ctrl, m),
+                                      child: Row(
+                                        children: [
+                                          MarkTileBadge(
+                                            mark: m,
+                                            settings: s,
+                                            size: 36,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  m.controlFormName.isNotEmpty
+                                                      ? m.controlFormName
+                                                      : 'Оценка за урок',
+                                                  style: const TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  [
+                                                    if (m.date.isNotEmpty)
+                                                      MeshDateUtils
+                                                          .formatRuDate(m.date),
+                                                    'вес ×${m.weight}',
+                                                    if (m.comment.isNotEmpty)
+                                                      m.comment,
+                                                  ].join(' · '),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: cs.onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.chevron_right_rounded,
+                                            size: 18,
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
+                );
+              },
             );
           },
         );
       },
     );
+  }
+
+  Future<void> _editOverallGoal() async {
+    final ctrl = widget.ctrl;
+    final s = ctrl.settings;
+    final result = await showGoalEditorSheet(
+      context,
+      title: 'Общая цель',
+      subtitle: 'Средний балл по всем предметам за выбранный период',
+      initial: s.overallGoal,
+    );
+    final goal = result?.goal;
+    if (goal == null) return;
+    await ctrl.updateSettings(
+      ctrl.settings
+          .copyWith(overallGoalGrade: goal.grade, targetGpa: goal.threshold),
+    );
+  }
+
+  Future<void> _editSubjectGoal(SubjectMarksSummary subj) async {
+    final ctrl = widget.ctrl;
+    final s = ctrl.settings;
+    final hasOwnGoal = s.hasSubjectGoal(subj.subjectName);
+    final result = await showGoalEditorSheet(
+      context,
+      title: 'Цель по предмету',
+      subtitle: subj.subjectName,
+      initial: s.goalForSubject(subj.subjectName),
+      allowInherit: hasOwnGoal,
+      inheritLabel: 'Использовать общую цель',
+    );
+    if (result == null) return;
+    if (result.useGeneral) {
+      await ctrl
+          .updateSettings(ctrl.settings.withoutSubjectGoal(subj.subjectName));
+      return;
+    }
+    final goal = result.goal;
+    if (goal == null) return;
+    await ctrl
+        .updateSettings(ctrl.settings.withSubjectGoal(subj.subjectName, goal));
   }
 
   Widget _periodChip(String key, String label) {
@@ -1341,193 +1568,6 @@ class _MarksScreenState extends State<MarksScreen> {
     if (valid.isEmpty) return 0.0;
     return VirtualMarksMath.round2(
       valid.reduce((a, b) => a + b) / valid.length,
-    );
-  }
-}
-
-class _GoalProgressRow extends StatelessWidget {
-  final double currentAvg;
-  final double targetGpa;
-  final int? fivesNeeded;
-  final bool colorize;
-
-  const _GoalProgressRow({
-    required this.currentAvg,
-    required this.targetGpa,
-    required this.fivesNeeded,
-    required this.colorize,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final reached = fivesNeeded == 0 || currentAvg >= targetGpa - 1e-9;
-    final progress =
-        VirtualMarksMath.progressTowardsTarget(currentAvg, targetGpa);
-    final barColor = colorize
-        ? (reached ? MeshTheme.markFive : cs.primary)
-        : cs.onSurfaceVariant;
-
-    String caption;
-    if (reached) {
-      caption = 'цель достигнута';
-    } else if (fivesNeeded != null && fivesNeeded! > 0) {
-      caption =
-          'ещё ${MeshDateUtils.pluralFives(fivesNeeded!)} (×1) до ${targetGpa.toStringAsFixed(2)}';
-    } else {
-      caption = 'цель ${targetGpa.toStringAsFixed(2)}';
-    }
-
-    return Row(
-      children: [
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 4,
-              backgroundColor: cs.surfaceContainerHigh,
-              color: barColor,
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          caption,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: reached ? FontWeight.w600 : FontWeight.w500,
-            color: reached && colorize
-                ? MeshTheme.markFive
-                : cs.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Official MESH-style posted final mark display: `✓ 5` + `итог.оценка`.
-class _PostedFinalMarkBadge extends StatelessWidget {
-  final String value;
-  final String label;
-  final bool colorize;
-
-  const _PostedFinalMarkBadge({
-    required this.value,
-    this.label = 'итог.оценка',
-    required this.colorize,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final parsed = int.tryParse(value.trim());
-    Color checkColor = MeshTheme.markFive;
-    if (colorize && parsed != null) {
-      if (parsed == 3) checkColor = MeshTheme.markThree;
-      if (parsed == 2) checkColor = MeshTheme.markTwo;
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.check_circle_rounded,
-              size: 16,
-              color: checkColor,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: cs.onSurface,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 1),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w500,
-            color: cs.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AttestationBadgeRow extends StatelessWidget {
-  final AttestationStatus status;
-  final String displayMode;
-  final VoidCallback onTap;
-
-  const _AttestationBadgeRow({
-    required this.status,
-    required this.displayMode,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final Color tint = !status.hasMetMinimum
-        ? MeshTheme.markThree
-        : (!status.hasMetRecommended ? cs.primary : MeshTheme.markFive);
-    final IconData icon = !status.hasMetMinimum
-        ? Icons.hourglass_bottom_rounded
-        : (!status.hasMetRecommended
-            ? Icons.info_outline_rounded
-            : Icons.check_circle_outline_rounded);
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(9),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: tint.withValues(alpha: 0.11),
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(color: tint.withValues(alpha: 0.30)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 13.5, color: tint),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                [
-                  status.shortBadgeText(displayMode: displayMode),
-                  if (status.workloadHint.isNotEmpty) status.workloadHint,
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: tint,
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            Icon(
-              Icons.tune_rounded,
-              size: 12,
-              color: tint.withValues(alpha: 0.8),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

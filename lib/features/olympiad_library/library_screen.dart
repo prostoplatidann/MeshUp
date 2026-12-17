@@ -1,6 +1,7 @@
 import 'catalogue_topics.dart';
 import 'practice_tasks.dart';
 import '../../core/models/practice_grade.dart';
+import '../../core/utils/app_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show AssetBundle;
 import '../../state/app_controller.dart';
@@ -70,7 +71,7 @@ class _LibraryScreenState extends State<_LibraryScreen> {
 
   Future<void> add() async {
     if (library.sources.values.where((s) => s.personal).length >= 50) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      showAppSnackBar(context,
           const SnackBar(content: Text('Можно добавить до 50 своих олимпиад')));
       return;
     }
