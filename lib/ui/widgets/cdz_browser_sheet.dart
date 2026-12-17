@@ -168,12 +168,45 @@ class WebFallbackSwitch extends StatelessWidget {
   final AppController ctrl;
   const WebFallbackSwitch({super.key, required this.ctrl});
   @override
-  Widget build(BuildContext context) => SwitchListTile(
-        title: const Text('Показывать ссылку на веб-версию МЭШ внизу экранов'),
-        value: ctrl.settings.showWebFallbackLink,
-        onChanged: (v) =>
-            ctrl.updateSettings(ctrl.settings.copyWith(showWebFallbackLink: v)),
-      );
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return SwitchListTile(
+      secondary: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: cs.primary.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: Icon(
+          Icons.open_in_browser_rounded,
+          size: 19,
+          color: cs.primary,
+        ),
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(14, 4, 10, 4),
+      title: Text(
+        'Показывать ссылку на веб-версию МЭШ внизу экранов',
+        style: TextStyle(
+          fontSize: 14.5,
+          fontWeight: FontWeight.w600,
+          color: cs.onSurface,
+          height: 1.25,
+        ),
+      ),
+      subtitle: Text(
+        'Кнопка «Открыть в МЭШ» под списками разделов',
+        style: TextStyle(
+          fontSize: 12,
+          color: cs.onSurfaceVariant,
+          height: 1.3,
+        ),
+      ),
+      value: ctrl.settings.showWebFallbackLink,
+      onChanged: (v) =>
+          ctrl.updateSettings(ctrl.settings.copyWith(showWebFallbackLink: v)),
+    );
+  }
 }
 
 class CdzBrowserPage extends StatefulWidget {

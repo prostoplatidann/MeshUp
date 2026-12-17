@@ -123,17 +123,24 @@ class _StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    // Pale status tones (markFive / markThree) are tuned for dark surfaces;
+    // on light theme they need a deeper foreground to stay readable on the
+    // 14% tinted pill.
+    final fg = isLight
+        ? Color.lerp(color, const Color(0xFF181512), 0.55)!
+        : color;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
+        color: color.withValues(alpha: isLight ? 0.16 : 0.14),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: color),
+            Icon(icon, size: 12, color: fg),
             const SizedBox(width: 4),
           ],
           Flexible(
@@ -142,7 +149,7 @@ class _StatusPill extends StatelessWidget {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
-              color: color,
+              color: fg,
             ),
           )),
         ],
