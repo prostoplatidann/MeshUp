@@ -390,10 +390,14 @@ class _HomeworkSubjectSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = ctrl.settings;
     final pad = s.compactCards ? 12.0 : 15.0;
+    final materials = hw.materials.where((m) =>
+        m.isTest || s.materialMode != LessonMaterialMode.hidden).toList();
     final hasPinned = s.showPinnedFilesOnCard &&
         ctrl.pinnedMaterialsForSubject(hw.subjectName).isNotEmpty;
 
-    return StudioBlock(id:'hw-${InteractionStyle.elementKey(hw.id)}',day:hw.dueDate,role:'homework',subject:hw.subjectName,label:hw.subjectName,builder:(bg){final cs=StudioBlock.palette(context,bg);return ColoredBox(color:bg??Colors.transparent,child:Padding(
+    return StudioBlock(id:'hw-${InteractionStyle.elementKey(hw.id)}',day:hw.dueDate,role:'homework',subject:hw.subjectName,label:hw.subjectName,builder:(bg){
+      var materialIndex = 0;
+      final cs=StudioBlock.palette(context,bg);return ColoredBox(color:bg??Colors.transparent,child:Padding(
       padding: EdgeInsets.all(pad),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -500,12 +504,12 @@ class _HomeworkSubjectSection extends StatelessWidget {
               ),
             ],
           ),
-          if (s.showCdzButtons && hw.materials.isNotEmpty) ...[
+          if (s.showCdzButtons && materials.isNotEmpty) ...[
             const SizedBox(height: 10),
             Wrap(
               spacing: 7,
               runSpacing: 7,
-              children: hw.materials.map((mat) {
+              children: materials.map((mat) {
                 final tint = mat.isTest ? cs.primary : cs.secondary;
                 return InkWell(
                   borderRadius: BorderRadius.circular(10),
@@ -539,7 +543,7 @@ class _HomeworkSubjectSection extends StatelessWidget {
                         ),
                         const SizedBox(width: 5),
                         Flexible(
-                          child: StudioText('cdz-${InteractionStyle.elementKey(mat.id+mat.uuid+mat.title)}',mat.title,similar:mat.isTest?'action/cdz-test':'action/cdz-material',
+                          child: StudioText('cdz-${InteractionStyle.elementKey(mat.id+mat.uuid+mat.title)}',mat.isTest ? mat.title : s.materialMode.title(mat.title, materialIndex++),similar:mat.isTest?'action/cdz-test':'action/cdz-material',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

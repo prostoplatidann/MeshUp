@@ -1,3 +1,4 @@
+import 'diary_guide.dart';
 import '../widgets/section_fade.dart';
 import '../studio/studio_pick.dart';
 import 'package:flutter/material.dart';
@@ -47,7 +48,7 @@ import 'settings_screen.dart';
     case NavTabId.school:
       return (
         label: 'Школа',
-        description: 'Баланс «Москвёнок», лимит буфета и меню столовой',
+        description: 'Олимпиады, календарь и питание',
         icon: Icons.school_outlined,
         selectedIcon: Icons.school_rounded,
       );
@@ -74,6 +75,8 @@ class HomeShell extends StatefulWidget {
 
 class HomeShellState extends State<HomeShell> {
   NavTabId _activeTab = NavTabId.schedule;
+
+  bool _checkedGuide = false;
 
   void openDestination(NavTabId target) {
     Navigator.of(context).popUntil((r)=>r.isFirst);
@@ -148,6 +151,12 @@ class HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final ctrl = widget.ctrl;
+    if (!_checkedGuide && DiaryGuide.available(ctrl)) {
+      _checkedGuide = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) DiaryGuide.show(context, ctrl, automatic: true);
+      });
+    }
     final tabs = ctrl.activeNavTabs;
     var selectedIdx = tabs.indexOf(_activeTab);
     if (selectedIdx < 0) {

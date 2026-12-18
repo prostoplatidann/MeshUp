@@ -313,6 +313,29 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
                           ctrl.updateSettings(s.copyWith(showCdzButtons: v)),
                     ),
                     Divider(height: 1, color: cs.outlineVariant),
+                    ListTile(
+                      title: const Text('Материалы к уроку'),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('В расписании и заданиях. Тесты ЦДЗ и файлы останутся на месте.'),
+                          DropdownButton<LessonMaterialMode>(
+                            value: s.materialMode,
+                            isExpanded: true,
+                            items: [
+                              for (final mode in LessonMaterialMode.values)
+                                DropdownMenuItem(value: mode, child: Text(mode.label)),
+                            ],
+                            onChanged: !s.showCdzButtons ? null : (mode) {
+                              if (mode != null) {
+                                ctrl.updateSettings(s.copyWith(materialMode: mode));
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: cs.outlineVariant),
                     SwitchListTile(
                       title: const Text('Баллы и проценты на кнопках ЦДЗ'),
                       subtitle: const Text(

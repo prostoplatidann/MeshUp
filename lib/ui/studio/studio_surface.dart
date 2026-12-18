@@ -180,7 +180,7 @@ class _StudioSurfaceState extends State<StudioSurface> {
                   title: const Text('Отмена'),
                   onTap: () => Navigator.pop(s)),
             ]))));
-    if (!mounted || choice == null) return;
+    if (!mounted || !context.mounted || !sheetContext.mounted || choice == null) return;
     switch (choice) {
       case 'paint':
         if (!mounted) return;
@@ -212,6 +212,7 @@ class _StudioSurfaceState extends State<StudioSurface> {
     final pointer = ++_pointer;
     setState(() => _bypass = true);
     await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
     final viewId = View.of(context).viewId;
     final result = HitTestResult();
     GestureBinding.instance.hitTestInView(result, global, viewId);

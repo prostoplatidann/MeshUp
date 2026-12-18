@@ -93,7 +93,7 @@ class AttestationSettingsPage extends StatelessWidget {
                         ),
                       ),
                       subtitle: const Text(
-                        'Индикатор в карточке предмета (скрывается после выставления итоговой)',
+                        'В подробностях предмета (скрывается после выставления итоговой)',
                         style: TextStyle(fontSize: 12),
                       ),
                       value: s.showAttestationCounter,

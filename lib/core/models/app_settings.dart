@@ -11,6 +11,18 @@ export 'block_frame_rule.dart';
 export 'homework_filters.dart';
 part 'shortcut_placements.dart';
 
+enum LessonMaterialMode {
+  original('Как в МЭШ'),
+  numbered('Материал 1, Материал 2…'),
+  hidden('Скрыть');
+
+  final String label;
+  const LessonMaterialMode(this.label);
+
+  String title(String originalTitle, int index) =>
+      this == numbered ? 'Материал ${index + 1}' : originalTitle;
+}
+
 class FoodSettings {
   final bool enabled;
   final int breakfastBreak;
@@ -648,12 +660,14 @@ class AppSettings {
   final String teacherFormat; // 'full' | 'short' | 'last'
   final String schoolStaffUrl;
   final bool directHomeworkLinks;
+  final LessonMaterialMode materialMode;
   final bool showCdzButtons;
   final bool showCdzResults;
   final bool openCdzInApp;
 
   // Personal event notifications
   final bool notificationsEnabled;
+  final int olympiadScoreAlerts;
   final bool privateReminders;
   final int defaultReminderMinutes;
 
@@ -738,10 +752,12 @@ class AppSettings {
     this.teacherFormat = 'full',
     this.schoolStaffUrl = '',
     this.directHomeworkLinks = true,
+    this.materialMode = LessonMaterialMode.original,
     this.showCdzButtons = true,
     this.showCdzResults = true,
     this.openCdzInApp = true,
     this.notificationsEnabled = true,
+    this.olympiadScoreAlerts = 0,
     this.privateReminders = true,
     this.defaultReminderMinutes = 15,
     this.showWeightedGpa = true,
@@ -938,10 +954,12 @@ class AppSettings {
     String? teacherFormat,
     String? schoolStaffUrl,
     bool? directHomeworkLinks,
+    LessonMaterialMode? materialMode,
     bool? showCdzButtons,
     bool? showCdzResults,
     bool? openCdzInApp,
     bool? notificationsEnabled,
+    int? olympiadScoreAlerts,
     bool? privateReminders,
     int? defaultReminderMinutes,
     bool? showWeightedGpa,
@@ -1038,11 +1056,13 @@ class AppSettings {
       teacherFormat: teacherFormat ?? this.teacherFormat,
       schoolStaffUrl: schoolStaffUrl ?? this.schoolStaffUrl,
       directHomeworkLinks: directHomeworkLinks ?? this.directHomeworkLinks,
+      materialMode: materialMode ?? this.materialMode,
       showCdzButtons: showCdzButtons ?? this.showCdzButtons,
       showCdzResults: showCdzResults ?? this.showCdzResults,
       openCdzInApp: openCdzInApp ?? this.openCdzInApp,
       privateReminders: privateReminders ?? this.privateReminders,
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
+      olympiadScoreAlerts: olympiadScoreAlerts ?? this.olympiadScoreAlerts,
       defaultReminderMinutes:
           defaultReminderMinutes ?? this.defaultReminderMinutes,
       showWeightedGpa: showWeightedGpa ?? this.showWeightedGpa,
@@ -1101,6 +1121,7 @@ class AppSettings {
       autoLockSeconds: autoLockSeconds,
       privateReminders: privateReminders,
       notificationsEnabled: notificationsEnabled,
+      olympiadScoreAlerts: olympiadScoreAlerts,
       defaultReminderMinutes: defaultReminderMinutes,
       subjectAttestationOverrides: subjectAttestationOverrides,
       targetGpa: targetGpa,
@@ -1169,11 +1190,13 @@ class AppSettings {
         'teacherFullFormat': teacherFormat == 'full',
         'schoolStaffUrl': schoolStaffUrl,
         'directHomeworkLinks': directHomeworkLinks,
+        'materialMode': materialMode.name,
         'showCdzButtons': showCdzButtons,
         'showCdzResults': showCdzResults,
         'openCdzInApp': openCdzInApp,
         'privateReminders': privateReminders,
         'notificationsEnabled': notificationsEnabled,
+        'olympiadScoreAlerts': olympiadScoreAlerts,
         'defaultReminderMinutes': defaultReminderMinutes,
         'showWeightedGpa': showWeightedGpa,
         'showGoalProgress': showGoalProgress,
@@ -1430,11 +1453,16 @@ class AppSettings {
       teacherFormat: resolvedTeacherFormat,
       schoolStaffUrl: cleanStaffUrl,
       directHomeworkLinks: readBool('directHomeworkLinks', true),
+      materialMode: LessonMaterialMode.values.firstWhere(
+        (mode) => mode.name == json['materialMode'],
+        orElse: () => LessonMaterialMode.original,
+      ),
       showCdzButtons: readBool('showCdzButtons', true),
       showCdzResults: readBool('showCdzResults', true),
       openCdzInApp: readBool('openCdzInApp', true),
       privateReminders: readBool('privateReminders',true),
       notificationsEnabled: readBool('notificationsEnabled', true),
+      olympiadScoreAlerts: const [0,1,2,3].contains(json['olympiadScoreAlerts']) ? (json['olympiadScoreAlerts'] as num).toInt() : 0,
       defaultReminderMinutes:
           readInt(json['defaultReminderMinutes'], 15, 0, 1440),
       showWeightedGpa: readBool('showWeightedGpa', true),

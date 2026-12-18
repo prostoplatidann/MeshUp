@@ -347,10 +347,11 @@ class OlympiadsSnapshot {
     }
 
     results.sort((a, b) {
-      if (a.isPendingReview != b.isPendingReview) {
-        return a.isPendingReview ? -1 : 1;
-      }
-      return b.dateIso.compareTo(a.dateIso);
+      // A score already visible in MESH must not be buried by old pending tours.
+      final byDate = b.dateIso.compareTo(a.dateIso);
+      if (byDate != 0) return byDate;
+      if ((a.score == null) != (b.score == null)) return a.score == null ? 1 : -1;
+      return a.key.compareTo(b.key);
     });
     return results;
   }
@@ -358,12 +359,19 @@ class OlympiadsSnapshot {
   OlympiadsSnapshot withCachedDetail(OlympiadContestDetail detail) {
     final next = Map<String, OlympiadContestDetail>.from(cachedDetails);
     next[detail.contestId] = detail;
-    // Cap cached details to 30 most recent entries to keep offline cache small.
+    // Keep the score baseline when browsing unrelated cards. Evict ungraded
+    // details first so a cache miss does not become a new score notification.
     if (next.length > 30) {
       final sorted = next.entries.toList()
-        ..sort((a, b) => b.value.loadedAtMs.compareTo(a.value.loadedAtMs));
+        ..sort((a,b){
+          final gradedA=a.value.result?.score?.mark!=null;
+          final gradedB=b.value.result?.score?.mark!=null;
+          if(gradedA!=gradedB) return gradedA ? -1 : 1;
+          return b.value.loadedAtMs.compareTo(a.value.loadedAtMs);
+        });
       next
         ..clear()
+        ..addEntries(sorted.where((e)=>e.value.result?.score?.mark!=null))
         ..addEntries(sorted.take(30));
     }
     return copyWith(cachedDetails: next);

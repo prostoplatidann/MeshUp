@@ -57,8 +57,10 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
     }
     try {
       final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!context.mounted) return;
       if (!ok) _showSnack(context, 'Не удалось открыть ссылку.');
     } catch (_) {
+      if (!context.mounted) return;
       _showSnack(context, 'Не удалось открыть ссылку.');
     }
   }

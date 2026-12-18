@@ -1,3 +1,4 @@
+import '../core/services/olympiad_sync.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -881,7 +882,15 @@ class AppController extends ChangeNotifier {
         previous: _olympiads,
       );
       if (epoch != _nativeEpoch || _session?.token != s.token) return;
+      final changes = scoreChanges(_olympiads, fresh, _settings.olympiadScoreAlerts,
+          trackedOlympiads.map((t)=>t.meshContestId).whereType<String>().toSet());
       _olympiads = fresh;
+      if (changes > 0 && _osNotificationsGranted && _settings.notificationsEnabled) {
+        unawaited(NativeBridge.showTestNotification(
+          title: 'МЭШап · Олимпиады',
+          body: 'Обновились баллы. Откройте «Школа → Олимпиады → Результаты».',
+        ));
+      }
       _olympiadCatalogPage = 0;
       if (!fresh.contestsAvailable &&
           !fresh.portfolioAvailable &&
@@ -1016,6 +1025,7 @@ class AppController extends ChangeNotifier {
     try {
       final detail = await _api.fetchContestDetail(s, contestId);
       if (epoch != _nativeEpoch || _session?.token != s.token) return null;
+      if (detail.resultUnavailable && cached?.result != null) return cached;
       _olympiads = _olympiads.withCachedDetail(detail);
       notifyListeners();
       unawaited(_persistCache());

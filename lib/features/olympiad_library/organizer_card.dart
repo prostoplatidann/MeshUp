@@ -10,7 +10,8 @@ import 'source_editor.dart';
 class OrganizerCard extends StatelessWidget {
   final LibraryController library;
   final Organizer source;
-  const OrganizerCard(this.library, this.source, {super.key});
+  final bool initiallyExpanded;
+  const OrganizerCard(this.library, this.source, {super.key, this.initiallyExpanded=false});
   Future<void> _edit(BuildContext context) async {
     final draft = await editSource(context,
         source: source,
@@ -45,6 +46,7 @@ class OrganizerCard extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
+        initiallyExpanded: initiallyExpanded,
         shape: const Border(),
         collapsedShape: const Border(),
         tilePadding: const EdgeInsets.fromLTRB(12, 4, 6, 4),

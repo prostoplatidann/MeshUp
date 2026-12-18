@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show listEquals;
+import '../../features/olympiad_library/library_screen.dart' show openOlympiadLibrary;
 import 'shortcut_placement_editor.dart';
 import 'package:flutter/material.dart';
 import '../studio/studio_host.dart';
@@ -386,7 +388,10 @@ class SchoolScreen extends StatelessWidget {
     final pad = s.compactCards ? 12.0 : 15.0;
 
     final tiles = ctrl.activeSchoolTiles;
-    final tileWidgets = <Widget>[];
+    final tileWidgets = <Widget>[
+      if (listEquals(tiles, AppSettings.defaultSchoolTiles))
+        _OlympiadsHubCard(ctrl: ctrl, padding: pad),
+    ];
 
     for (final tile in tiles) {
       final built = _buildTileSection(
@@ -930,57 +935,15 @@ class SchoolScreen extends StatelessWidget {
                     ],
                   ),
                   if (meals.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Divider(height: 1, color: cs.outlineVariant),
                     const SizedBox(height: 8),
-                    for (final cx in meals)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 7),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    cx.kindTitle,
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  if (cx.dishes.isNotEmpty)
-                                    Text(
-                                      cx.dishes
-                                          .map((d) => d.name)
-                                          .take(3)
-                                          .join(', '),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        height: 1.25,
-                                        color: cs.onSurfaceVariant,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            if (cx.priceRub > 0)
-                              Padding(
-                                padding: const EdgeInsets.only(left: 8),
-                                child: Text(
-                                  _formatRub(cx.priceRub),
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
+                    Text(
+                      meals.map((meal) => meal.priceRub > 0
+                          ? '${meal.kindTitle} ${_formatRub(meal.priceRub)}'
+                          : meal.kindTitle).join(' · '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                    ),
                   ],
                 ],
               ),
@@ -1137,13 +1100,18 @@ class SchoolScreen extends StatelessWidget {
     final snap = ctrl.olympiads;
     final ongoing = snap.ongoingContests(now: now);
     final tracked = ctrl.activeTrackedOlympiads;
-    final pending = snap
-        .buildUnifiedResults(now: now)
-        .where((r) => r.isPendingReview)
+    final scores = snap.buildUnifiedResults(now: now);
+    final early = scores.where((r) => r.score != null && r.meshResult?.finalResult == false).firstOrNull;
+    final pending = scores
+        .where((r) => r.isPendingReview && r.score == null)
         .toList();
     final upcoming = snap.upcomingContests(now: now);
 
     final lines = <({IconData icon, String text, Color color})>[];
+    if (early != null) {
+      lines.add((icon: Icons.assessment_outlined,
+        text: 'Предварительно · ${early.scoreLabel} · ${early.title}', color: cs.primary));
+    }
     if (ongoing.isNotEmpty) {
       lines.add((
         icon: Icons.play_circle_outline_rounded,
@@ -1234,7 +1202,9 @@ class SchoolScreen extends StatelessWidget {
     double pad,
   ) {
     final rows = <Widget>[
-      _QuickAccessRow(
+      if (!listEquals(ctrl.activeSchoolTiles, AppSettings.defaultSchoolTiles) &&
+          !ctrl.activeSchoolTiles.contains(SchoolTileId.olympiads))
+        _QuickAccessRow(
         icon: Icons.emoji_events_rounded,
         title: 'Олимпиады',
         subtitle: 'Каталог, результаты и трекер',
@@ -1677,7 +1647,7 @@ class _OlympiadsHubCard extends StatelessWidget {
     final summaryParts = <String>[
       if (ongoing.isNotEmpty) 'Идёт сейчас: ${ongoing.length}',
       if (tracked.isNotEmpty) 'Отслеживаю: ${tracked.length}',
-      if (results.isNotEmpty) 'Результаты: ${results.length}',
+      if (upcoming.isNotEmpty) 'Скоро: ${upcoming.length}',
       if (diplomas > 0) MeshDateUtils.pluralAwards(diplomas),
     ];
 
@@ -1788,6 +1758,11 @@ class _OlympiadsHubCard extends StatelessWidget {
                 runSpacing: 7,
                 children: [
                   _HubShortcutChip(
+                    icon: Icons.search_rounded,
+                    label: 'Каталог',
+                    onTap: () => openOlympiadLibrary(context, ctrl),
+                  ),
+                  _HubShortcutChip(
                     icon: Icons.leaderboard_outlined,
                     label: results.isNotEmpty
                         ? 'Результаты (${results.length})'
@@ -1796,7 +1771,7 @@ class _OlympiadsHubCard extends StatelessWidget {
                   ),
                   _HubShortcutChip(
                     icon: Icons.add_alert_outlined,
-                    label: '+ Своя',
+                    label: 'Добавить',
                     onTap: () => showTrackedOlympiadEditorSheet(context, ctrl),
                   ),
                 ],

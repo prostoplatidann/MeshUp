@@ -1213,7 +1213,9 @@ class _LessonCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppSettings s = ctrl.settings;
     final tests = lesson.testMaterials;
-    final secondaries = lesson.secondaryMaterials;
+    final secondaries = s.materialMode == LessonMaterialMode.hidden
+        ? const <CdzMaterial>[]
+        : lesson.secondaryMaterials;
     final controlLabel =
         s.showsBadge(DiaryBadge.test) ? lesson.controlBadgeLabel : null;
     final sourceLabel =
@@ -1574,8 +1576,11 @@ class _LessonCard extends StatelessWidget {
                               ),
                             );
                           }),
-                          ...secondaries.map(
-                            (mat) => _InlineCdzPill(
+                          ...secondaries.indexed.map(
+                            (entry) {
+                              final (index, mat) = entry;
+                              return _InlineCdzPill(
+                              label: s.materialMode.title(mat.title, index),
                               material: mat,
                               isTest: false,
                               onTap: () => openCdzMaterial(
@@ -1586,7 +1591,8 @@ class _LessonCard extends StatelessWidget {
                                     mat.homeworkEntryId ?? lesson.homeworkEntryId,
                                 lessonToRefreshLrs: lesson,
                               ),
-                            ),
+                            );
+                            },
                           ),
                         ],
                       ),
@@ -1747,12 +1753,14 @@ class _MiniTag extends StatelessWidget {
 }
 
 class _InlineCdzPill extends StatelessWidget {
+  final String? label;
   final CdzMaterial material;
   final LrsResult? lrs;
   final bool isTest;
   final VoidCallback onTap;
 
   const _InlineCdzPill({
+    this.label,
     required this.material,
     this.lrs,
     required this.isTest,
@@ -1805,7 +1813,7 @@ class _InlineCdzPill extends StatelessWidget {
               child: StudioText('cdz-${InteractionStyle.elementKey(material.id+material.uuid+material.title)}',
                 isTest
                     ? (done ? material.title : 'Пройти: ${material.title}')
-                    : material.title,
+                    : (label ?? material.title),
                 similar:isTest?'action/cdz-test':'action/cdz-material',backdrop:bg==null?null:fill,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

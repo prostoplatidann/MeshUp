@@ -461,7 +461,7 @@ class _SectionState extends State<_SectionScreen> {
             tile == SchoolTileId.academicDebts) &&
         tab != 2;
     return Scaffold(
-        appBar: AppBar(title: ChromeTitle(ctrl, 'section-${tile.name}', tile.title), actions: [
+        appBar: AppBar(title: ChromeTitle(ctrl, 'section-${tile.name}', tile == SchoolTileId.yearCalendar ? 'Календарь' : tile.title), actions: [
           IconButton(
               tooltip: 'Обновить',
               icon: const Icon(Icons.refresh),

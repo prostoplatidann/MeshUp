@@ -57,7 +57,9 @@ class CustomEventsScreen extends StatelessWidget {
                       title: 'Уведомления о событиях',
                       subtitle: !s.notificationsEnabled
                           ? 'Напоминания отключены'
-                          : (ctrl.scheduledRemindersCount > 0
+                          : !ctrl.isDemo && !ctrl.osNotificationsGranted
+                              ? 'Android блокирует уведомления. Нажмите «Разрешить в Android» ниже.'
+                              : (ctrl.scheduledRemindersCount > 0
                               ? 'Запланировано напоминаний: ${ctrl.scheduledRemindersCount}'
                               : 'Локальные push-напоминания по вашему расписанию'),
                       value: s.notificationsEnabled,

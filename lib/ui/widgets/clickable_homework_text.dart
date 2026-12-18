@@ -68,7 +68,13 @@ class _ClickableHomeworkTextState extends State<ClickableHomeworkText> {
         final rec = TapGestureRecognizer()
           ..onTap = () => launchExternalUrl(context, seg.url!);
         _recognizers.add(rec);
-        spans.add(TextSpan(text: seg.text, style: linkStyle, recognizer: rec));
+        final host = Uri.tryParse(seg.url!)?.host ?? '';
+        spans.add(TextSpan(
+          text: host.isEmpty ? seg.text : host,
+          semanticsLabel: seg.url,
+          style: linkStyle,
+          recognizer: rec,
+        ));
       } else {
         spans.add(TextSpan(text: seg.text, style: baseStyle));
       }

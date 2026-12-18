@@ -565,8 +565,10 @@ class _YearView extends StatelessWidget {
                 ? 2
                 : 1;
         final w = (c.maxWidth - 8 * (columns - 1)) / columns;
-        return Wrap(spacing: 8, runSpacing: 8, children: [
-          for (var n = 0; n < 12; n++)
+        final offset = (today.year - start.year) * 12 + today.month - start.month;
+        final first = offset > 0 && offset < 12 && !today.isAfter(end) ? offset : 0;
+        Widget months(int from, int until) => Wrap(spacing: 8, runSpacing: 8, children: [
+          for (var n = from; n < until; n++)
             SizedBox(
                 width: w,
                 child: Builder(builder: (_) {
@@ -668,6 +670,14 @@ class _YearView extends StatelessWidget {
                             ])
                       ]));
                 }))
+        ]);
+        if (first == 0) return months(0, 12);
+        return Column(children: [
+          months(first, 12),
+          ExpansionTile(
+            title: const Text('Прошедшие месяцы'),
+            children: [months(0, first)],
+          ),
         ]);
       }),
     ]);

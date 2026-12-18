@@ -63,7 +63,7 @@ class AboutMeshUpPage extends StatelessWidget {
             ),
           ),
 
-          const _GroupCaption('В РАЗРАБОТКЕ (ПЛАН РАЗВИТИЯ)'),
+          const _GroupCaption('ОБНОВЛЕНИЯ'),
           Card(
             child: Column(
               children: [
@@ -73,11 +73,11 @@ class AboutMeshUpPage extends StatelessWidget {
                     color: cs.primary,
                   ),
                   title: const Text(
-                    'Автообновление через GitHub Releases',
+                    'Проверить обновления',
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                   ),
                   subtitle: const Text(
-                    'Модуль подготовлен — активируется при публикации открытого репозитория',
+                    'Посмотреть версию на GitHub Releases и скачать APK для установки вручную',
                     style: TextStyle(fontSize: 12),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded, size: 20),

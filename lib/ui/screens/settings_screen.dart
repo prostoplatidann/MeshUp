@@ -1,3 +1,4 @@
+import 'diary_guide.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../studio/studio_settings.dart';
@@ -179,6 +180,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   String _eventsSummary(AppSettings s) {
+    if (s.notificationsEnabled && !ctrl.osNotificationsGranted && !ctrl.isDemo) {
+      return 'Уведомления заблокированы в Android';
+    }
     final total = ctrl.customEvents.length;
     if (total == 0) {
       return 'Кружки, репетиторы, своё расписание и напоминания';
@@ -261,6 +265,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
               norm('${tile.title} ${tile.subtitle} ${tile.keywords}').contains))
           .toList();
       if (shown.isEmpty) return [];
+      if (_query.trim().isEmpty && caption != 'ДНЕВНИК') {
+        return [
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ExpansionTile(
+              key: PageStorageKey<String>('profile-$caption'),
+              leading: Icon(switch (caption) {
+                'ШКОЛА И ФАЙЛЫ' => Icons.folder_open_outlined,
+                'ВНЕШНИЙ ВИД' => Icons.palette_outlined,
+                'ЗАЩИТА И ДАННЫЕ' => Icons.shield_outlined,
+                _ => Icons.settings_outlined,
+              }),
+              title: Text(caption[0] + caption.substring(1).toLowerCase()),
+              subtitle: Text(switch (caption) {
+                'ШКОЛА И ФАЙЛЫ' => 'Питание, разделы МЭШ, загрузки',
+                'ВНЕШНИЙ ВИД' => 'Темы, жесты, карточки и вкладки',
+                'ЗАЩИТА И ДАННЫЕ' => _appLockSummary(s),
+                _ => 'Браслет, обновления, версия',
+              }, maxLines: 2, overflow: TextOverflow.ellipsis),
+              children: shown,
+            ),
+          ),
+        ];
+      }
       return [
         _GroupCaption(caption),
         Card(
@@ -277,46 +305,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     final menu = [
       // 2. Main settings categories
-      ...section('НАСТРОЙКИ И КАСТОМИЗАЦИЯ', [
-        _MenuTile(
-          icon: Icons.palette_outlined,
-          iconColor: cs.primary,
-          title: 'Оформление и темы',
-          keywords:
-              'Плашки и блоки цвета акцент шрифт масштаб размер скругление компактные карточки ${_visibility(ctrl).map((t) => t.label).join(' ')}',
-          subtitle: _appearanceSummary(s),
-          onTap: () => _open(
-            context,
-            AppearanceSettingsPage(ctrl: ctrl),
+      ...section('ДНЕВНИК', [
+        if (DiaryGuide.available(ctrl))
+          _MenuTile(
+            icon: Icons.tune_rounded,
+            iconColor: cs.primary,
+            title: 'Быстрая настройка',
+            keywords: 'что нового подсказки олимпиады материалы',
+            subtitle: 'Что нового и с чего начать',
+            onTap: () => DiaryGuide.show(context, ctrl),
           ),
-        ),
-        _MenuTile(icon:Icons.touch_app_outlined,iconColor:MeshTheme.markThree,title:'Жесты, цвета и подписи',keywords:'обучение свайп действие текст фон цвет блока режим окрашивание название урока подписи',subtitle:'Обучение свайпам, окрашивание и переименование касанием',onTap:()=>_open(context,StudioSettings(ctrl))),
         _MenuTile(
-          icon: Icons.crop_square_rounded,
-          iconColor: MeshTheme.defaultDarkFrame,
-          title: 'Блоки и обводка',
-          keywords:
-              'рамки правило календарь цвет толщина фон дата один раз еженедельно первый урок сегодня завтра оценки задания',
-          subtitle: _blocksSummary(s),
-          onTap: () => _open(
-            context,
-            BlockStylingSettingsPage(ctrl: ctrl),
-          ),
-        ),
-        _MenuTile(
-          icon: Icons.dashboard_customize_outlined,
-          iconColor: const Color(0xFF6366F1),
-          title: 'Нижняя панель',
-          keywords:
-              'порядок вкладок подписи пресеты ${NavTabId.values.map((n) => navTabMeta(n).label).join(' ')}',
-          subtitle: _navSummary(s),
-          onTap: () => _open(
-            context,
-            NavigationCustomizationPage(ctrl: ctrl),
-          ),
-        ),
-        _MenuTile(
-          icon: Icons.event_note_rounded,
+          icon: Icons.notifications_outlined,
           iconColor: const Color(0xFFEC4899),
           title: 'Мои события и уведомления',
           keywords: 'разрешение напоминания локальные уведомления время',
@@ -339,7 +339,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         _MenuTile(
-          icon: Icons.star_rounded,
+          icon: Icons.calculate_outlined,
           iconColor: MeshTheme.markThree,
           title: 'Оценки и калькулятор',
           keywords:
@@ -363,10 +363,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             AttestationSettingsPage(ctrl: ctrl),
           ),
         ),
+      ]),
+      ...section('ШКОЛА И ФАЙЛЫ', [
         _MenuTile(
           icon: Icons.push_pin_outlined,
           iconColor: const Color(0xFFF97316),
-          title: 'Закреплённые файлы по предметам',
+          title: 'Закреплённые файлы',
           keywords: 'показывать карточка урока учебники кэш методички',
           subtitle: _pinnedSummary(),
           onTap: () => _open(
@@ -386,9 +388,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         _MenuTile(
-          icon: Icons.drive_file_rename_outline_rounded,
+          icon: Icons.file_download_outlined,
           iconColor: const Color(0xFF8B5CF6),
-          title: 'Скачивание и имена файлов',
+          title: 'Загрузка файлов',
           keywords:
               'шаблон конструктор разделитель дата формат оригинал фамилия',
           subtitle: _filenameSummary(s.filename),
@@ -411,6 +413,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ]),
 
+      ...section('ВНЕШНИЙ ВИД', [
+        _MenuTile(
+          icon: Icons.palette_outlined,
+          iconColor: cs.primary,
+          title: 'Оформление и темы',
+          keywords:
+              'Плашки и блоки цвета акцент шрифт масштаб размер скругление компактные карточки ${_visibility(ctrl).map((t) => t.label).join(' ')}',
+          subtitle: _appearanceSummary(s),
+          onTap: () => _open(
+            context,
+            AppearanceSettingsPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(icon:Icons.touch_app_outlined,iconColor:MeshTheme.markThree,title:'Жесты и подписи',keywords:'обучение свайп действие текст фон цвет блока режим окрашивание название урока подписи',subtitle:'Обучение свайпам, окрашивание и переименование касанием',onTap:()=>_open(context,StudioSettings(ctrl))),
+        _MenuTile(
+          icon: Icons.border_style_rounded,
+          iconColor: MeshTheme.defaultDarkFrame,
+          title: 'Рамки и фон карточек',
+          keywords:
+              'рамки правило календарь цвет толщина фон дата один раз еженедельно первый урок сегодня завтра оценки задания',
+          subtitle: _blocksSummary(s),
+          onTap: () => _open(
+            context,
+            BlockStylingSettingsPage(ctrl: ctrl),
+          ),
+        ),
+        _MenuTile(
+          icon: Icons.dashboard_customize_outlined,
+          iconColor: const Color(0xFF6366F1),
+          title: 'Вкладки нижней панели',
+          keywords:
+              'порядок вкладок подписи пресеты ${NavTabId.values.map((n) => navTabMeta(n).label).join(' ')}',
+          subtitle: _navSummary(s),
+          onTap: () => _open(
+            context,
+            NavigationCustomizationPage(ctrl: ctrl),
+          ),
+        ),
+      ]),
       // 3. App lock, offline cache & session security
       ...section('ЗАЩИТА И ДАННЫЕ', [
         _MenuTile(
@@ -418,7 +459,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ? Icons.fingerprint_rounded
               : Icons.lock_outline_rounded,
           iconColor: cs.primary,
-          title: 'Код-пароль и отпечаток пальца',
+          title: 'Блокировка приложения',
           keywords: 'ПИН биометрия таймер автоблокировки',
           subtitle: _appLockSummary(s),
           onTap: () => _open(
@@ -466,7 +507,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ]),
 
       // 4. Account, Updates & About
-      ...section('АККАУНТ И ПРИЛОЖЕНИЕ', [
+      ...section('ПРИЛОЖЕНИЕ И АККАУНТ', [
         if (_query.isNotEmpty)
           _MenuTile(
             icon: Icons.badge_outlined,
@@ -482,7 +523,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _MenuTile(
           icon: Icons.watch_rounded,
           iconColor: const Color(0xFF2563EB),
-          title: 'Браслет МЭШап (Xiaomi Band)',
+          title: 'Браслет Xiaomi',
           keywords:
               'браслет часы band xiaomi расписание синхронизация interconnect rpk передать данные домашние задания',
           subtitle: 'Расписание и ДЗ на браслете · отправка на Xiaomi Smart Band',

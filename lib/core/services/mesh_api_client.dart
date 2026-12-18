@@ -1,3 +1,4 @@
+import 'olympiad_sync.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -2582,43 +2583,26 @@ class MeshApiClient {
           c.copyWith(isMyContest: true),
     ];
 
-    // Quietly prefetch up to 4 detailed `constuweb` results for recent participated olympiads.
     final nextDetails = Map<String, OlympiadContestDetail>.from(prev.cachedDetails);
     if (overview.ok || dicts.subjects.isNotEmpty) {
-      final toEnrich = <String>[];
-      for (final ev in effectivePortfolioEvents) {
-        final cid = ev.contestId;
-        if (cid.isEmpty || !OlympiadParsing.isSafePathSegmentId(cid)) continue;
-        final cached = nextDetails[cid];
-        if (cached?.result?.finalResult == true) continue;
-        if (!toEnrich.contains(cid)) toEnrich.add(cid);
-        if (toEnrich.length >= 4) break;
-      }
-      // Also probe up to 2 active review/rewarding contests in student's parallel
-      // so freshly submitted works not yet pushed to portfolio surface immediately.
-      if (mergedDicts.studentParallelId.isNotEmpty) {
-        var reviewProbes = 0;
-        for (final c in effectiveCatalog) {
-          if (reviewProbes >= 2 || toEnrich.length >= 6) break;
-          if (!c.isPendingResults) continue;
-          if (c.parallelIds.isNotEmpty &&
-              !c.parallelIds.contains(mergedDicts.studentParallelId)) {
-            continue;
-          }
-          if (nextDetails.containsKey(c.contestId) ||
-              toEnrich.contains(c.contestId)) {
-            continue;
-          }
-          toEnrich.add(c.contestId);
-          reviewProbes++;
-        }
-      }
+      final toEnrich = scoreRefreshQueue(OlympiadsSnapshot(
+        myContests: myList, catalogContests: effectiveCatalog,
+        portfolioEvents: effectivePortfolioEvents, dictionaries: mergedDicts,
+        cachedDetails: nextDetails), DateTime.now());
       if (toEnrich.isNotEmpty) {
         await Future.wait<void>(
           toEnrich.map((cid) async {
             try {
               final detail = await fetchContestDetail(session, cid);
+              if (detail.resultUnavailable && nextDetails[cid]?.result != null) {
+                return;
+              }
               nextDetails[cid] = detail;
+              if ((detail.result != null || detail.participant?.didParticipate == true) &&
+                  !myList.any((c) => c.contestId == cid)) {
+                final item = effectiveCatalog.where((c) => c.contestId == cid).firstOrNull;
+                if (item != null) myList.add(item.copyWith(isMyContest: true));
+              }
             } catch (_) {}
           }),
         );

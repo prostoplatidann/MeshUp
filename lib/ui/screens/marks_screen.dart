@@ -449,19 +449,6 @@ class _MarksScreenState extends State<MarksScreen> {
                 realStats.countedCount == 0 &&
                 chronoMarks.isEmpty;
 
-            // Attestation status (only for active/single periods without a posted final mark)
-            final AttestationStatus? attStatus = (s.showAttestationCounter &&
-                    !hasFinalMark &&
-                    _selectedPeriodKey != _periodAll)
-                ? s.evaluateAttestation(
-                    subjectName: subj.subjectName,
-                    gradedMarksCount: realStats.countedCount,
-                    weeklyHours: ctrl.estimateWeeklyHours(subj.subjectName),
-                  )
-                : null;
-            final showAttBadge = attStatus != null &&
-                attStatus.shouldDisplay(displayMode: s.attestationDisplayMode);
-
             return Padding(
               padding: EdgeInsets.only(bottom: s.compactCards ? 8 : 10),
               child: StudioBlock(
@@ -686,17 +673,6 @@ class _MarksScreenState extends State<MarksScreen> {
                                       );
                                     }),
                                   ],
-                                ),
-                              ],
-
-                              // Attestation remaining marks counter (tappable to customize norm for this subject)
-                              if (showAttBadge) ...[
-                                const SizedBox(height: 9),
-                                AttestationBadgeRow(
-                                  status: attStatus,
-                                  displayMode: s.attestationDisplayMode,
-                                  onTap: () => editSubjectNorm(
-                                      context, subj.subjectName, ctrl),
                                 ),
                               ],
 
@@ -1325,6 +1301,24 @@ class _MarksScreenState extends State<MarksScreen> {
             final goalStatus =
                 SubjectGoalMath.evaluate(selectedStats, subjectGoal);
 
+            final hasFinalMark = view.fixedMark?.trim().isNotEmpty ?? false;
+            final realStats = VirtualMarksMath.computeStats(
+              view.marks,
+              weighted: s.showWeightedGpa,
+            );
+            // Attestation status (only for active/single periods without a posted final mark)
+            final AttestationStatus? attStatus = (s.showAttestationCounter &&
+                    !hasFinalMark &&
+                    _selectedPeriodKey != _periodAll)
+                ? s.evaluateAttestation(
+                    subjectName: subj.subjectName,
+                    gradedMarksCount: realStats.countedCount,
+                    weeklyHours: ctrl.estimateWeeklyHours(subj.subjectName),
+                  )
+                : null;
+            final showAttBadge = attStatus != null &&
+                attStatus.shouldDisplay(displayMode: s.attestationDisplayMode);
+
             return DraggableScrollableSheet(
               expand: false,
               initialChildSize: 0.72,
@@ -1374,6 +1368,14 @@ class _MarksScreenState extends State<MarksScreen> {
                         ),
                       ],
                     ),
+                    if (showAttBadge) ...[
+                      const SizedBox(height: 9),
+                      AttestationBadgeRow(
+                        status: attStatus,
+                        displayMode: s.attestationDisplayMode,
+                        onTap: () => editSubjectNorm(ctx, subj.subjectName, ctrl),
+                      ),
+                    ],
                     if (subj.yearMark != null) ...[
                       const SizedBox(height: 4),
                       Text(

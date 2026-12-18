@@ -333,16 +333,11 @@ class _LibraryScreenState extends State<_LibraryScreen> {
                                                                           .notifications_none_rounded
                                                                       : Icons
                                                                           .star_border_rounded,
-                                                              text: query
-                                                                          .isNotEmpty ||
-                                                                      subject
-                                                                          .isNotEmpty ||
-                                                                      direction
-                                                                          .isNotEmpty
-                                                                  ? 'Нет олимпиад с такими фильтрами'
-                                                                  : onlyFollowed
-                                                                      ? 'Включите подписку в карточке олимпиады.'
-                                                                      : 'Нажмите звезду у нужной олимпиады в каталоге.',
+                                                              text: onlyFollowed && library.following.isEmpty
+                                                                  ? 'Пока нет подписок. Откройте олимпиаду в каталоге и включите подписку на публикации.'
+                                                                  : view == _View.favorites && library.favorites.isEmpty
+                                                                      ? 'В избранном пока пусто. Нажмите звезду у нужной олимпиады в каталоге.'
+                                                                      : 'Нет совпадений. Очистите поиск или смените фильтры.',
                                                             ),
                                                           ),
                                                         const SizedBox(
