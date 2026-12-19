@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Base64
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -23,6 +24,7 @@ import android.webkit.WebViewClient
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -144,6 +146,13 @@ class BandSerialActivity : Activity() {
         @JavascriptInterface
         fun hasPackage(): Boolean = intent.hasExtra("sha")
 
+        @JavascriptInterface @Synchronized
+        fun reuse(): Boolean {
+            if (disposed || closing || !ready || active?.isConnected != true) return false
+            NativeDiagnostics.record(NativeDiagnostic.WATCH_BLUETOOTH_REUSED)
+            return true
+        }
+
         private fun event(type: String, data: String = "") {
             ui.post {
                 if (!isFinishing && !isDestroyed) {
@@ -164,13 +173,18 @@ class BandSerialActivity : Activity() {
         }.getOrElse { "" }
 
         @Synchronized
-        private fun stop(socket: BluetoothSocket?, error: String? = null, diagnostic: NativeDiagnostic? = null) {
+        private fun stop(
+            socket: BluetoothSocket?,
+            error: String? = null,
+            diagnostic: NativeDiagnostic? = null,
+            retryable: Boolean = false
+        ) {
             if (active !== socket || closing) return
             active = null
             ready = false
             pending = 0
             diagnostic?.let(NativeDiagnostics::record)
-            if (!disposed && error != null) event("error", error)
+            if (!disposed && error != null) event(if (retryable) "retryable" else "error", error)
             if (socket != null) {
                 closing = true
                 thread(name = "band-close") {
@@ -236,6 +250,7 @@ class BandSerialActivity : Activity() {
             ui.postDelayed(timeout, 20000)
             thread(name = "band-reader") {
                 var connected = false
+                val connectStartedAt = SystemClock.elapsedRealtime()
                 try {
                     socket.connect()
                     synchronized(this) {
@@ -260,9 +275,12 @@ class BandSerialActivity : Activity() {
                 } catch (_: SecurityException) {
                     stop(socket, "Разреши МЭШапу доступ к устройствам поблизости.", NativeDiagnostic.WATCH_BLUETOOTH_PERMISSION)
                 } catch (error: Exception) {
-                    val code = if (Build.VERSION.SDK_INT >= 34 && error is BluetoothSocketException) {
-                        " Код Android Bluetooth: ${error.errorCode}."
-                    } else ""
+                    val elapsed = SystemClock.elapsedRealtime() - connectStartedAt
+                    val errorCode = if (Build.VERSION.SDK_INT >= 34 && error is BluetoothSocketException) {
+                        error.errorCode
+                    } else null
+                    val retryable = !connected && !leDevice && elapsed < 1000 &&
+                        error is IOException && isTransientConnectError(errorCode)
                     val message = when {
                         connected -> "Пропала связь с браслетом."
                         leDevice -> "Android видит эту запись как Bluetooth LE, а Bluetooth Classic не открылся. Для такой записи попробуй уже настроенный Gadgetbridge."
@@ -273,11 +291,25 @@ class BandSerialActivity : Activity() {
                         leDevice -> NativeDiagnostic.WATCH_BLUETOOTH_LE_CONNECT_ERROR
                         else -> NativeDiagnostic.WATCH_BLUETOOTH_CONNECT_ERROR
                     }
-                    stop(socket, message + code, diagnostic)
+                    val code = errorCode?.let { " Код Android Bluetooth: $it." }.orEmpty()
+                    stop(socket, message + code, diagnostic, retryable)
                 } finally {
                     ui.removeCallbacks(timeout)
                 }
             }
+        }
+
+        @SuppressLint("MissingPermission")
+        private fun isTransientConnectError(errorCode: Int?): Boolean {
+            if (errorCode != null &&
+                errorCode != BluetoothSocketException.UNSPECIFIED &&
+                errorCode != BluetoothSocketException.SOCKET_CLOSED &&
+                errorCode != BluetoothSocketException.SOCKET_CONNECTION_FAILURE
+            ) return false
+            return runCatching {
+                getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true &&
+                    device.bondState == BluetoothDevice.BOND_BONDED
+            }.getOrDefault(false)
         }
 
         @JavascriptInterface @Synchronized

@@ -3,90 +3,204 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const html=readFileSync('installer.html','utf8');
 const code=html.split('<script>')[1].split('</script>')[0];
-const elements={};
-const field=id=>elements[id]??={value:''};
-let opened=0;
-let closing=0;
-let saved;
+const fixture=readFileSync(process.argv[2]).toString('base64');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-const context={
-  document:{getElementById:field},
-  atob,btoa,TextDecoder,TextEncoder,Uint8Array,Blob,crypto:globalThis.crypto,
-  setTimeout,clearTimeout,console,
-  BandPort:{
-    hasPackage:()=>true,
-    hasSaved:()=>!!saved,
-    load:()=>JSON.stringify(saved),
-    save(pair,device){ saved={pair,device}; return true; },
-    forget(){ saved=undefined; return true; },
-    file:()=>readFileSync(process.argv[2]).toString('base64'),
-    open(){
-      opened++;
-      if(opened===3){
-        context.bandEvent('open','');
-        return;
-      }
-      context.bandEvent('error',opened===1
-        ? 'Браслет не открыл Bluetooth Classic.'
-        : 'Браслет не ответил за 20 секунд.');
+const pair='00'.repeat(16);
+
+function harness(openEvents) {
+  const elements={};
+  const field=id=>elements[id]??={value:''};
+  const calls={opened:0,closing:0,reused:0};
+  const timers=new Map();
+  let saved;
+  let ready=false;
+  let now=0;
+  let nextTimer=0;
+
+  const context={
+    document:{getElementById:field},
+    atob,btoa,TextDecoder,TextEncoder,Uint8Array,Blob,crypto:globalThis.crypto,
+    setTimeout(run,delay) {
+      const id=++nextTimer;
+      timers.set(id,{run,at:now+delay});
+      return id;
     },
-    close(){closing++;}
+    clearTimeout(id) { timers.delete(id); },
+    console,
+    BandPort:{
+      hasPackage:()=>true,
+      hasSaved:()=>!!saved,
+      load:()=>JSON.stringify(saved),
+      save(pair,device){ saved={pair,device}; return true; },
+      forget(){ saved=undefined; return true; },
+      file:()=>fixture,
+      open(){
+        const [type,data]=openEvents[calls.opened++];
+        ready=type==='open';
+        context.bandEvent(type,data);
+      },
+      reuse(){
+        calls.reused++;
+        return ready;
+      },
+      write(){ /* The bridge never returns any device data. */ },
+      close(){
+        ready=false;
+        calls.closing++;
+      }
+    }
+  };
+  context.window=context;
+  vm.runInNewContext(code,context);
+
+  async function advance(ms) {
+    const target=now+ms;
+    for (;;) {
+      const next=[...timers].filter(([,timer])=>timer.at<=target)
+        .sort((a,b)=>a[1].at-b[1].at)[0];
+      if (!next) break;
+      const [id,timer]=next;
+      now=timer.at;
+      timers.delete(id);
+      timer.run();
+      await tick();
+    }
+    now=target;
   }
-};
-context.window=context;
-vm.runInNewContext(code,context);
+
+  function event(type,data='') {
+    if (type==='error') ready=false;
+    context.bandEvent(type,data);
+  }
+
+  return {field,calls,event,advance,saved:()=>saved};
+}
+
+const {field,calls,event,saved}=harness([
+  ['error','Браслет не открыл Bluetooth Classic.'],
+  ['error','Браслет не ответил за 20 секунд.'],
+]);
 assert.ok(field('status').textContent.includes('сопряжения'));
 field('start').onclick();
-assert.equal(opened,0);
-field('pair').value='00'.repeat(16);
+assert.equal(calls.opened,0);
+field('pair').value=pair;
 field('start').onclick();
 await tick();
-assert.equal(opened,1);
-assert.equal(closing,1);
+assert.equal(calls.opened,1);
+assert.equal(calls.closing,1);
 assert.equal(field('pair').value,'');
 assert.ok(field('status').textContent.includes('Открытие Bluetooth Classic'));
 assert.ok(field('status').textContent.includes('Браслет не открыл Bluetooth Classic.'));
 assert.equal(field('start').disabled,true);
 field('start').onclick();
-assert.equal(opened,1);
-context.bandEvent('closed','');
+assert.equal(calls.opened,1);
+event('closed');
 await tick();
 assert.equal(field('inputs').hidden,false);
 assert.equal(field('start').disabled,false);
-assert.equal(saved,undefined);
+assert.equal(saved(),undefined);
 
-field('pair').value='00'.repeat(16);
+field('pair').value=pair;
 field('device').value='local-test-device';
 field('remember').checked=true;
 field('start').onclick();
 await tick();
-assert.equal(opened,2);
-assert.equal(closing,2);
+assert.equal(calls.opened,2);
+assert.equal(calls.closing,2);
 assert.ok(field('status').textContent.includes('Браслет не ответил за 20 секунд.'));
-context.bandEvent('closed','');
+event('closed');
 await tick();
 assert.equal(field('start').disabled,false);
-assert.deepEqual(saved,{pair:'00'.repeat(16),device:'local-test-device'});
+assert.deepEqual(saved(),{pair,device:'local-test-device'});
 
 field('load').onclick();
 assert.equal(field('device').value,'local-test-device');
 assert.equal(field('remember').checked,false);
 field('forget').onclick();
-assert.equal(saved,undefined);
+assert.equal(saved(),undefined);
 assert.equal(field('pair').value,'');
 assert.equal(field('device').value,'');
 
-field('probe').onclick();
-await tick();
-assert.equal(opened,3);
-assert.ok(field('status').textContent.includes('Bluetooth Classic открылся'));
-context.bandEvent('closed','');
-await tick();
 field('remove').onclick();
 assert.equal(field('confirm').hidden,false);
-assert.equal(opened,3);
+assert.equal(calls.opened,2);
 field('cancel').onclick();
 assert.equal(field('confirm').hidden,true);
 field('delete').onclick();
-assert.equal(opened,3);
-console.log('Installer RPK, Bluetooth probe, credentials and removal confirmation OK');
+assert.equal(calls.opened,2);
+
+const reuse=harness([['open','']]);
+reuse.field('probe').onclick();
+await tick();
+assert.equal(reuse.calls.opened,1);
+assert.equal(reuse.calls.closing,0);
+assert.ok(reuse.field('status').textContent.includes('Bluetooth Classic открылся'));
+assert.equal(reuse.field('start').disabled,false);
+reuse.field('pair').value=pair;
+reuse.field('start').onclick();
+await tick();
+assert.equal(reuse.calls.reused,1);
+assert.equal(reuse.calls.opened,1);
+assert.equal(reuse.calls.closing,0);
+assert.equal(reuse.field('start').disabled,true);
+reuse.event('error','Синтетический обрыв после повторного использования порта.');
+await tick();
+assert.equal(reuse.calls.closing,1);
+reuse.event('closed');
+await tick();
+assert.equal(reuse.field('start').disabled,false);
+
+const idle=harness([['open','']]);
+idle.field('probe').onclick();
+await tick();
+await idle.advance(19999);
+assert.equal(idle.calls.closing,0);
+await idle.advance(1);
+assert.equal(idle.calls.closing,1);
+idle.event('closed');
+await tick();
+assert.equal(idle.field('probe').disabled,false);
+
+const stale=harness([['open',''],['open','']]);
+stale.field('probe').onclick();
+await tick();
+stale.event('error','Браслет закрыл соединение в режиме ожидания.');
+await tick();
+assert.equal(stale.calls.closing,1);
+stale.field('probe').onclick();
+assert.equal(stale.calls.opened,1);
+stale.event('closed');
+await tick();
+stale.field('probe').onclick();
+await tick();
+assert.equal(stale.calls.opened,2);
+assert.equal(stale.calls.reused,0);
+
+const retry=harness([
+  ['retryable','Временный отказ подключения.'],
+  ['retryable','Временный отказ подключения.'],
+  ['open',''],
+]);
+retry.field('probe').onclick();
+await tick();
+assert.equal(retry.calls.opened,1);
+assert.equal(retry.calls.closing,1);
+await retry.advance(2500);
+assert.equal(retry.calls.opened,1);
+retry.event('closed');
+await tick();
+await retry.advance(649);
+assert.equal(retry.calls.opened,1);
+await retry.advance(1);
+assert.equal(retry.calls.opened,2);
+assert.equal(retry.calls.closing,2);
+retry.event('closed');
+await tick();
+await retry.advance(1299);
+assert.equal(retry.calls.opened,2);
+await retry.advance(1);
+assert.equal(retry.calls.opened,3);
+assert.equal(retry.field('probe').disabled,false);
+assert.ok(retry.field('status').textContent.includes('Bluetooth Classic открылся'));
+
+console.log('Installer RPK, Bluetooth probe reuse, timeout, retries and credentials OK');

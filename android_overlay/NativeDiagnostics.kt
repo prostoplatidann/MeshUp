@@ -18,6 +18,7 @@ internal enum class NativeDiagnostic(val code: String) {
     WATCH_BLUETOOTH_PERMISSION("watch.bluetooth.permission_required"),
     WATCH_BLUETOOTH_OPEN("watch.bluetooth.open"),
     WATCH_BLUETOOTH_CONNECTED("watch.bluetooth.connected"),
+    WATCH_BLUETOOTH_REUSED("watch.bluetooth.reused"),
     WATCH_BLUETOOTH_TIMEOUT("watch.bluetooth.timeout"),
     WATCH_BLUETOOTH_CONNECT_ERROR("watch.bluetooth.connect_error"),
     WATCH_BLUETOOTH_LE_CONNECT_ERROR("watch.bluetooth.le_connect_error"),

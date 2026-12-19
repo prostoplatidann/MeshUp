@@ -13,6 +13,7 @@ declare const BandPort: {
   forget(): boolean;
   file(): string;
   open(): void;
+  reuse(): boolean;
   write(data: string): void;
   close(): void;
 };
@@ -24,6 +25,7 @@ function createPort() {
   let pending: { event:string; finish:(error?:Error)=>void }|undefined;
   let closing:Promise<void>|undefined;
   let error = '';
+  let retryable = false;
 
   function waitFor(event:string,start:()=>void) {
     return new Promise<void>((resolve,reject)=>{
@@ -43,6 +45,7 @@ function createPort() {
   return {
     label: 'Bluetooth Classic',
     get error() { return error; },
+    get retryable() { return retryable; },
     onData: (_bytes:Uint8Array) => {},
     onClose: () => {},
     open() { return waitFor('open',()=>BandPort.open()); },
@@ -61,15 +64,19 @@ function createPort() {
         pending.finish();
       } else if (!closing && type === 'data') {
         this.onData(decode(data));
-      } else if (!closing && !error && type === 'error') {
+      } else if (!closing && !error && (type === 'error' || type === 'retryable')) {
         error = data || 'Пропала связь с браслетом.';
+        retryable = type === 'retryable';
         pending?.finish(new Error('Bluetooth connection lost'));
         this.onClose();
       }
     },
   };
 }
-let activePort:ReturnType<typeof createPort>|undefined;
+type Port = ReturnType<typeof createPort>;
+let activePort: Port|undefined;
+let preparedPort: Port|undefined;
+let probeTimer: ReturnType<typeof setTimeout>|undefined;
 Object.assign(window,{bandEvent(type:string,data:string) {
   activePort?.event(type,data);
 }});
@@ -104,6 +111,39 @@ function setConfirmation(value: boolean) {
   field('confirm').hidden = !value;
 }
 
+function takeProbe() {
+  const port = preparedPort;
+  if (port) port.onClose = () => {};
+  preparedPort = undefined;
+  clearTimeout(probeTimer);
+  probeTimer = undefined;
+  return port;
+}
+
+async function closeProbe(port: Port, message: string) {
+  if (preparedPort !== port) return;
+  takeProbe();
+  setBusy(true);
+  try {
+    await port.close();
+    status(message);
+    setBusy(false);
+  } catch {
+    status('Закрытие Bluetooth не подтвердилось. Заново открой установщик.');
+  } finally {
+    activePort = undefined;
+  }
+}
+
+function keepProbe(port: Port) {
+  preparedPort = port;
+  port.onClose = () => void closeProbe(port, 'Браслет закрыл проверочное соединение. Повтори проверку или начни установку.');
+  probeTimer = setTimeout(
+    () => void closeProbe(port, 'Проверочное соединение закрыто. При установке МЭШап подключится заново.'),
+    20000,
+  );
+}
+
 async function run(action: 'probe'|'install'|'inspect'|'remove') {
   if (busy) return;
   setConfirmation(false);
@@ -122,7 +162,8 @@ async function run(action: 'probe'|'install'|'inspect'|'remove') {
   bar.hidden=true;
   bar.value='0';
   let device:XiaomiDevice|undefined;
-  let port:ReturnType<typeof createPort>|undefined;
+  let port: Port|undefined;
+  let keptProbe = false;
   let phase='Подготовка пакета';
   let failure='Не удалось открыть пакет. Скачай его заново.';
   try {
@@ -142,10 +183,30 @@ async function run(action: 'probe'|'install'|'inspect'|'remove') {
     phase='Открытие Bluetooth Classic';
     status('Подключение по Bluetooth…');
     failure='Не удалось открыть Bluetooth Classic. Проверь сопряжение и закрой другие подключения к браслету.';
-    port=activePort=createPort();
-    await port.open();
+    port = takeProbe();
+    if (port && (port.error || !BandPort.reuse())) {
+      await port.close();
+      activePort = port = undefined;
+    }
+    if (!port) {
+      for (let attempt = 0;; attempt++) {
+        port = activePort = createPort();
+        try {
+          await port.open();
+          break;
+        } catch (error) {
+          if (!port.retryable || attempt === 2) throw error;
+          await port.close();
+          activePort = port = undefined;
+          status(`Android не открыл Bluetooth Classic. Повторяем подключение (${attempt + 2} из 3)…`);
+          await new Promise(resolve => setTimeout(resolve, 650 * (attempt + 1)));
+        }
+      }
+    }
     if (!key) {
-      status('Bluetooth Classic открылся. Теперь можно проверить установленное приложение или установить обновление.');
+      keepProbe(port);
+      keptProbe = true;
+      status('Bluetooth Classic открылся. В ближайшие 20 секунд можно использовать это соединение для установки или проверки приложения.');
       return;
     }
     device=new XiaomiDevice(new StreamLink(port,'detect'),key,id);
@@ -200,16 +261,20 @@ async function run(action: 'probe'|'install'|'inspect'|'remove') {
     status(port?.error ? `${phase}. ${port.error}` : failure);
   } finally {
     key?.fill(0);
-    try {
-      if (device) await device.disconnect();
-      else if (port) await port.close();
-      field('inputs').hidden=false;
-      refreshSaved();
+    if (keptProbe) {
       setBusy(false);
-    } catch {
-      status(`${field('status').textContent} Для новой попытки заново открой установщик.`);
-    } finally {
-      activePort=undefined;
+    } else {
+      try {
+        if (device) await device.disconnect();
+        else if (port) await port.close();
+        field('inputs').hidden=false;
+        refreshSaved();
+        setBusy(false);
+      } catch {
+        status(`${field('status').textContent} Для новой попытки заново открой установщик.`);
+      } finally {
+        if (!preparedPort) activePort=undefined;
+      }
     }
   }
 }
@@ -242,4 +307,4 @@ field('forget').onclick = () => {
 };
 field('start').hidden = !BandPort.hasPackage();
 refreshSaved();
-status('Сначала проверь Bluetooth без ключа. Для установки и управления понадобятся данные сопряжения.');
+status('Bluetooth можно проверить без ключа. Для установки и управления понадобятся данные сопряжения.');
