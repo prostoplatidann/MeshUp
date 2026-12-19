@@ -50,6 +50,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     _anchorToday = MeshDateUtils.dateOnly(DateTime.now());
     final offset = _offset(widget.ctrl.selectedDate);
     _pageCtrl = PageController(initialPage: _initialPage + offset);
+    widget.ctrl.dateChanges.addListener(_syncExternalDate);
     // Refresh live lesson countdown once per minute
     _clockTimer = Timer.periodic(const Duration(seconds: 45), (_) {
       if (mounted) {
@@ -60,6 +61,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   @override
   void dispose() {
+    widget.ctrl.dateChanges.removeListener(_syncExternalDate);
     _clockTimer?.cancel();
     _pageCtrl.dispose();
     super.dispose();
@@ -67,6 +69,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   int _offset(DateTime d) => DateTime.utc(d.year,d.month,d.day).difference(DateTime.utc(_anchorToday.year,_anchorToday.month,_anchorToday.day)).inDays;
   DateTime _dateForPage(int page) => DateTime(_anchorToday.year,_anchorToday.month,_anchorToday.day+page-_initialPage);
+
+  @override
+  void didUpdateWidget(ScheduleScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ctrl != widget.ctrl) {
+      oldWidget.ctrl.dateChanges.removeListener(_syncExternalDate);
+      widget.ctrl.dateChanges.addListener(_syncExternalDate);
+      _syncExternalDate();
+    }
+  }
+
+  void _syncExternalDate() {
+    if (_syncingPage || !_pageCtrl.hasClients) return;
+    final page = _initialPage + _offset(widget.ctrl.selectedDate);
+    // A swipe already moved the pager. Only jump for external changes.
+    if (_pageCtrl.page?.round() != page) _pageCtrl.jumpToPage(page);
+  }
 
   void _jumpToDate(DateTime target) {
     final clean = MeshDateUtils.dateOnly(target);
@@ -188,6 +207,35 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final ctrl = widget.ctrl;
+    return ListenableBuilder(
+      listenable: ctrl.dateChanges,
+      builder: _buildCalendar,
+      child: Expanded(
+            child: Builder(builder:(context){final scope=StudioScope.of(context)!;return PageView.builder(
+              physics:scope.mode==StudioMode.gestures || scope.mode==StudioMode.off && scope.style.hasArea('schedule') ? const NeverScrollableScrollPhysics() : null,
+              controller: _pageCtrl,
+              onPageChanged: (page) {
+                if (_syncingPage) return;
+                final day = _dateForPage(page);
+                if (day != ctrl.selectedDate) ctrl.selectDate(day);
+              },
+              itemBuilder: (context, page) {
+                final day = _dateForPage(page);
+                return _DayScheduleList(
+                  ctrl: ctrl,
+                  date: day,
+                  onShiftWeek: (days) =>
+                      _jumpToDate(day.add(Duration(days: days))),
+                  onOpenSchoolFood: widget.onOpenSchoolFood,
+                );
+              },
+            );}),
+          ),
+    );
+  }
+
+  Widget _buildCalendar(BuildContext context, Widget? pager) {
     final cs = Theme.of(context).colorScheme;
     final ctrl = widget.ctrl;
     final selected = ctrl.selectedDate;
@@ -686,26 +734,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ),
             ),
           ),
-          Expanded(
-            child: Builder(builder:(context){final scope=StudioScope.of(context)!;return PageView.builder(
-              physics:scope.mode==StudioMode.gestures || scope.mode==StudioMode.off && scope.style.hasArea('schedule') ? const NeverScrollableScrollPhysics() : null,
-              controller: _pageCtrl,
-              onPageChanged: (page) {
-                if (_syncingPage) return;
-                ctrl.selectDate(_dateForPage(page));
-              },
-              itemBuilder: (context, page) {
-                final day = _dateForPage(page);
-                return _DayScheduleList(
-                  ctrl: ctrl,
-                  date: day,
-                  onShiftWeek: (days) =>
-                      _jumpToDate(day.add(Duration(days: days))),
-                  onOpenSchoolFood: widget.onOpenSchoolFood,
-                );
-              },
-            );}),
-          ),
+          pager!,
         ],
       )),
     );

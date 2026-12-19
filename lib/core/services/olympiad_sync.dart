@@ -3,7 +3,18 @@ import '../models/olympiad_models.dart';
 /// Bounded refresh. Revisit unfinished results even after a successful lookup
 /// with no score. Rotate older candidates by age of the last successful read.
 List<String> scoreRefreshQueue(OlympiadsSnapshot snapshot, DateTime now) {
-  final candidates = snapshot.allMeshContests.where((c) {
+  // Registered sibling tours are lookup candidates only. A registration
+  // alone must never create a result or count as participation.
+  final pool = {
+    for (final detail in snapshot.cachedDetails.values)
+      for (final item in detail.registrations) item.contestId: item,
+    for (final item in snapshot.allMeshContests) item.contestId: item,
+  };
+  final registered = {
+    for (final detail in snapshot.cachedDetails.values)
+      for (final item in detail.registrations) item.contestId,
+  };
+  final candidates = pool.values.where((c) {
     final detail = snapshot.cachedDetails[c.contestId];
     if (!c.isMeshContest ||
         (detail?.result?.finalResult == true &&
@@ -11,7 +22,8 @@ List<String> scoreRefreshQueue(OlympiadsSnapshot snapshot, DateTime now) {
     final date = OlympiadParsing.tryParseTimestamp(
         c.finishAt.isEmpty ? c.startAt : c.finishAt);
     if (date != null && date.isAfter(now)) return false;
-    if (c.isMyContest || detail?.participant?.didParticipate == true)
+    if (c.isMyContest || registered.contains(c.contestId) ||
+        detail?.participant?.didParticipate == true)
       return true;
     final grade = snapshot.dictionaries.studentParallelId;
     if (grade.isNotEmpty &&
@@ -23,8 +35,10 @@ List<String> scoreRefreshQueue(OlympiadsSnapshot snapshot, DateTime now) {
   int age(OlympiadContestItem item) =>
       snapshot.cachedDetails[item.contestId]?.loadedAtMs ?? 0;
   candidates.sort((a, b) {
-    final priorityA = a.isMyContest && now.millisecondsSinceEpoch-age(a) >= 300000;
-    final priorityB = b.isMyContest && now.millisecondsSinceEpoch-age(b) >= 300000;
+    final priorityA = (a.isMyContest || registered.contains(a.contestId)) &&
+        now.millisecondsSinceEpoch - age(a) >= 300000;
+    final priorityB = (b.isMyContest || registered.contains(b.contestId)) &&
+        now.millisecondsSinceEpoch - age(b) >= 300000;
     if(priorityA!=priorityB){return priorityA ? -1 : 1;}
     final ageOrder = age(a).compareTo(age(b));
     if (ageOrder != 0) return ageOrder;

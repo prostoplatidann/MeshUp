@@ -26,6 +26,29 @@ OlympiadsSnapshot sample(double? mark, {bool finished = false}) =>
                   score: OlympiadScoreBreakdown(mark: mark, markScale: 50)))
     });
 void main() {
+  test('registered tour outside catalog needs verified participation', () {
+    const snapshot = OlympiadsSnapshot(cachedDetails: {
+      '100': OlympiadContestDetail(
+        contestId: '100',
+        contestName: 'Group',
+        registrations: [
+          OlympiadContestItem(
+              contestId: '101', contestName: 'Tour', startAt: '2026-01-03'),
+        ],
+      ),
+    });
+    final now = DateTime(2026, 12, 18);
+    expect(scoreRefreshQueue(snapshot, now), contains('101'));
+    expect(snapshot.buildUnifiedResults(now: now), isEmpty);
+    final verified = snapshot.withCachedDetail(OlympiadContestDetail(
+      contestId: '101',
+      contestName: 'Tour',
+      startAt: '2026-01-03',
+      finishAt: '2026-01-04',
+      result: sample(7).cachedDetails['101']!.result,
+    ));
+    expect(verified.buildUnifiedResults(now: now).single.score, 7);
+  });
   test('Duplicate portfolio rows cannot send repeated alerts',(){
     const snapshot=OlympiadsSnapshot(syncedAtMs:1,portfolioEvents:[
       PortfolioOlympiadEvent(id:'one',name:'A',contestId:'101',score:4),

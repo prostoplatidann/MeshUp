@@ -83,7 +83,6 @@ class AppController extends ChangeNotifier {
     _prefetchingDays.clear();
     _virtualMarks.clear();
     _olympiads = const OlympiadsSnapshot();
-    _olympiadCatalogPage = 0;
     _olympiadsError = null;
     _lastSyncedAtMs = 0;
     _cacheSizeBytes = 0;
@@ -167,7 +166,15 @@ class AppController extends ChangeNotifier {
   AuthSession? _session;
   StudentProfile? _profile;
 
-  DateTime _selectedDate = MeshDateUtils.dateOnly(DateTime.now());
+  final _date = ValueNotifier(MeshDateUtils.dateOnly(DateTime.now()));
+  DateTime get _selectedDate => _date.value;
+  ValueListenable<DateTime> get dateChanges => _date;
+
+  @override
+  void dispose() {
+    _date.dispose();
+    super.dispose();
+  }
   final Map<String, List<LessonItem>> _lessonsByDate = {};
   final Set<String> _loadedWeeks = {};
   final Set<String> _loadingWeeks = {};
@@ -184,7 +191,6 @@ class AppController extends ChangeNotifier {
   List<PinnedMaterial> _demoPinnedMaterials = [];
   bool _isOlympiadsLoading = false;
   bool _isLoadingMoreCatalog = false;
-  int _olympiadCatalogPage = 0;
   String? _olympiadsError;
 
   /// Ephemeral virtual marks keyed by `subjectId` (resets on logout / manual clear).
@@ -865,7 +871,7 @@ class AppController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (_isOlympiadsLoading) return;
+    if (_isOlympiadsLoading || _isLoadingMoreCatalog) return;
 
     _isOlympiadsLoading = true;
     if (!silent) {
@@ -891,7 +897,6 @@ class AppController extends ChangeNotifier {
           body: 'Обновились баллы. Откройте «Школа → Олимпиады → Результаты».',
         ));
       }
-      _olympiadCatalogPage = 0;
       if (!fresh.contestsAvailable &&
           !fresh.portfolioAvailable &&
           !fresh.hasAnyData) {
@@ -920,6 +925,7 @@ class AppController extends ChangeNotifier {
     if (s == null ||
         s.isDemo ||
         _isLoadingMoreCatalog ||
+        _isOlympiadsLoading ||
         !canLoadMoreOlympiadCatalog) {
       return;
     }
@@ -928,7 +934,7 @@ class AppController extends ChangeNotifier {
     _isLoadingMoreCatalog = true;
     notifyListeners();
     try {
-      final nextPage = _olympiadCatalogPage + 1;
+      final nextPage = _olympiads.catalogPage + 1;
       final res = await _api.fetchContestsOverview(
         s,
         pageNumber: nextPage,
@@ -944,9 +950,9 @@ class AppController extends ChangeNotifier {
           for (final c in res.items)
             if (seen.add(c.contestId)) c,
         ];
-        _olympiadCatalogPage = nextPage;
         _olympiads = _olympiads.copyWith(
           catalogContests: appended,
+          catalogPage: nextPage,
           catalogTotal: appended.length > _olympiads.catalogContests.length &&
                   res.total >= appended.length
               ? res.total
@@ -1420,12 +1426,9 @@ class AppController extends ChangeNotifier {
 
   Future<void> selectDate(DateTime date) async {
     final target = MeshDateUtils.dateOnly(date);
-    final prevIso = selectedIso;
-    _selectedDate = target;
+    // A cached day only changes the calendar and school menu.
+    _date.value = target;
     final nextIso = selectedIso;
-    if (prevIso != nextIso) {
-      notifyListeners();
-    }
 
     final mondayIso = MeshDateUtils.toIsoDate(MeshDateUtils.mondayOf(target));
     if (isDemo) {
@@ -1941,10 +1944,10 @@ class AppController extends ChangeNotifier {
               anyUpdated = true;
             }
           }
-          if (anyUpdated) notifyListeners();
         }
       }
       if (anyUpdated) {
+        notifyListeners();
         unawaited(_persistCache());
         unawaited(syncWatchCache());
       }

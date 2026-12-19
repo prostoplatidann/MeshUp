@@ -113,56 +113,82 @@ class _ScopedEditorState extends State<ScopedEditor> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+          titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
           title: Text(widget.isLabel ? 'Изменить подпись' : 'Изменить цвет'),
           content: SingleChildScrollView(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                Text(widget.similar),
-                DropdownButton<DisplayPeriod>(
-                    isExpanded: true,
-                    value: window.period,
-                    onChanged: select,
-                    items: [
-                      for (final p in DisplayPeriod.values)
-                        DropdownMenuItem(
-                            value: p,
-                            child: Text(
-                                switch (p) {
-                                  DisplayPeriod.occurrence =>
-                                    'Только этот элемент',
-                                  DisplayPeriod.day => 'Похожие в этот день',
-                                  DisplayPeriod.nextWeek =>
-                                    'Похожие на следующей неделе',
-                                  DisplayPeriod.always =>
-                                    'Все похожие · всегда',
-                                  DisplayPeriod.range => 'Похожие за период…'
-                                },
-                                maxLines: 2))
-                    ]),
+                Text(widget.similar,
+                    style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 16),
+                InputDecorator(
+                    decoration:
+                        const InputDecoration(labelText: 'Когда применять'),
+                    child: DropdownButtonHideUnderline(
+                        child: DropdownButton<DisplayPeriod>(
+                            itemHeight: null,
+                            isDense: false,
+                            isExpanded: true,
+                            value: window.period,
+                            onChanged: select,
+                            items: [
+                          for (final p in DisplayPeriod.values)
+                            DropdownMenuItem(
+                                value: p,
+                                child: Text(
+                                    switch (p) {
+                                      DisplayPeriod.occurrence =>
+                                        'Только этот элемент',
+                                      DisplayPeriod.day =>
+                                        'Похожие в этот день',
+                                      DisplayPeriod.nextWeek =>
+                                        'Похожие на следующей неделе',
+                                      DisplayPeriod.always =>
+                                        'Все похожие · всегда',
+                                      DisplayPeriod.range =>
+                                        'Похожие за период…'
+                                    },
+                                    maxLines: 2))
+                        ]))),
+                const SizedBox(height: 12),
                 if (window.period != DisplayPeriod.occurrence &&
                     widget.target.alternatives.isNotEmpty)
-                  DropdownButton<String>(
-                      isExpanded: true,
-                      value: family,
-                      onChanged: (v) {
-                        if (v != null) setState(() => family = v);
-                      },
-                      items: [
-                        for (final e in {
-                          widget.target.family: widget.target.familyLabel,
-                          ...widget.target.alternatives
-                        }.entries)
-                          DropdownMenuItem(
-                              value: e.key,
-                              child: Text(e.value,
-                                  maxLines: 2, overflow: TextOverflow.ellipsis))
-                      ]),
+                  Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: InputDecorator(
+                          decoration: const InputDecoration(
+                              labelText: 'К каким элементам'),
+                          child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                  itemHeight: null,
+                                  isExpanded: true,
+                                  value: family,
+                                  onChanged: (v) {
+                                    if (v != null) setState(() => family = v);
+                                  },
+                                  items: [
+                                for (final e in {
+                                  widget.target.family:
+                                      widget.target.familyLabel,
+                                  ...widget.target.alternatives
+                                }.entries)
+                                  DropdownMenuItem(
+                                      value: e.key,
+                                      child: Text(e.value,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis))
+                              ])))),
                 if (window.from.isNotEmpty)
-                  Text(window.from == window.to
-                      ? window.from
-                      : '${window.from} — ${window.to}'),
+                  Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(window.from == window.to
+                          ? window.from
+                          : '${window.from} — ${window.to}')),
                 if (!widget.isLabel) ...[
                   Row(children: [
                     Container(
@@ -197,11 +223,22 @@ class _ScopedEditorState extends State<ScopedEditor> {
                     ])
                       IconButton(
                           tooltip: '#${hex(c)}',
-                          icon: Icon(Icons.circle, color: Color(c)),
+                          icon: CircleAvatar(
+                            radius: 14,
+                            backgroundColor: Color(c),
+                            child: color == c
+                                ? Icon(Icons.check_rounded,
+                                    size: 18,
+                                    color: Color(c).computeLuminance() > .18
+                                        ? Colors.black
+                                        : Colors.white)
+                                : null,
+                          ),
                           onPressed: () =>
                               setState(() => input.text = '#${hex(c)}'))
                   ]),
                 ],
+                const SizedBox(height: 8),
                 TextField(
                     controller: input,
                     maxLength: widget.isLabel ? 80 : 7,

@@ -622,6 +622,7 @@ class AppSettings {
   final bool showUnitWeight;
   final bool compactCards;
   final double fontScale; // 0.92 | 1.0 | 1.08
+  final double sectionSpacing;
   final double cardRadius; // 12.0 | 18.0 | 24.0
   final bool showNavLabels;
   final List<NavTabId> navTabs;
@@ -719,6 +720,7 @@ class AppSettings {
     this.showUnitWeight = false,
     this.compactCards = false,
     this.fontScale = 1.0,
+    this.sectionSpacing = 16.0,
     this.cardRadius = 18.0,
     this.showNavLabels = true,
     this.navTabs = defaultNavTabs,
@@ -921,6 +923,7 @@ class AppSettings {
     bool? showUnitWeight,
     bool? compactCards,
     double? fontScale,
+    double? sectionSpacing,
     double? cardRadius,
     bool? showNavLabels,
     List<NavTabId>? navTabs,
@@ -1011,6 +1014,7 @@ class AppSettings {
       showUnitWeight: showUnitWeight ?? this.showUnitWeight,
       compactCards: compactCards ?? this.compactCards,
       fontScale: fontScale ?? this.fontScale,
+      sectionSpacing: sectionSpacing ?? this.sectionSpacing,
       cardRadius: cardRadius ?? this.cardRadius,
       showNavLabels: showNavLabels ?? this.showNavLabels,
       navTabs: navTabs != null ? sanitizeNavTabs(navTabs) : this.navTabs,
@@ -1156,6 +1160,7 @@ class AppSettings {
         'showUnitWeight': showUnitWeight,
         'compactCards': compactCards,
         'fontScale': fontScale,
+        'sectionSpacing': sectionSpacing,
         'cardRadius': cardRadius,
         'showNavLabels': showNavLabels,
         'navTabs': navTabs.map((t) => t.name).toList(),
@@ -1403,6 +1408,7 @@ class AppSettings {
       showUnitWeight: readBool('showUnitWeight', false),
       compactCards: readBool('compactCards', false),
       fontScale: readDouble(json['fontScale'], 1.0, 0.85, 1.20),
+      sectionSpacing: readDouble(json['sectionSpacing'], 16.0, 6.0, 28.0),
       cardRadius: readDouble(json['cardRadius'], 18.0, 8.0, 28.0),
       showNavLabels: readBool('showNavLabels', true),
       navTabs: parsedNav,

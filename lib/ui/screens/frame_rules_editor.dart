@@ -63,14 +63,13 @@ class _FrameCellState extends State<FrameCell> {
         customSemanticsActions: {
           const CustomSemanticsAction(label: 'Настроить рамку'): edit,
           if (widget.title.isNotEmpty)
-            const CustomSemanticsAction(label: 'Изменить или раскрасить'):
-                () => _openMenu(context, null),
+            const CustomSemanticsAction(label: 'Изменить или раскрасить'): () =>
+                _openMenu(context, null),
         },
         child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            onLongPressStart: (d) =>
-                _openMenu(context, d.globalPosition),
+            onLongPressStart: (d) => _openMenu(context, d.globalPosition),
             child: RepaintBoundary(key: content, child: child)));
   }
 
@@ -95,37 +94,19 @@ class _FrameCellState extends State<FrameCell> {
     final elements =
         at == null ? const <StudioElement>[] : studioElementsAt(content, at);
     final hasTexts = elements.any((e) => e.text);
-    final action = await showModalBottomSheet<String>(
-        context: context,
-        useSafeArea: true,
-        builder: (s) => SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-              ListTile(
-                  title: Text(widget.title.isEmpty
-                      ? 'Действия с блоком'
-                      : 'Что сделать с «${widget.title}»?'),
-                  subtitle: const Text(
-                      'Правила меняют только вид дневника, данные МЭШ не трогают.')),
-              ListTile(
-                  leading: const Icon(Icons.crop_square_rounded),
-                  title: const Text('Правило рамки…'),
-                  onTap: () => Navigator.pop(s, 'frame')),
-              if (elements.isNotEmpty)
-                ListTile(
-                    leading: const Icon(Icons.palette_outlined),
-                    title: const Text('Раскрасить элемент…'),
-                    onTap: () => Navigator.pop(s, 'paint')),
-              if (hasTexts)
-                ListTile(
-                    leading: const Icon(Icons.edit_outlined),
-                    title: const Text('Переименовать текст…'),
-                    onTap: () => Navigator.pop(s, 'rename')),
-              TextButton(
-                  onPressed: () => Navigator.pop(s),
-                  child: const Text('Отмена'))
-            ]))));
+    final action = await showStudioActions<String>(
+      context,
+      widget.title.isEmpty
+          ? 'Действия с блоком'
+          : 'Что сделать с «${widget.title}»?',
+      [
+        (Icons.crop_square_rounded, 'Правило рамки…', 'frame'),
+        if (elements.isNotEmpty)
+          (Icons.palette_outlined, 'Раскрасить элемент…', 'paint'),
+        if (hasTexts) (Icons.edit_outlined, 'Переименовать текст…', 'rename'),
+      ],
+      hint: 'Изменения видны только в приложении. Данные МЭШ сохранятся.',
+    );
     if (!context.mounted || action == null) return;
     if (action == 'frame') {
       _editFrame(context);
@@ -134,8 +115,7 @@ class _FrameCellState extends State<FrameCell> {
     final labelMode = action == 'rename';
     // Renaming applies to captions only; painting may target a block too.
     final picked = await pickStudioElement(
-        context,
-        labelMode ? elements.where((e) => e.text).toList() : elements,
+        context, labelMode ? elements.where((e) => e.text).toList() : elements,
         labelMode: labelMode);
     if (picked == null || !context.mounted) return;
     await showStudioEditor(context, ctrl, picked, labelMode: labelMode);
@@ -146,8 +126,11 @@ void _openEditor(BuildContext context, AppController ctrl,
     {BlockFrameRule? original, BlockFrameRule? draft}) {
   if (original == null &&
       ctrl.settings.blockFrameRules.length >= BlockFrameRule.maxRules) {
-    showAppSnackBar(context, const SnackBar(
-        content: Text('Список правил заполнен. Удалите ненужное правило.')));
+    showAppSnackBar(
+        context,
+        const SnackBar(
+            content:
+                Text('Список правил заполнен. Удалите ненужное правило.')));
     return;
   }
   Navigator.of(context).push(MaterialPageRoute<void>(
@@ -252,7 +235,9 @@ class _RuleEditorState extends State<_RuleEditor> {
     final s = widget.ctrl.settings;
     final initial = _parseColor(hex.text) ??
         (MeshTheme.frameColor(
-                    s, const BlockFrameRule(FrameTarget.lesson, FrameWhen.daily)) ??
+                    s,
+                    const BlockFrameRule(
+                        FrameTarget.lesson, FrameWhen.daily)) ??
                 MeshTheme.defaultDarkFrame)
             .toARGB32();
     final picked =

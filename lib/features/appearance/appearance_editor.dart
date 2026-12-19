@@ -111,6 +111,15 @@ class AppearanceEditor extends StatelessWidget {
                       format: (v) => '${v.round()}',
                       onChange: (v) =>
                           apply(ctrl.settings.copyWith(cardRadius: v))),
+                  _Adjustment(
+                      label: 'Интервал между разделами',
+                      value: s.sectionSpacing,
+                      min: 6,
+                      max: 28,
+                      divisions: 11,
+                      format: (v) => '${v.round()}',
+                      onChange: (v) =>
+                          apply(ctrl.settings.copyWith(sectionSpacing: v))),
                   SwitchListTile(
                       title: const Text('Компактные карточки'),
                       value: s.compactCards,
@@ -161,6 +170,7 @@ AppSettings resetAppearance(AppSettings s) {
       blockBorderWidth: defaults.blockBorderWidth,
       compactCards: defaults.compactCards,
       fontScale: defaults.fontScale,
+      sectionSpacing: defaults.sectionSpacing,
       cardRadius: defaults.cardRadius);
 }
 

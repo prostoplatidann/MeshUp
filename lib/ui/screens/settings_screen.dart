@@ -267,6 +267,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (shown.isEmpty) return [];
       if (_query.trim().isEmpty && caption != 'ДНЕВНИК') {
         return [
+          SizedBox(height: s.sectionSpacing),
           Card(
             clipBehavior: Clip.antiAlias,
             child: ExpansionTile(

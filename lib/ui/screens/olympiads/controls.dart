@@ -366,14 +366,17 @@ class _FilterDropdownPill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
+              Flexible(
+                  child: Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: active ? FontWeight.w700 : FontWeight.w600,
                   color: active ? cs.primary : cs.onSurface,
                 ),
-              ),
+              )),
               const SizedBox(width: 2),
               Icon(
                 Icons.arrow_drop_down_rounded,

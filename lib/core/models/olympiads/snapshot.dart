@@ -10,6 +10,7 @@ class OlympiadsSnapshot {
   final OlympiadDictionaries dictionaries;
   final Map<String, OlympiadContestDetail> cachedDetails;
   final int catalogTotal;
+  final int catalogPage;
   final int syncedAtMs;
   final bool contestsAvailable;
   final bool portfolioAvailable;
@@ -24,6 +25,7 @@ class OlympiadsSnapshot {
     this.dictionaries = const OlympiadDictionaries(),
     this.cachedDetails = const {},
     this.catalogTotal = 0,
+    this.catalogPage = 0,
     this.syncedAtMs = 0,
     this.contestsAvailable = false,
     this.portfolioAvailable = false,
@@ -54,7 +56,25 @@ class OlympiadsSnapshot {
           d.contestId,
     };
 
-    for (final c in [...myContests, ...catalogContests]) {
+    // A verified result can belong to a tour outside the catalog pages.
+    for (final c in [
+      ...myContests,
+      ...catalogContests,
+      for (final d in cachedDetails.values)
+        if ((d.result != null || d.participant?.didParticipate == true) &&
+            OlympiadParsing.isSafePathSegmentId(d.contestId))
+          OlympiadContestItem(
+            contestId: d.contestId,
+            contestName: d.contestName,
+            startAt: d.startAt,
+            finishAt: d.finishAt,
+            stageCode: d.stageCode,
+            subjectIds: d.subjectIds,
+            parallelIds: d.parallelIds,
+            statusCode: d.statusCode,
+            isMyContest: true,
+          ),
+    ]) {
       final existing = map[c.contestId];
       final mine = c.isMyContest || myIds.contains(c.contestId);
       if (existing == null) {
@@ -387,6 +407,7 @@ class OlympiadsSnapshot {
     OlympiadDictionaries? dictionaries,
     Map<String, OlympiadContestDetail>? cachedDetails,
     int? catalogTotal,
+    int? catalogPage,
     int? syncedAtMs,
     bool? contestsAvailable,
     bool? portfolioAvailable,
@@ -401,6 +422,7 @@ class OlympiadsSnapshot {
       dictionaries: dictionaries ?? this.dictionaries,
       cachedDetails: cachedDetails ?? this.cachedDetails,
       catalogTotal: catalogTotal ?? this.catalogTotal,
+      catalogPage: catalogPage ?? this.catalogPage,
       syncedAtMs: syncedAtMs ?? this.syncedAtMs,
       contestsAvailable: contestsAvailable ?? this.contestsAvailable,
       portfolioAvailable: portfolioAvailable ?? this.portfolioAvailable,
@@ -417,6 +439,7 @@ class OlympiadsSnapshot {
         'dictionaries': dictionaries.toJson(),
         'cachedDetails': cachedDetails.map((k, v) => MapEntry(k, v.toJson())),
         'catalogTotal': catalogTotal,
+        'catalogPage': catalogPage,
         'syncedAtMs': syncedAtMs,
         'contestsAvailable': contestsAvailable,
         'portfolioAvailable': portfolioAvailable,
@@ -465,6 +488,10 @@ class OlympiadsSnapshot {
           : const OlympiadDictionaries(),
       cachedDetails: details,
       catalogTotal: OlympiadParsing.tryInt(json['catalogTotal']) ?? 0,
+      catalogPage: OlympiadParsing.tryInt(json['catalogPage']) ??
+          (json['catalogContests'] is List && (json['catalogContests'] as List).isNotEmpty
+              ? ((json['catalogContests'] as List).length - 1) ~/ 10
+              : 0),
       syncedAtMs: OlympiadParsing.tryInt(json['syncedAtMs']) ?? 0,
       contestsAvailable: json['contestsAvailable'] == true,
       portfolioAvailable: json['portfolioAvailable'] == true,

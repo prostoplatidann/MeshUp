@@ -195,6 +195,41 @@ void main() {
   });
 
   group('Dev: Schedule calm top bar', () {
+    test('section spacing persists and is bounded on import', () {
+      expect(AppSettings.fromJson({}).sectionSpacing, 16);
+      final custom = const AppSettings().copyWith(sectionSpacing: 22);
+      expect(AppSettings.fromJson(custom.toJson()).sectionSpacing, 22);
+      expect(AppSettings.fromJson({'sectionSpacing': 99}).sectionSpacing, 28);
+    });
+
+    testWidgets('cached external date moves pager without global rebuild',
+        (t) async {
+      final ctrl = _TestCtrl();
+      await ctrl.enterDemoMode();
+      final monday = MeshDateUtils.mondayOf(ctrl.selectedDate);
+      await ctrl.selectDate(monday);
+      await t.pumpWidget(MaterialApp(
+        home: ScheduleScreen(
+          ctrl: ctrl,
+          onOpenProfile: () {},
+          onOpenSchoolFood: () {},
+        ),
+      ));
+      await t.pumpAndSettle();
+      final pager = t.widget<PageView>(find.byType(PageView)).controller!;
+      final start = pager.page!;
+      var changes = 0;
+      ctrl.addListener(() => changes++);
+      await ctrl.selectDate(monday.add(const Duration(days: 1)));
+      await t.pumpAndSettle();
+      expect(pager.page, start + 1);
+      expect(changes, 0);
+      await t.drag(find.byType(PageView), const Offset(-650, 0));
+      await t.pumpAndSettle();
+      expect(ctrl.selectedDate, monday.add(const Duration(days: 2)));
+      expect(changes, 0);
+    });
+
     testWidgets('360dp + 1.3x font: readable name, minimal actions, menu',
         (t) async {
       t.view.devicePixelRatio = 1;

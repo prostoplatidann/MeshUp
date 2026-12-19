@@ -14,6 +14,20 @@ import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
 import 'olympiads_screen.dart';
 
+enum _SchoolTone {
+  amber(0xff994900, 0xffffbf63),
+  mint(0xff006957, 0xff67e4bd),
+  violet(0xff6542b0, 0xffc7a6ff),
+  blue(0xff205cb0, 0xff8fc2ff);
+
+  const _SchoolTone(this.light, this.dark);
+  final int light, dark;
+  Color ink(ColorScheme cs) =>
+      Color(cs.brightness == Brightness.dark ? dark : light);
+  Color fill(ColorScheme cs, [double opacity = .09]) =>
+      Color.alphaBlend(ink(cs).withValues(alpha: opacity), cs.surface);
+}
+
 IconData iconForSchoolTile(SchoolTileId tile) {
   switch (tile) {
     case SchoolTileId.nutritionToday:
@@ -381,9 +395,6 @@ class SchoolScreen extends StatelessWidget {
     final s = ctrl.settings;
     final child = ctrl.activeChild;
     final bal = ctrl.mealBalance;
-    final selected = ctrl.selectedDate;
-    final iso = MeshDateUtils.toIsoDate(selected);
-    final meals = ctrl.mealsForDate(iso);
     final food = s.food;
     final pad = s.compactCards ? 12.0 : 15.0;
 
@@ -401,8 +412,6 @@ class SchoolScreen extends StatelessWidget {
         s: s,
         child: child,
         bal: bal,
-        selected: selected,
-        meals: meals,
         food: food,
         pad: pad,
       );
@@ -474,6 +483,76 @@ class SchoolScreen extends StatelessWidget {
     );
   }
 
+  Widget _foodMenu(FoodSettings food, double pad) {
+    final selected = ctrl.selectedDate;
+    final iso = MeshDateUtils.toIsoDate(selected);
+    final meals = ctrl.mealsForDate(iso);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _SchoolSectionLabel(
+                'МЕНЮ НА ${MeshDateUtils.dayMonthGenitive(selected).toUpperCase()}',
+                bottomPadding: 0,
+              ),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.chevron_left_rounded, size: 20),
+              onPressed: () => ctrl
+                  .selectDate(selected.subtract(const Duration(days: 1))),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.chevron_right_rounded, size: 20),
+              onPressed: () =>
+                  ctrl.selectDate(selected.add(const Duration(days: 1))),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (meals.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('На этот день меню пока нет.'),
+            ),
+          ),
+        ...meals.map(
+          (cx) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _MealComplexCard(
+              complex: cx,
+              breakBadge: _breakLabelFor(
+                cx.kind,
+                food.enabled,
+                food.breakfastBreak,
+                food.lunchBreak,
+                food.snackBreak,
+              ),
+              padding: pad,
+            ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: onOpenSettings,
+            icon: const Icon(Icons.tune_rounded, size: 16),
+            label: Text(
+              food.enabled
+                  ? 'Настроить перемены для питания (сейчас: завтрак — ${food.breakfastBreak}, обед — ${food.lunchBreak})'
+                  : 'Включить показ питания в переменах расписания',
+              style: const TextStyle(fontSize: 12.5),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget? _buildTileSection(
     BuildContext context, {
     required SchoolTileId tile,
@@ -481,8 +560,6 @@ class SchoolScreen extends StatelessWidget {
     required AppSettings s,
     required ChildAccount? child,
     required MealBalance? bal,
-    required DateTime selected,
-    required List<MealComplex> meals,
     required FoodSettings food,
     required double pad,
   }) {
@@ -529,63 +606,9 @@ class SchoolScreen extends StatelessWidget {
         );
 
       case SchoolTileId.foodMenu:
-        if (meals.isEmpty) return null;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _SchoolSectionLabel(
-                    'МЕНЮ НА ${MeshDateUtils.dayMonthGenitive(selected).toUpperCase()}',
-                    bottomPadding: 0,
-                  ),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.chevron_left_rounded, size: 20),
-                  onPressed: () => ctrl
-                      .selectDate(selected.subtract(const Duration(days: 1))),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.chevron_right_rounded, size: 20),
-                  onPressed: () =>
-                      ctrl.selectDate(selected.add(const Duration(days: 1))),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            ...meals.map(
-              (cx) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _MealComplexCard(
-                  complex: cx,
-                  breakBadge: _breakLabelFor(
-                    cx.kind,
-                    food.enabled,
-                    food.breakfastBreak,
-                    food.lunchBreak,
-                    food.snackBreak,
-                  ),
-                  padding: pad,
-                ),
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: onOpenSettings,
-                icon: const Icon(Icons.tune_rounded, size: 16),
-                label: Text(
-                  food.enabled
-                      ? 'Настроить перемены для питания (сейчас: завтрак — ${food.breakfastBreak}, обед — ${food.lunchBreak})'
-                      : 'Включить показ питания в переменах расписания',
-                  style: const TextStyle(fontSize: 12.5),
-                ),
-              ),
-            ),
-          ],
+        return ListenableBuilder(
+          listenable: ctrl.dateChanges,
+          builder: (context, _) => _foodMenu(food, pad),
         );
 
       case SchoolTileId.olympiads:
@@ -845,6 +868,7 @@ class SchoolScreen extends StatelessWidget {
       children: [
         const _SchoolSectionLabel('ПИТАНИЕ СЕГОДНЯ'),
         Card(
+          color: _SchoolTone.mint.fill(cs),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => _showNutritionDetailsSheet(
@@ -866,12 +890,12 @@ class SchoolScreen extends StatelessWidget {
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: cs.primaryContainer,
+                          color: _SchoolTone.mint.fill(cs, .19),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
                           Icons.restaurant_rounded,
-                          color: cs.primary,
+                          color: _SchoolTone.mint.ink(cs),
                           size: 21,
                         ),
                       ),
@@ -1149,6 +1173,7 @@ class SchoolScreen extends StatelessWidget {
       children: [
         const _SchoolSectionLabel('ВАЖНОЕ'),
         Card(
+          color: _SchoolTone.violet.fill(cs),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => _openOlympiads(context),
@@ -1254,6 +1279,7 @@ class SchoolScreen extends StatelessWidget {
       children: [
         const _SchoolSectionLabel('БЫСТРЫЙ ДОСТУП'),
         Card(
+          color: _SchoolTone.blue.fill(cs),
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
@@ -1424,10 +1450,19 @@ class _QuickAccessRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final tone = icon == Icons.date_range_rounded
+        ? _SchoolTone.violet
+        : icon == Icons.emoji_events_rounded
+            ? _SchoolTone.amber
+            : _SchoolTone.blue;
     return ListTile(
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      leading: Icon(icon, size: 20, color: cs.primary),
+      leading: CircleAvatar(
+        radius: 18,
+        backgroundColor: tone.fill(cs, .17),
+        child: Icon(icon, size: 20, color: tone.ink(cs)),
+      ),
       title: Text(
         title,
         style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
@@ -1672,6 +1707,7 @@ class _OlympiadsHubCard extends StatelessWidget {
     }
 
     return Card(
+      color: _SchoolTone.amber.fill(cs),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: () => _openTab(context, 0),
@@ -1686,12 +1722,12 @@ class _OlympiadsHubCard extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: cs.primaryContainer,
+                      color: _SchoolTone.amber.fill(cs, .19),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
                       Icons.emoji_events_rounded,
-                      color: cs.primary,
+                      color: _SchoolTone.amber.ink(cs),
                       size: 21,
                     ),
                   ),
@@ -1798,22 +1834,27 @@ class _HubShortcutChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final tone = icon == Icons.search_rounded
+        ? _SchoolTone.blue
+        : icon == Icons.leaderboard_outlined
+            ? _SchoolTone.violet
+            : _SchoolTone.mint;
     return Material(
-      color: cs.surfaceContainerHigh,
+      color: tone.fill(cs, .13),
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9.5, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 9.5, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: cs.outline),
+            border: Border.all(color: tone.ink(cs).withValues(alpha: .25)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 14.5, color: cs.primary),
+              Icon(icon, size: 14.5, color: tone.ink(cs)),
               const SizedBox(width: 5),
               Text(
                 label,

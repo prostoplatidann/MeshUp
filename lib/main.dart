@@ -23,6 +23,8 @@ class MeshUpApp extends StatefulWidget {
 class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
   var _homeKey = GlobalKey<HomeShellState>();
   String? _routeOwner;
+  Object? _themeSettings;
+  late ThemeData _theme;
   final AppController _ctrl = AppController();
 
   @override
@@ -55,7 +57,11 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
       animation: _ctrl,
       builder: (context, _) {
         final settings = _ctrl.settings;
-        final theme = MeshTheme.buildTheme(settings);
+        if (!identical(settings, _themeSettings)) {
+          _theme = MeshTheme.buildTheme(settings);
+          _themeSettings = settings;
+        }
+        final theme = _theme;
         final overlay = MeshTheme.overlayStyleFor(settings);
         SystemChrome.setSystemUIOverlayStyle(overlay);
         final locked = _ctrl.initialized && _ctrl.isAppLocked;

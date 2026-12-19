@@ -2558,7 +2558,28 @@ class MeshApiClient {
         portfolio.ok ? portfolio.events : prev.portfolioEvents;
     final effectivePortfolioRewards =
         portfolio.ok ? portfolio.rewards : prev.portfolioRewards;
-    final effectiveCatalog = overview.ok ? overview.items : prev.catalogContests;
+    // Look past the ten newest entries without downloading the whole archive.
+    // Keep a page cursor independent of item count (pages can overlap).
+    var catalogPage = overview.ok ? 0 : prev.catalogPage;
+    final effectiveCatalog = overview.ok
+        ? <OlympiadContestItem>[...overview.items]
+        : prev.catalogContests;
+    if (overview.ok && effectiveCatalog.isNotEmpty) {
+      final seen = effectiveCatalog.map((c) => c.contestId).toSet();
+      while (catalogPage < 3 && seen.length < overview.total) {
+        final page = await fetchContestsOverview(
+          session,
+          pageNumber: catalogPage + 1,
+          yearId: dicts.years.firstOrNull?.id,
+          parallelId: dicts.studentParallelId,
+        );
+        if (!page.ok) break;
+        final before = seen.length;
+        effectiveCatalog.addAll(page.items.where((c) => seen.add(c.contestId)));
+        if (seen.length == before) break;
+        catalogPage++;
+      }
+    }
     final effectiveTotal = overview.ok ? overview.total : prev.catalogTotal;
 
     final mergedDicts = dicts.subjects.isNotEmpty || dicts.stages.isNotEmpty
@@ -2625,6 +2646,7 @@ class MeshApiClient {
       dictionaries: mergedDicts,
       cachedDetails: nextDetails,
       catalogTotal: effectiveTotal,
+      catalogPage: catalogPage,
       syncedAtMs:
           anySynced ? DateTime.now().millisecondsSinceEpoch : prev.syncedAtMs,
       contestsAvailable: overview.ok || dicts.subjects.isNotEmpty,

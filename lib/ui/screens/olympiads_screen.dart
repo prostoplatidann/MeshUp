@@ -108,6 +108,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
   // Results filters (Tab 1)
   String _resultsYear = '';
   String _resultsSubject = '';
+  String _resultsStage = '';
+  bool _oldestFirst = false;
 
   // Awards filter (Tab 2)
   bool _includeParticipantCerts = false;
@@ -233,8 +235,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                   child: RefreshIndicator(
                     onRefresh: () => ctrl.refreshOlympiads(),
                     child: switch (_tabIndex) {
-                      0 =>
-                        _buildActiveTab(context, now, ongoing, activeTracked, allResults),
+                      0 => _buildActiveTab(
+                          context, now, ongoing, activeTracked, allResults),
                       _ => _buildResultsTab(context, allResults, rewards),
                     },
                   ),
@@ -387,12 +389,19 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             title: 'Мои олимпиады',
             trailing: activeTracked.isEmpty ? null : '${activeTracked.length}',
           ),
-          if (activeTracked.isEmpty)
+          if (activeTracked.isEmpty) ...[
+            Text(
+                'Добавь олимпиаду, укажи дату и настрой напоминание. Туры из МЭШ можно закрепить на карточке.',
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: cs.onSurfaceVariant)),
+            const SizedBox(height: 10),
             OutlinedButton.icon(
                 onPressed: () => showTrackedOlympiadEditorSheet(context, ctrl),
                 icon: const Icon(Icons.add),
-                label: const Text('Добавить олимпиаду'))
-          else
+                label: const Text('Добавить олимпиаду')),
+          ] else
             ...activeTracked.map(
               (item) => Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -471,6 +480,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
               ),
           ],
         ],
+        if (ctrl.settings.showOlympiadTracker)
+          SizedBox(height: ctrl.settings.sectionSpacing),
         PlannerRecommendations(ctrl: ctrl),
         const SizedBox(height: 12),
         _folderSection(context, cs),
@@ -614,7 +625,23 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
     }.toList()
       ..sort();
 
+    String stageOf(UnifiedOlympiadResult result) {
+      final stage = result.stage.trim();
+      if (stage.isEmpty) return 'Этап не указан';
+      final name = stage.toLowerCase().replaceFirst(RegExp(r'\s+этап$'), '');
+      return switch (name) {
+        'школьный' => 'Школьный этап',
+        'муниципальный' => 'Муниципальный этап',
+        'региональный' => 'Региональный этап',
+        'заключительный' => 'Заключительный этап',
+        'городской' => 'Городской этап',
+        'пригласительный' => 'Пригласительный этап',
+        _ => stage,
+      };
+    }
+    final stages = allResults.map(stageOf).toSet().toList()..sort();
     final filtered = allResults.where((r) {
+      if (_resultsStage.isNotEmpty && stageOf(r) != _resultsStage) return false;
       if (_resultsYear.isNotEmpty && r.academicYear != _resultsYear) {
         return false;
       }
@@ -624,6 +651,14 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
       return true;
     }).toList();
 
+    if (_oldestFirst) {
+      filtered.sort((a, b) {
+        if (a.dateIso.isEmpty != b.dateIso.isEmpty)
+          return a.dateIso.isEmpty ? 1 : -1;
+        final order = a.dateIso.compareTo(b.dateIso);
+        return order == 0 ? a.key.compareTo(b.key) : order;
+      });
+    }
     final highCount = allResults.where((r) => r.isHighAward).length;
     final pendingCount = allResults.where((r) => r.isPendingReview).length;
 
@@ -634,6 +669,8 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
       children: [
         // НАГРАДЫ: дипломы и сертификаты из портфолио МЭШ.
         ExpansionTile(
+          // Keep the expansion flag separate from the list's scroll offset.
+          key: const PageStorageKey('olympiad-awards'),
           title: Text('Награды · ${rewards.length}'),
           tilePadding: EdgeInsets.zero,
           children: [
@@ -742,67 +779,64 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
               ],
             ],
           ),
-          if (years.length > 1 || subjects.length > 1) ...[
-            const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  if (years.length > 1)
-                    _FilterDropdownPill(
-                      label: _resultsYear.isEmpty ? 'Все годы' : _resultsYear,
-                      active: _resultsYear.isNotEmpty,
-                      onTap: () => _pickSimpleOption(
-                        context,
-                        title: 'Учебный год',
-                        current: _resultsYear,
+          const SizedBox(height: 10),
+          Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final (label, current, options, change)
+                    in <(String, String, List<String>, ValueChanged<String>)>[
+                  ('Все годы', _resultsYear, years, (v) => _resultsYear = v),
+                  (
+                    'Все предметы',
+                    _resultsSubject,
+                    subjects,
+                    (v) => _resultsSubject = v
+                  ),
+                  (
+                    'Все этапы',
+                    _resultsStage,
+                    stages,
+                    (v) => _resultsStage = v
+                  ),
+                ])
+                  _FilterDropdownPill(
+                    label: current.isEmpty ? label : current,
+                    active: current.isNotEmpty,
+                    onTap: () => _pickSimpleOption(context,
+                        title: label,
+                        current: current,
                         options: [
-                          const ('', 'Все учебные годы'),
-                          for (final y in years) (y, y),
+                          ('', label),
+                          for (final item in options) (item, item)
                         ],
-                        onSelected: (v) => setState(() => _resultsYear = v),
-                      ),
-                    ),
-                  if (years.length > 1 && subjects.length > 1)
-                    const SizedBox(width: 7),
-                  if (subjects.length > 1)
-                    _FilterDropdownPill(
-                      label: _resultsSubject.isEmpty
-                          ? 'Все предметы'
-                          : _resultsSubject,
-                      active: _resultsSubject.isNotEmpty,
-                      onTap: () => _pickSimpleOption(
-                        context,
-                        title: 'Предмет',
-                        current: _resultsSubject,
-                        options: [
-                          const ('', 'Все предметы'),
-                          for (final s in subjects) (s, s),
-                        ],
-                        onSelected: (v) => setState(() => _resultsSubject = v),
-                      ),
-                    ),
-                  if (_resultsYear.isNotEmpty ||
-                      _resultsSubject.isNotEmpty) ...[
-                    const SizedBox(width: 6),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
+                        onSelected: (v) => setState(() => change(v))),
+                  ),
+                _FilterDropdownPill(
+                  label: _oldestFirst ? 'Сначала старые' : 'Сначала новые',
+                  active: _oldestFirst,
+                  onTap: () => _pickSimpleOption(context,
+                      title: 'По дате',
+                      current: _oldestFirst ? 'asc' : 'desc',
+                      options: const [
+                        ('desc', 'Сначала новые'),
+                        ('asc', 'Сначала старые')
+                      ],
+                      onSelected: (v) =>
+                          setState(() => _oldestFirst = v == 'asc')),
+                ),
+                if (_resultsYear.isNotEmpty ||
+                    _resultsSubject.isNotEmpty ||
+                    _resultsStage.isNotEmpty ||
+                    _oldestFirst)
+                  TextButton(
                       onPressed: () => setState(() {
-                        _resultsYear = '';
-                        _resultsSubject = '';
-                      }),
-                      child: const Text(
-                        'Сбросить',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
+                            _resultsYear = _resultsSubject = _resultsStage = '';
+                            _oldestFirst = false;
+                          }),
+                      child: const Text('Сбросить')),
+              ]),
           const SizedBox(height: 10),
         ],
 
@@ -816,7 +850,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                 ? (ctrl.isOlympiadsLoading
                     ? 'Загружаем историю олимпиад и баллы из МЭШ…'
                     : 'Здесь появятся баллы, разбор заданий, туры и статусы проверки олимпиад ВсОШ и МОШ.')
-                : 'Сбросьте фильтр по году или предмету, чтобы увидеть все олимпиады.',
+                : 'Сбросьте фильтры, чтобы увидеть все олимпиады.',
           )
         else
           ...filtered.map(

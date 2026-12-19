@@ -13,8 +13,7 @@ class StudioElement {
   final bool text, lesson;
   const StudioElement(this.target, this.legacy, this.label, this.similar,
       {this.text = false, this.lesson = false});
-  String get choiceLabel =>
-      text ? 'Текст «$label»' : 'Фон блока «$label»';
+  String get choiceLabel => text ? 'Текст «$label»' : 'Фон блока «$label»';
 }
 
 /// Provides the AppController to chrome captions anywhere in the app. Studio
@@ -23,13 +22,13 @@ class StudioElement {
 /// every widget.
 class StudioChromeScope extends InheritedWidget {
   final AppController ctrl;
-  const StudioChromeScope({super.key, required this.ctrl, required super.child});
+  const StudioChromeScope(
+      {super.key, required this.ctrl, required super.child});
   static AppController? maybeOf(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<StudioChromeScope>()
-          ?.ctrl;
+      context.dependOnInheritedWidgetOfExactType<StudioChromeScope>()?.ctrl;
   @override
-  bool updateShouldNotify(StudioChromeScope oldWidget) => ctrl != oldWidget.ctrl;
+  bool updateShouldNotify(StudioChromeScope oldWidget) =>
+      ctrl != oldWidget.ctrl;
 }
 
 /// App chrome caption outside diary blocks (bottom navigation, top tabs).
@@ -50,11 +49,13 @@ class StudioChromeText extends StatelessWidget {
   static StudioElement elementFor(String group, String part, String text,
       {String? allLabel}) {
     final path = 'chrome/$group/$part';
-    final target = DisplayTarget(path, path, MeshDateUtils.toIsoDate(DateTime.now()),
+    final target = DisplayTarget(
+        path, path, MeshDateUtils.toIsoDate(DateTime.now()),
         alternatives: {
           if (allLabel != null) 'chrome/$group/all': allLabel,
         });
-    return StudioElement(target, '', text, allLabel ?? 'Этот текст', text: true);
+    return StudioElement(target, '', text, allLabel ?? 'Этот текст',
+        text: true);
   }
 
   /// Chrome caption whose selector is derived from its own text, for sweeping
@@ -77,15 +78,14 @@ class StudioChromeText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final element = elementFor(group, part, text, allLabel: allLabel);
-    final ctrl =
-        this.ctrl ?? StudioChromeScope.maybeOf(context);
+    final ctrl = this.ctrl ?? StudioChromeScope.maybeOf(context);
     // Chrome sits outside any StudioScope, so it listens to the controller
     // itself: a new rule must recolor/rename the caption immediately.
     if (ctrl == null) {
       return MetaData(
           metaData: element,
-          child: Text(text,
-              style: style, maxLines: maxLines, overflow: overflow));
+          child:
+              Text(text, style: style, maxLines: maxLines, overflow: overflow));
     }
     return MetaData(
         metaData: element,
@@ -93,12 +93,10 @@ class StudioChromeText extends StatelessWidget {
             listenable: ctrl,
             builder: (context, _) {
               final style1 = ctrl.settings.interactions;
-              final c = style1
-                  .resolve(element.target, DisplayEffect.color)
-                  ?.color;
-              final alias = style1
-                  .resolve(element.target, DisplayEffect.label)
-                  ?.label;
+              final c =
+                  style1.resolve(element.target, DisplayEffect.color)?.color;
+              final alias =
+                  style1.resolve(element.target, DisplayEffect.label)?.label;
               return Text(alias ?? text,
                   style: c == null
                       ? style
@@ -109,6 +107,61 @@ class StudioChromeText extends StatelessWidget {
   }
 }
 
+Future<T?> showStudioActions<T>(
+  BuildContext context,
+  String title,
+  List<(IconData, String, T)> actions, {
+  String? hint,
+}) =>
+    showModalBottomSheet<T>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (s) {
+        final theme = Theme.of(s);
+        final cs = theme.colorScheme;
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(title, style: theme.textTheme.titleLarge),
+                if (hint != null) ...[
+                  const SizedBox(height: 6),
+                  Text(hint,
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(color: cs.onSurfaceVariant)),
+                ],
+                const SizedBox(height: 16),
+                for (final (icon, label, value) in actions)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: cs.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(16),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: Icon(icon, color: cs.primary),
+                        title: Text(label),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.pop(s, value),
+                      ),
+                    ),
+                  ),
+                TextButton(
+                    onPressed: () => Navigator.pop(s),
+                    child: const Text('Отмена')),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
 /// Long-press menu for app chrome (navigation tabs, filter chips, screen
 /// titles): the same rule editor as diary blocks, plus an optional structural
 /// action such as tab reordering. The menu itself is reachable in any mode;
@@ -116,41 +169,23 @@ class StudioChromeText extends StatelessWidget {
 Future<void> showChromeMenu(
     BuildContext context, AppController ctrl, StudioElement element,
     {String? reorderLabel, VoidCallback? onReorder}) async {
-  final action = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      builder: (s) => SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ListTile(
-                title: Text('Что сделать с «${element.label}»?'),
-                subtitle: const Text(
-                    'Правила меняют только вид приложения, данные МЭШ не трогают.')),
-            ListTile(
-                leading: const Icon(Icons.palette_outlined),
-                title: const Text('Раскрасить элемент…'),
-                onTap: () => Navigator.pop(s, 'paint')),
-            ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('Переименовать текст…'),
-                onTap: () => Navigator.pop(s, 'rename')),
-            if (reorderLabel != null && onReorder != null)
-              ListTile(
-                  leading: const Icon(Icons.swap_vert_rounded),
-                  title: Text('$reorderLabel…'),
-                  onTap: () => Navigator.pop(s, 'reorder')),
-            TextButton(
-                onPressed: () => Navigator.pop(s),
-                child: const Text('Отмена'))
-          ]))));
+  final action = await showStudioActions<String>(
+    context,
+    'Что сделать с «${element.label}»?',
+    [
+      (Icons.palette_outlined, 'Раскрасить элемент…', 'paint'),
+      (Icons.edit_outlined, 'Переименовать текст…', 'rename'),
+      if (reorderLabel != null && onReorder != null)
+        (Icons.swap_vert_rounded, '$reorderLabel…', 'reorder'),
+    ],
+    hint: 'Изменения видны только в приложении. Данные МЭШ сохранятся.',
+  );
   if (!context.mounted || action == null) return;
   if (action == 'reorder') {
     onReorder!();
     return;
   }
-  await showStudioEditor(context, ctrl, element,
-      labelMode: action == 'rename');
+  await showStudioEditor(context, ctrl, element, labelMode: action == 'rename');
 }
 
 /// Screen title with the shared chrome rules; long press opens the chrome
@@ -164,8 +199,7 @@ class ChromeTitle extends StatelessWidget {
       {super.key, this.style, this.maxLines});
   @override
   Widget build(BuildContext context) {
-    final element = StudioChromeText.elementFor(
-        'appbar', part, text,
+    final element = StudioChromeText.elementFor('appbar', part, text,
         allLabel: 'Заголовки экранов');
     return GestureDetector(
         behavior: HitTestBehavior.translucent,
@@ -199,22 +233,18 @@ Future<StudioElement?> pickStudioElement(
     {required bool labelMode}) async {
   if (elements.isEmpty) return null;
   if (elements.length == 1) return elements.first;
-  return showModalBottomSheet<StudioElement>(
-      context: context,
-      useSafeArea: true,
-      builder: (s) => SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ListTile(
-                title: Text(labelMode
-                    ? 'Какой текст изменить?'
-                    : 'Что окрасить?')),
-            for (final e in elements)
-              ListTile(title: Text(e.choiceLabel), onTap: () => Navigator.pop(s, e)),
-            TextButton(
-                onPressed: () => Navigator.pop(s), child: const Text('Отмена'))
-          ]))));
+  return showStudioActions<StudioElement>(
+    context,
+    labelMode ? 'Какой текст изменить?' : 'Что окрасить?',
+    [
+      for (final e in elements)
+        (
+          e.text ? Icons.text_fields_rounded : Icons.layers_outlined,
+          e.choiceLabel,
+          e
+        ),
+    ],
+  );
 }
 
 /// One editor for both entries: studio tap and the long-press menu. Applies a
@@ -235,11 +265,10 @@ Future<void> showStudioEditor(
           lesson: element.lesson,
           current: style.resolve(element.target, effect),
           legacyColor: labelMode ? null : style.colors[element.legacy],
-          legacyPath:
-              element.legacy.isEmpty ? null : element.legacy));
+          legacyPath: element.legacy.isEmpty ? null : element.legacy));
   if (picked == null || !context.mounted) return;
-  await applyDisplayPick(context, ctrl, element, picked, labelMode: labelMode,
-      ownerAtPick: owner);
+  await applyDisplayPick(context, ctrl, element, picked,
+      labelMode: labelMode, ownerAtPick: owner);
 }
 
 Future<void> applyDisplayPick(BuildContext context, AppController ctrl,
