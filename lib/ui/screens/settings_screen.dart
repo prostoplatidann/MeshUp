@@ -19,6 +19,7 @@ import '../widgets/mark_badge.dart';
 import '../widgets/mesh_color_picker.dart';
 import 'app_lock_screen.dart';
 import 'custom_events_screen.dart';
+import 'diagnostics_screen.dart';
 import 'home_shell.dart';
 import 'homeworks_screen.dart';
 import 'marks_screen.dart';
@@ -545,6 +546,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle:
               'Версия ${AppUpdaterService.currentVersion} · GitHub Releases',
           onTap: () => _open(context, AppUpdatesPage(ctrl: ctrl)),
+        ),
+        _MenuTile(
+          icon: Icons.bug_report_outlined,
+          iconColor: cs.secondary,
+          title: 'Диагностика',
+          keywords: 'журнал логи технические события ошибки копировать очистить',
+          subtitle: 'Локальный журнал технических событий',
+          onTap: () => _open(context, const DiagnosticsScreen()),
         ),
         _MenuTile(
           icon: Icons.info_outline_rounded,

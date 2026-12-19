@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/models/auth_session.dart';
+import '../../core/services/app_diagnostics.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/services/native_bridge.dart';
 import '../../core/utils/app_snack_bar.dart';
@@ -701,6 +702,12 @@ class _MosRuLoginPageState extends State<_MosRuLoginPage> {
             _noteMainFrameUrl(url);
             if (_isPostAuthMeshUrl(url)) {
               _scheduleExtract(const Duration(milliseconds: 220));
+            }
+          },
+          onWebResourceError: (error) {
+            if (error.isForMainFrame != false) {
+              AppDiagnostics.instance.recordWebViewError(error.errorCode,
+                  signIn: true);
             }
           },
           onPageFinished: (url) {

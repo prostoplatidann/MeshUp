@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/models/olympiad_models.dart';
+import '../../core/services/app_diagnostics.dart';
 import '../../core/services/native_bridge.dart';
 import '../../core/utils/app_snack_bar.dart';
 import '../../state/app_controller.dart';
@@ -253,6 +254,12 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
           },
           onPageStarted: (url) {
             if (mounted && !_closing) setState(() => _currentUrl = url);
+          },
+          onWebResourceError: (error) {
+            if (error.isForMainFrame != false) {
+              AppDiagnostics.instance.recordWebViewError(error.errorCode,
+                  signIn: false);
+            }
           },
           onPageFinished: (url) {
             if (mounted && !_closing) setState(() => _currentUrl = url);

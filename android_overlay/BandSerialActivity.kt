@@ -46,7 +46,10 @@ class BandSerialActivity : Activity() {
         super.onRequestPermissionsResult(code, names, results)
         if (code != 18) return
         if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) chooseDevice()
-        else fail("Для подключения разреши доступ к устройствам поблизости.")
+        else {
+            NativeDiagnostics.record(NativeDiagnostic.WATCH_BLUETOOTH_PERMISSION)
+            fail("Для подключения разреши доступ к устройствам поблизости.")
+        }
     }
 
     private fun fail(reason: String) {
@@ -69,6 +72,7 @@ class BandSerialActivity : Activity() {
             }
         }.getOrNull()
         if (bands.isNullOrEmpty()) {
+            NativeDiagnostics.record(NativeDiagnostic.WATCH_BLUETOOTH_NO_DEVICE)
             fail("Включи Bluetooth и проверь, что Smart Band 10 есть в списке сопряжённых устройств Android.")
             return
         }
@@ -140,16 +144,18 @@ class BandSerialActivity : Activity() {
         }.getOrElse { "" }
 
         @Synchronized
-        private fun stop(socket: BluetoothSocket?, error: String? = null) {
+        private fun stop(socket: BluetoothSocket?, error: String? = null, diagnostic: NativeDiagnostic? = null) {
             if (active !== socket || closing) return
             active = null
             ready = false
             pending = 0
+            diagnostic?.let(NativeDiagnostics::record)
             if (!disposed && error != null) event("error", error)
             if (socket != null) {
                 closing = true
                 thread(name = "band-close") {
                     runCatching { socket.close() }
+                        .onFailure { NativeDiagnostics.record(NativeDiagnostic.WATCH_BLUETOOTH_CLOSE_ERROR) }
                     synchronized(this) {
                         closing = false
                         signalClosed()
@@ -186,13 +192,14 @@ class BandSerialActivity : Activity() {
                 event("error", "Предыдущее Bluetooth-соединение ещё закрывается.")
                 return
             }
+            NativeDiagnostics.record(NativeDiagnostic.WATCH_BLUETOOTH_OPEN)
             val socket = runCatching {
                 device.createRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805f9b34fb"))
-            }.getOrNull() ?: return stop(null, "Не удалось создать Bluetooth-соединение.")
+            }.getOrNull() ?: return stop(null, "Не удалось создать Bluetooth-соединение.", NativeDiagnostic.WATCH_BLUETOOTH_CONNECT_ERROR)
             active = socket
             val timeout = Runnable {
                 synchronized(this) {
-                    if (!ready) stop(socket, "Браслет не ответил за 20 секунд.")
+                    if (!ready) stop(socket, "Браслет не ответил за 20 секунд.", NativeDiagnostic.WATCH_BLUETOOTH_TIMEOUT)
                 }
             }
             ui.postDelayed(timeout, 20000)
@@ -204,6 +211,7 @@ class BandSerialActivity : Activity() {
                         if (active !== socket) return@thread
                         ready = true
                         connected = true
+                        NativeDiagnostics.record(NativeDiagnostic.WATCH_BLUETOOTH_CONNECTED)
                         event("open")
                     }
                     ui.removeCallbacks(timeout)
@@ -217,13 +225,13 @@ class BandSerialActivity : Activity() {
                             event("data", Base64.encodeToString(buffer, 0, n, Base64.NO_WRAP))
                         }
                     }
-                    stop(socket, "Браслет закрыл Bluetooth-соединение.")
+                    stop(socket, "Браслет закрыл Bluetooth-соединение.", NativeDiagnostic.WATCH_BLUETOOTH_PEER_CLOSED)
                 } catch (_: SecurityException) {
-                    stop(socket, "Разреши МЭШапу доступ к устройствам поблизости.")
+                    stop(socket, "Разреши МЭШапу доступ к устройствам поблизости.", NativeDiagnostic.WATCH_BLUETOOTH_PERMISSION)
                 } catch (_: Exception) {
                     val message = if (connected) "Пропала связь с браслетом."
                     else "Браслет не открыл Bluetooth Classic. Проверь сопряжение и закрой Mi Fitness перед повтором."
-                    stop(socket, message)
+                    stop(socket, message, if (connected) NativeDiagnostic.WATCH_BLUETOOTH_READ_ERROR else NativeDiagnostic.WATCH_BLUETOOTH_CONNECT_ERROR)
                 } finally {
                     ui.removeCallbacks(timeout)
                 }
@@ -235,11 +243,11 @@ class BandSerialActivity : Activity() {
             if (disposed) return
             val socket = active
             if (socket == null || !ready || base64.length > 6000000 || pending >= 32)
-                return stop(socket, "Не удалось отправить данные на браслет.")
+                return stop(socket, "Не удалось отправить данные на браслет.", NativeDiagnostic.WATCH_BLUETOOTH_WRITE_ERROR)
             pending++
             sender.execute {
                 synchronized(this) { if (active !== socket) return@execute }
-                val timeout = Runnable { stop(socket, "Превышено время отправки.") }
+                val timeout = Runnable { stop(socket, "Превышено время отправки.", NativeDiagnostic.WATCH_BLUETOOTH_WRITE_ERROR) }
                 ui.postDelayed(timeout, 15000)
                 try {
                     val bytes = Base64.decode(base64, Base64.NO_WRAP)
@@ -251,7 +259,7 @@ class BandSerialActivity : Activity() {
                         }
                     }
                 } catch (_: Exception) {
-                    stop(socket, "Ошибка передачи данных.")
+                    stop(socket, "Ошибка передачи данных.", NativeDiagnostic.WATCH_BLUETOOTH_WRITE_ERROR)
                 } finally {
                     ui.removeCallbacks(timeout)
                 }

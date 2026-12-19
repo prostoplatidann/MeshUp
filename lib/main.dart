@@ -1,7 +1,13 @@
+import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'ui/studio/tab_destinations.dart';
 import 'ui/studio/studio_surface.dart';
 import 'package:flutter/services.dart';
+import 'core/services/app_diagnostics.dart';
 import 'core/theme/mesh_theme.dart';
 import 'state/app_controller.dart';
 import 'ui/screens/app_lock_screen.dart';
@@ -9,8 +15,24 @@ import 'ui/screens/auth_screen.dart';
 import 'ui/screens/home_shell.dart';
 
 void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MeshUpApp());
+  final journal = AppDiagnostics.instance;
+  http.runWithClient(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    await journal.initialize();
+
+    final previousFlutterError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      journal.recordError(details.stack, engine: false);
+      previousFlutterError?.call(details);
+    };
+    final previousPlatformError = PlatformDispatcher.instance.onError;
+    PlatformDispatcher.instance.onError = (error, stack) {
+      journal.recordError(stack, engine: true);
+      return previousPlatformError?.call(error, stack) ?? false;
+    };
+    journal.record(DiagnosticEvent.appStarted);
+    runApp(const MeshUpApp());
+  }, () => DiagnosticsHttpClient(IOClient(), journal));
 }
 
 class MeshUpApp extends StatefulWidget {
@@ -26,6 +48,7 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
   Object? _themeSettings;
   late ThemeData _theme;
   final AppController _ctrl = AppController();
+  var _diagnosticRoutes = DiagnosticsNavigatorObserver(AppDiagnostics.instance);
 
   @override
   void initState() {
@@ -43,8 +66,11 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final journal = AppDiagnostics.instance;
+    journal.recordLifecycle(state);
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      if (journal.enabled) unawaited(journal.flush().catchError((Object _) {}));
       _ctrl.handleLifecyclePaused();
     } else if (state == AppLifecycleState.resumed) {
       _ctrl.handleLifecycleResumed();
@@ -71,6 +97,8 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
         if (owner != _routeOwner) {
           _routeOwner = owner;
           _homeKey = GlobalKey<HomeShellState>();
+          _diagnosticRoutes =
+              DiagnosticsNavigatorObserver(AppDiagnostics.instance);
         }
         return MaterialApp(
           // Drop pushed pages/dialogs when the data owner changes. Rebuilding
@@ -78,6 +106,7 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
           key: ValueKey(owner),
           title: 'МЭШап',
           debugShowCheckedModeBanner: false,
+          navigatorObservers: [_diagnosticRoutes],
           theme: theme,
           builder: (context, child) {
             final mq = MediaQuery.of(context);

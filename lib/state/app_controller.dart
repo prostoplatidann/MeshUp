@@ -14,6 +14,7 @@ import '../core/models/native_section.dart';
 import '../core/models/olympiad_models.dart';
 import '../core/models/pinned_material.dart';
 import '../core/services/app_updater_service.dart';
+import '../core/services/app_diagnostics.dart';
 import '../core/services/demo_data.dart';
 import '../core/services/mesh_api_client.dart';
 import '../core/services/native_bridge.dart';
@@ -1378,6 +1379,8 @@ class AppController extends ChangeNotifier {
 
   Future<void> loginWithSession(AuthSession newSession) async {
     if (_signOut != SignOutState.idle) return;
+    final journal = AppDiagnostics.instance;
+    journal.record(DiagnosticEvent.loginStarted);
     var epoch = _nativeEpoch;
     _isLoading = true;
     _lastError = null;
@@ -1403,6 +1406,7 @@ class AppController extends ChangeNotifier {
       if (epoch != _nativeEpoch) return;
       await _storage.saveSession(enriched);
       if (epoch != _nativeEpoch) return;
+      journal.record(DiagnosticEvent.loginReady);
       unawaited(
         NativeBridge.syncSessionCookies(
           token: enriched.token,
@@ -1413,6 +1417,7 @@ class AppController extends ChangeNotifier {
 
       await refreshAll(skipProfileReload: true);
     } catch (e) {
+      journal.record(DiagnosticEvent.loginFailed);
       _isLoading = false;
       _lastError = e.toString();
       notifyListeners();
@@ -1442,9 +1447,11 @@ class AppController extends ChangeNotifier {
       _isPinEnabled = false;
       _signOut = SignOutState.idle;
       _syncWindowSecureFlag();
+      AppDiagnostics.instance.record(DiagnosticEvent.logoutFinished);
     } catch (_) {
       // Stay signed out in memory, do not open login or a previous route.
       _signOut = SignOutState.failed;
+      AppDiagnostics.instance.record(DiagnosticEvent.logoutFailed);
     }
     notifyListeners();
   }
@@ -1574,6 +1581,8 @@ class AppController extends ChangeNotifier {
     final s = _session;
     if (s == null || !s.isAuthenticated || s.isDemo) return;
 
+    final journal = AppDiagnostics.instance;
+    journal.record(DiagnosticEvent.syncStarted);
     var epoch = _nativeEpoch;
     _isLoading = true;
     _lastError = null;
@@ -1738,6 +1747,7 @@ class AppController extends ChangeNotifier {
         unawaited(refreshOlympiads(silent: true));
       }
     } on MeshApiException catch (e) {
+      journal.record(DiagnosticEvent.syncFailed);
       if (epoch != _nativeEpoch) return;
       if (e.isUnauthorized) {
         _authExpiredNotice = true;
@@ -1748,9 +1758,11 @@ class AppController extends ChangeNotifier {
         }
       }
     } catch (_) {
+      journal.record(DiagnosticEvent.syncFailed);
       if (epoch != _nativeEpoch) return;
       _isOfflineBanner = true;
     } finally {
+      journal.record(DiagnosticEvent.syncFinished);
       if (epoch == _nativeEpoch) {
         _isLoading = false;
         notifyListeners();

@@ -193,19 +193,23 @@ class WatchSyncBridge(context: Context) {
     }
 
     fun sendSchedule(raw: String?, callback: (Map<String, Any?>) -> Unit) {
+        NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_SEND)
         if (raw != null && raw.isNotBlank()) {
             val saved = cachePayloadInternal(raw, push = false)
             if (saved["ok"] != true) {
+                NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_ERROR)
                 callback(saved)
                 return
             }
         }
         val payload = prefs.getString(KEY_PAYLOAD, null)
         if (payload.isNullOrBlank()) {
+            NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_ERROR)
             callback(failure("Расписание ещё не собрано: откройте дневник и обновитесь"))
             return
         }
         if (nodeApi == null || authApi == null || messageApi == null) {
+            NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_ERROR)
             callback(
                 failure(
                     "Служба Xiaomi Wearable недоступна. Проверьте, что установлен Mi Fitness и приложение «МЭШап» — release-сборка."
@@ -220,6 +224,7 @@ class WatchSyncBridge(context: Context) {
         fun finish(ok: Boolean, message: String) {
             if (finished) return
             finished = true
+            NativeDiagnostics.record(if (ok) NativeDiagnostic.WATCH_SYNC_SENT else NativeDiagnostic.WATCH_SYNC_ERROR)
             timeout?.let { main.removeCallbacks(it) }
             prefs.edit()
                 .putString(KEY_LAST_RESULT, if (ok) "sent" else "error")

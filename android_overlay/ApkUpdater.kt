@@ -39,9 +39,11 @@ class ApkUpdater(private val activity: Activity) {
                             val valid = runCatching { verify(file, hash) }.getOrDefault(false)
                             activity.runOnUiThread {
                                 if (!valid) {
+                                    NativeDiagnostics.record(NativeDiagnostic.APK_INVALID)
                                     file.delete()
                                     result.error("invalid", "Не совпала сумма, версия, пакет или подпись APK.", null)
                                 } else if (call.method == "verify") {
+                                    NativeDiagnostics.record(NativeDiagnostic.APK_VERIFIED)
                                     result.success(null)
                                 } else try {
                                     check(!activity.isFinishing && !activity.isDestroyed && permitted())
@@ -49,8 +51,10 @@ class ApkUpdater(private val activity: Activity) {
                                     activity.startActivity(Intent(Intent.ACTION_VIEW)
                                         .setDataAndType(uri, "application/vnd.android.package-archive")
                                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                                    NativeDiagnostics.record(NativeDiagnostic.APK_INSTALLER_OPEN)
                                     result.success(null)
                                 } catch (_: Exception) {
+                                    NativeDiagnostics.record(NativeDiagnostic.APK_INSTALLER_ERROR)
                                     result.error("installer", "Не удалось открыть установщик Android. Проверь разрешение.", null)
                                 }
                             }

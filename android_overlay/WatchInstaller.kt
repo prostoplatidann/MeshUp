@@ -20,6 +20,7 @@ class WatchInstaller(private val activity: Activity) {
                 return@setMethodCallHandler
             }
             val direct = call.argument<Boolean>("direct") == true
+            NativeDiagnostics.record(NativeDiagnostic.WATCH_RPK_PREPARE)
             thread(name = "prepare-watch-package") {
                 val uri = runCatching {
                     val bytes = requireNotNull(call.argument<ByteArray>("bytes"))
@@ -41,11 +42,13 @@ class WatchInstaller(private val activity: Activity) {
                 }.getOrNull()
                 activity.runOnUiThread {
                     if (uri == null) {
+                        NativeDiagnostics.record(NativeDiagnostic.WATCH_RPK_INVALID)
                         result.error("invalid", "Invalid RPK", null)
                     } else try {
                         if (direct) {
                             activity.startActivity(Intent(activity, BandSerialActivity::class.java)
                                 .putExtra("sha", call.argument<String>("hash")))
+                            NativeDiagnostics.record(NativeDiagnostic.WATCH_RPK_INSTALLER_OPEN)
                             result.success(null)
                             return@runOnUiThread
                         }
@@ -54,10 +57,13 @@ class WatchInstaller(private val activity: Activity) {
                             .setPackage("nodomain.freeyourgadget.gadgetbridge")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         activity.startActivity(intent)
+                        NativeDiagnostics.record(NativeDiagnostic.WATCH_RPK_INSTALLER_OPEN)
                         result.success(null)
                     } catch (_: ActivityNotFoundException) {
+                        NativeDiagnostics.record(NativeDiagnostic.WATCH_RPK_INSTALLER_ERROR)
                         result.error("missing", "Gadgetbridge unavailable", null)
                     } catch (_: Exception) {
+                        NativeDiagnostics.record(NativeDiagnostic.WATCH_RPK_INSTALLER_ERROR)
                         result.error("failed", "Installation failed", null)
                     }
                 }

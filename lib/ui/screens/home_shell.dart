@@ -3,6 +3,7 @@ import '../widgets/section_fade.dart';
 import '../studio/studio_pick.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/app_settings.dart';
+import '../../core/services/app_diagnostics.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
@@ -87,11 +88,13 @@ class HomeShellState extends State<HomeShell> {
     final tabs = widget.ctrl.activeNavTabs;
     if (tabs.contains(target)) {
       if (_activeTab != target) {
+        AppDiagnostics.instance.recordTab(target);
         setState(() => _activeTab = target);
       }
       return;
     }
     // Tab was removed from bottom bar by user — open cleanly as a pushed screen
+    AppDiagnostics.instance.recordTab(target);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ListenableBuilder(listenable: widget.ctrl,builder: (context,_)=>_buildScreenFor(target)),
@@ -333,7 +336,10 @@ class HomeShellState extends State<HomeShell> {
                   final badged = id == NavTabId.homeworks &&
                       ctrl.settings.showsBadge(DiaryBadge.homeworkCount);
                   return InkWell(
-                    onTap: () => setState(() => _activeTab = id),
+                    onTap: () {
+                      if (_activeTab != id) AppDiagnostics.instance.recordTab(id);
+                      setState(() => _activeTab = id);
+                    },
                     onLongPress: () => showChromeMenu(
                         context,
                         ctrl,

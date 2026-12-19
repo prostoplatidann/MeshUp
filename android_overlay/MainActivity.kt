@@ -91,8 +91,11 @@ class MainActivity : FlutterFragmentActivity() {
         android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.BOOT_COUNT).toString()
     } catch (_: Exception) { processEpoch }
 
+    private var diagnostics: NativeDiagnostics.Binding? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        diagnostics = NativeDiagnostics.Binding(flutterEngine.dartExecutor.binaryMessenger)
         ApkUpdater(this).register(flutterEngine)
         WatchInstaller(this).register(flutterEngine)
         NotificationReceiver.ensureChannel(applicationContext)
@@ -501,6 +504,12 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     @Deprecated("Deprecated in Java")
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        diagnostics?.dispose()
+        diagnostics = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
