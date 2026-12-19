@@ -87,6 +87,98 @@ class MarksSettingsPage extends StatelessWidget {
                       onChanged: (v) =>
                           ctrl.updateSettings(s.copyWith(colorizeMarks: v)),
                     ),
+                    if (s.colorizeMarks)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Нажми на оценку, чтобы выбрать фон'),
+                            Wrap(
+                              children: [
+                                for (var grade = 5; grade >= 1; grade--)
+                                  Builder(builder: (context) {
+                                    final key = grade.toString();
+                                    final mark = MarkItem(
+                                        rawValue: key, numericValue: grade);
+                                    return IconButton(
+                                      tooltip: 'Фон оценки $key',
+                                      iconSize: 36,
+                                      padding: const EdgeInsets.all(6),
+                                      icon: MarkTileBadge(
+                                          mark: mark, settings: s, size: 36),
+                                      onPressed: () async {
+                                        final color = await showMeshColorPicker(
+                                            context,
+                                            initialColor: Color(
+                                                s.markFills[key] ??
+                                                    MeshTheme.styleForRealMark(
+                                                            cs, mark,
+                                                            colorizeMarks: true)
+                                                        .foreground
+                                                        .toARGB32()));
+                                        if (color == null || !context.mounted)
+                                          return;
+                                        final current = ctrl.settings;
+                                        await ctrl.updateSettings(
+                                            current.copyWith(markFills: {
+                                          ...current.markFills,
+                                          key: color
+                                              .withValues(alpha: 1)
+                                              .toARGB32(),
+                                        }));
+                                      },
+                                    );
+                                  }),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    SwitchListTile(
+                      title: const Text('Контур оценок'),
+                      subtitle: const Text('У контрольных работ рамка толще'),
+                      value: s.outlineMarks,
+                      onChanged: (v) =>
+                          ctrl.updateSettings(s.copyWith(outlineMarks: v)),
+                    ),
+                    if (s.outlineMarks)
+                      ListTile(
+                        title: const Text('Цвет контура'),
+                        subtitle: Text(s.markOutlineColor == null
+                            ? 'По контрасту с фоном'
+                            : 'Свой цвет'),
+                        leading: Icon(Icons.border_outer,
+                            color: Color(
+                                s.markOutlineColor ?? cs.onSurface.toARGB32())),
+                        trailing: s.markOutlineColor == null
+                            ? null
+                            : IconButton(
+                                tooltip: 'Подбирать автоматически',
+                                icon: const Icon(Icons.refresh),
+                                onPressed: () => ctrl.updateSettings(
+                                    s.copyWith(clearMarkOutlineColor: true)),
+                              ),
+                        onTap: () async {
+                          final color = await showMeshColorPicker(context,
+                              initialColor: Color(s.markOutlineColor ??
+                                  cs.onSurface.toARGB32()));
+                          if (color == null || !context.mounted) return;
+                          await ctrl.updateSettings(ctrl.settings.copyWith(
+                              markOutlineColor:
+                                  color.withValues(alpha: 1).toARGB32()));
+                        },
+                      ),
+                    if (s.markFills.isNotEmpty ||
+                        s.outlineMarks ||
+                        s.markOutlineColor != null)
+                      TextButton(
+                        onPressed: () => ctrl.updateSettings(s.copyWith(
+                            markFills: const {},
+                            outlineMarks: false,
+                            clearMarkOutlineColor: true)),
+                        child: const Text('Сбросить заливки и контуры'),
+                      ),
                     Divider(height: 1, color: cs.outlineVariant),
                     SwitchListTile(
                       title: const Text('Цветной средний балл'),

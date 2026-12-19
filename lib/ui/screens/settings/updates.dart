@@ -1,7 +1,7 @@
 part of '../settings_screen.dart';
 
 // ============================================================================
-// GITHUB RELEASES AUTO-UPDATER STUB PAGE
+// GITHUB RELEASES AUTO-UPDATER PAGE
 // ============================================================================
 
 class AppUpdatesPage extends StatefulWidget {
@@ -42,32 +42,6 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
       case UpdateCheckStatus.notConfigured:
         return MeshTheme.markThree;
     }
-  }
-
-  // Only ever opens https:// links pinned to the GitHub release page or to
-  // the APK asset on GitHub — nothing user-controlled, no other host.
-  Future<void> _launchExternal(BuildContext context, String? url) async {
-    final uri = Uri.tryParse(url ?? '');
-    if (uri == null ||
-        uri.scheme != 'https' ||
-        uri.host != 'github.com' ||
-        uri.path.isEmpty) {
-      _showSnack(context, 'Ссылка недоступна — попробуйте позже.');
-      return;
-    }
-    try {
-      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!context.mounted) return;
-      if (!ok) _showSnack(context, 'Не удалось открыть ссылку.');
-    } catch (_) {
-      if (!context.mounted) return;
-      _showSnack(context, 'Не удалось открыть ссылку.');
-    }
-  }
-
-  void _showSnack(BuildContext context, String message) {
-    if (!mounted) return;
-    replaceAppSnackBar(context, SnackBar(content: Text(message)));
   }
 
   Widget _buildUpdateAvailableCard(
@@ -156,27 +130,8 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                 ),
               ],
               const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () => _launchExternal(
-                    context,
-                    release.apkDownloadUrl,
-                  ),
-                  icon: const Icon(Icons.download_rounded, size: 18),
-                  label: Text('Скачать APK (${release.version})'),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () =>
-                      _launchExternal(context, release.htmlUrl),
-                  icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                  label: const Text('Открыть страницу релиза'),
-                ),
-              ),
+              ApkUpdateButton(
+                  key: ValueKey(release.apkDownloadUrl), release: release),
             ],
           ),
         ),
@@ -300,11 +255,9 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                   ),
                 ),
               ),
-
               if (last?.status == UpdateCheckStatus.updateAvailable &&
                   last?.release != null)
                 _buildUpdateAvailableCard(cs, last!.release!),
-
               const _GroupCaption('ПАРАМЕТРЫ АВТООБНОВЛЕНИЯ'),
               Card(
                 child: Column(

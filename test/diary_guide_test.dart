@@ -41,6 +41,9 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     ctrl.isDemo = false;
     await check();
+    expect(find.text('Знакомство с дневником'), findsOneWidget);
+    await t.tap(find.text('К настройке'));
+    await t.pumpAndSettle();
     expect(find.text('Быстрая настройка'), findsOneWidget);
     await t.tap(find.text('Пропустить'));
     await t.pumpAndSettle();

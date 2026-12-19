@@ -6,6 +6,7 @@ import '../../state/app_controller.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/app_snack_bar.dart';
 import 'watch_sync_status.dart';
+import 'watch_update_card.dart';
 
 /// «Браслет МЭШап»: передача расписания на Xiaomi Smart Band 10 (Vela quick-app)
 /// через Xiaomi Wearable interconnect (xms-wearable-lib).
@@ -184,6 +185,7 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),
             children: [
+              WatchUpdateCard(initialBeta: widget.ctrl.settings.updateChannel == 'beta'),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),

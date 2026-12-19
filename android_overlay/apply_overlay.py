@@ -174,12 +174,27 @@ def patch_manifest() -> None:
     # Required permissions (internet, biometric unlock, local event notifications)
     for perm in (
         "android.permission.INTERNET",
+        "android.permission.REQUEST_INSTALL_PACKAGES",
         "android.permission.USE_BIOMETRIC",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.BLUETOOTH_CONNECT",
     ):
         text = _ensure_permission(text, perm)
+
+    paths = manifest_path.parent / "res" / "xml" / "meshup_updates.xml"
+    paths.parent.mkdir(parents=True, exist_ok=True)
+    paths.write_text('<paths><cache-path name="updates" path="updates/" /><cache-path name="watch" path="watch/" /></paths>', encoding="utf-8")
+    if ".UpdateFileProvider" not in text:
+        provider = """
+        <provider android:name="ru.meshup.meshup_app.UpdateFileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/meshup_updates"/>
+        </provider>
+"""
+        text = text.replace("</application>", provider + "    </application>", 1)
 
     # Register local event notification BroadcastReceiver
     if ".NotificationReceiver" not in text:
@@ -227,7 +242,7 @@ def patch_manifest() -> None:
 def install_kotlin_sources() -> None:
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "ru" / "meshup" / "meshup_app"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
-    for kt_file in ("MainActivity.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt"):
+    for kt_file in ("MainActivity.kt", "ApkUpdater.kt", "WatchInstaller.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt"):
         dst = kotlin_dir / kt_file
         shutil.copy2(OVERLAY_DIR / kt_file, dst)
         print("Installed", dst.relative_to(ROOT))

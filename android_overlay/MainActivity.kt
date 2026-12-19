@@ -93,6 +93,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        ApkUpdater(this).register(flutterEngine)
+        WatchInstaller(this).register(flutterEngine)
         NotificationReceiver.ensureChannel(applicationContext)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->

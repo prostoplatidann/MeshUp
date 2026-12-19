@@ -1,6 +1,6 @@
 import 'diary_guide.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'apk_update_button.dart';
 import '../studio/studio_settings.dart';
 import '../../features/appearance/appearance_editor.dart';
 import '../../features/marks/subject_goal_editor.dart';
@@ -16,6 +16,7 @@ import '../../core/utils/filename_formatter.dart';
 import '../../state/app_controller.dart';
 import '../widgets/cdz_browser_sheet.dart';
 import '../widgets/mark_badge.dart';
+import '../widgets/mesh_color_picker.dart';
 import 'app_lock_screen.dart';
 import 'custom_events_screen.dart';
 import 'home_shell.dart';
@@ -312,8 +313,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             icon: Icons.tune_rounded,
             iconColor: cs.primary,
             title: 'Быстрая настройка',
-            keywords: 'что нового подсказки олимпиады материалы',
-            subtitle: 'Что нового и с чего начать',
+            keywords: 'что нового подсказки олимпиады материалы знакомство показ',
+            subtitle: 'Показать возможности дневника и настроить его',
             onTap: () => DiaryGuide.show(context, ctrl),
           ),
         _MenuTile(
@@ -427,7 +428,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             AppearanceSettingsPage(ctrl: ctrl),
           ),
         ),
-        _MenuTile(icon:Icons.touch_app_outlined,iconColor:MeshTheme.markThree,title:'Жесты и подписи',keywords:'обучение свайп действие текст фон цвет блока режим окрашивание название урока подписи',subtitle:'Обучение свайпам, окрашивание и переименование касанием',onTap:()=>_open(context,StudioSettings(ctrl))),
+        _MenuTile(icon:Icons.touch_app_outlined,iconColor:MeshTheme.markThree,title:'Жесты и подписи',keywords:'правила жесты текст фон цвет блока режим окрашивание название урока подписи',subtitle:'Цвета, подписи и сохранённые жесты',onTap:()=>_open(context,StudioSettings(ctrl))),
         _MenuTile(
           icon: Icons.border_style_rounded,
           iconColor: MeshTheme.defaultDarkFrame,
@@ -527,7 +528,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: 'Браслет Xiaomi',
           keywords:
               'браслет часы band xiaomi расписание синхронизация interconnect rpk передать данные домашние задания',
-          subtitle: 'Расписание и ДЗ на браслете · отправка на Xiaomi Smart Band',
+          subtitle: 'Установка и обновление RPK · расписание и ДЗ на Smart Band 10',
           onTap: () => _open(
             context,
             WatchSyncPage(ctrl: ctrl),

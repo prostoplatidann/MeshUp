@@ -617,6 +617,9 @@ class AppSettings {
   final int? customBlockBorderColor; // null = theme border; 0 = borderless
   final List<BlockFrameRule> blockFrameRules;
   final double blockBorderWidth; // 1.0 | 1.5 | 2.0
+  final Map<String, int> markFills;
+  final bool outlineMarks;
+  final int? markOutlineColor;
   final bool colorizeMarks;
   final bool colorizeAverages;
   final bool showUnitWeight;
@@ -715,6 +718,9 @@ class AppSettings {
     this.customBlockBorderColor,
     this.blockFrameRules = BlockFrameRule.defaults,
     this.blockBorderWidth = 1.5,
+    this.markFills = const {},
+    this.outlineMarks = false,
+    this.markOutlineColor,
     this.colorizeMarks = true,
     this.colorizeAverages = true,
     this.showUnitWeight = false,
@@ -918,6 +924,10 @@ class AppSettings {
     bool clearCustomBlockBorderColor = false,
     List<BlockFrameRule>? blockFrameRules,
     double? blockBorderWidth,
+    Map<String, int>? markFills,
+    bool? outlineMarks,
+    int? markOutlineColor,
+    bool clearMarkOutlineColor = false,
     bool? colorizeMarks,
     bool? colorizeAverages,
     bool? showUnitWeight,
@@ -1009,6 +1019,9 @@ class AppSettings {
           ? this.blockFrameRules
           : List.unmodifiable(blockFrameRules),
       blockBorderWidth: blockBorderWidth ?? this.blockBorderWidth,
+      markFills: markFills ?? this.markFills,
+      outlineMarks: outlineMarks ?? this.outlineMarks,
+      markOutlineColor: clearMarkOutlineColor ? null : markOutlineColor ?? this.markOutlineColor,
       colorizeMarks: colorizeMarks ?? this.colorizeMarks,
       colorizeAverages: colorizeAverages ?? this.colorizeAverages,
       showUnitWeight: showUnitWeight ?? this.showUnitWeight,
@@ -1155,6 +1168,9 @@ class AppSettings {
         'customBlockBorderColor': customBlockBorderColor,
         'blockFrameRules': blockFrameRules.map((r) => r.toJson()).toList(),
         'blockBorderWidth': blockBorderWidth,
+        'markFills': markFills,
+        'outlineMarks': outlineMarks,
+        'markOutlineColor': markOutlineColor,
         'colorizeMarks': colorizeMarks,
         'colorizeAverages': colorizeAverages,
         'showUnitWeight': showUnitWeight,
@@ -1403,6 +1419,14 @@ class AppSettings {
       ),
       blockFrameRules: BlockFrameRule.fromSettings(json),
       blockBorderWidth: readDouble(json['blockBorderWidth'], 1.5, 0.8, 3.0),
+      markFills: {
+        if (json['markFills'] is Map)
+          for (final grade in ['1', '2', '3', '4', '5'])
+            if (readOpaqueColor(json['markFills'][grade]) case final int color)
+              grade: color,
+      },
+      outlineMarks: readBool('outlineMarks', false),
+      markOutlineColor: readOpaqueColor(json['markOutlineColor']),
       colorizeMarks: readBool('colorizeMarks', true),
       colorizeAverages: readBool('colorizeAverages', true),
       showUnitWeight: readBool('showUnitWeight', false),

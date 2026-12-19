@@ -28,13 +28,6 @@ class StudioSettings extends StatelessWidget {
               const Text(
                   'Включите режим, затем перейдите в дневник. «Готово» завершает настройку; подписи, цвета и действия сохраняются.'),
               SwitchListTile(
-                  title: const Text('Обучать жесты'),
-                  subtitle: Text(
-                      'Свайп → действие для экрана или блока. Назначено: ${style.bindings.length}'),
-                  value: ctrl.studioMode == StudioMode.gestures,
-                  onChanged: (v) => ctrl
-                      .setStudioMode(v ? StudioMode.gestures : StudioMode.off)),
-              SwitchListTile(
                   title: const Text('Выбирать цвета касанием'),
                   subtitle: Text(
                       'Карточки рейтинга, предметов и ярлыков: текст или фон. Изменено: ${style.colors.length + style.rules.where((r) => r.effect == DisplayEffect.color).length}'),

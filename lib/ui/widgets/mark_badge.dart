@@ -29,17 +29,40 @@ class MarkTileBadge extends StatelessWidget {
       mark,
       colorizeMarks: settings.colorizeMarks,
     );
-    final showWeight =
-        settings.showWeightedGpa && (mark.weight > 1 || settings.showUnitWeight);
+    final custom = settings.colorizeMarks && !mark.isPoint
+        ? settings.markFills[mark.numericValue.toString()]
+        : null;
+    final fill = custom == null
+        ? Color.alphaBlend(style.background, cs.surface)
+        : Color(custom);
+    final luminance = fill.computeLuminance();
+    final ink = luminance > 0.179 ? Colors.black : Colors.white;
+    final base = style.foreground.computeLuminance();
+    final contrast = base > luminance
+        ? (base + .05) / (luminance + .05)
+        : (luminance + .05) / (base + .05);
+    final textColor =
+        custom == null && contrast >= 4.5 ? style.foreground : ink;
+    final outline = settings.markOutlineColor;
+    final showWeight = settings.showWeightedGpa &&
+        (mark.weight > 1 || settings.showUnitWeight);
     final radius = (size * 0.28).clamp(8.0, 14.0);
 
     final tile = Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: style.background,
+        color: fill,
         borderRadius: BorderRadius.circular(radius),
-        border: mark.isExam ? Border.all(color: style.border, width: 1.4) : null,
+        border: settings.outlineMarks
+            ? Border.all(
+                color: outline == null ? ink : Color(outline),
+                width: mark.isExam ? 2.4 : 1.2,
+              )
+            : mark.isExam
+                ? Border.all(
+                    color: custom == null ? style.border : ink, width: 1.4)
+                : null,
       ),
       child: Stack(
         clipBehavior: Clip.none,
@@ -56,7 +79,7 @@ class MarkTileBadge extends StatelessWidget {
                   fontSize: size * 0.43,
                   height: 1.0,
                   fontWeight: FontWeight.w800,
-                  color: style.foreground,
+                  color: textColor,
                 ),
               ),
             ),
@@ -71,7 +94,7 @@ class MarkTileBadge extends StatelessWidget {
                   fontSize: (size * 0.24).clamp(8.5, 11.0),
                   height: 1.0,
                   fontWeight: FontWeight.w700,
-                  color: style.subscript,
+                  color: textColor,
                 ),
               ),
             ),
@@ -83,7 +106,7 @@ class MarkTileBadge extends StatelessWidget {
                 width: 5,
                 height: 5,
                 decoration: BoxDecoration(
-                  color: style.dotColor,
+                  color: custom == null ? style.dotColor : ink,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -244,7 +267,9 @@ class AveragePillBadge extends StatelessWidget {
         children: [
           if (hasAvg && !large && (trendUp || trendDown)) ...[
             Icon(
-              trendUp ? Icons.arrow_drop_up_rounded : Icons.arrow_drop_down_rounded,
+              trendUp
+                  ? Icons.arrow_drop_up_rounded
+                  : Icons.arrow_drop_down_rounded,
               size: 16,
               color: colorizeAverages
                   ? (trendUp ? MeshTheme.markFive : MeshTheme.markThree)
