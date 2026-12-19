@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "channel": "beta",
+  "devices": {
+    "xiaomi-smart-band-10": {
+      "package": "ru.meshup.meshup_app",
+      "version": "0.6.0",
+      "code": 8,
+      "size": 32436,
+      "sha256": "24862753f02a3d28cd9b2fcebfed847dff52ea5363dd74d3017fc4eec390a8d6"
+    }
+  }
+}
