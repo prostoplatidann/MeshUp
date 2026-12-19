@@ -67,7 +67,7 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
         if (mounted) setState(() => progress = value);
       });
       status =
-          'Файл проверен. Подключи браслет в Gadgetbridge и подтверди установку в нём.';
+          'Файл проверен. Для прямой установки нужны сопряжение в Android и ключ браслета. Если соединение занято, закрой Mi Fitness.';
     } on FormatException {
       status = 'Ошибка проверки пакета. Установка отменена.';
     } catch (_) {
@@ -84,7 +84,7 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
     }
   }
 
-  Future<void> install() async {
+  Future<void> install({bool direct = true}) async {
     final item = release;
     if (item == null || bytes == null || busy) return;
     setState(() {
@@ -94,13 +94,15 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
     });
     try {
       await bridge.invokeMethod<void>('install', {
+        'direct': direct,
         'bytes': bytes,
         'hash': item.hash,
         'code': item.code,
         'version': item.version
       });
-      status =
-          'Файл передан Gadgetbridge. Проверь результат на браслете. Для отправки расписания подключи его обратно к Mi Fitness.';
+      status = direct
+          ? 'После установки подключи браслет к Mi Fitness и отправь расписание.'
+          : 'Файл передан Gadgetbridge. Проверь результат на браслете. Для отправки расписания подключи его обратно к Mi Fitness.';
     } on PlatformException catch (e) {
       needsInstaller = e.code == 'missing';
       status = needsInstaller
@@ -157,12 +159,17 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
                         onPressed: busy ? null : install,
                         icon: const Icon(Icons.install_mobile),
                         label: const Text('Установить или обновить')),
+                  if (bytes != null)
+                    TextButton(
+                        onPressed: busy ? null : () => install(direct: false),
+                        child: const Text('Через Gadgetbridge')),
                   if (needsInstaller)
                     TextButton(
                         onPressed: () async {
                           try {
                             if (await launchUrl(
-                                Uri.parse('https://f-droid.org/packages/nodomain.freeyourgadget.gadgetbridge/'),
+                                Uri.parse(
+                                    'https://f-droid.org/packages/nodomain.freeyourgadget.gadgetbridge/'),
                                 mode: LaunchMode.externalApplication)) return;
                           } catch (_) {}
                           if (mounted)

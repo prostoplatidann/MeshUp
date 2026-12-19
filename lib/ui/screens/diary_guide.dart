@@ -105,7 +105,7 @@ class _GuideDialogState extends State<_GuideDialog> {
                       style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   const Text(
-                      'Теперь APK можно скачать здесь. В разделе «Браслет Xiaomi» появилась установка через Gadgetbridge.'),
+                      'Теперь APK можно скачать здесь. В разделе «Браслет Xiaomi» можно установить приложение на Smart Band 10.'),
                   const SizedBox(height: 12),
                   const Text(
                       'В разделе «Оценки и калькулятор» можно настроить фон и контур оценок.'),

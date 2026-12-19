@@ -182,6 +182,11 @@ def patch_manifest() -> None:
     ):
         text = _ensure_permission(text, perm)
 
+    if 'android:name="android.permission.BLUETOOTH"' not in text:
+        text = text.replace("<application", '<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>\n    <application', 1)
+    if ".BandSerialActivity" not in text:
+        text = text.replace("</application>", '<activity android:name="ru.meshup.meshup_app.BandSerialActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize"/>\n    </application>', 1)
+
     paths = manifest_path.parent / "res" / "xml" / "meshup_updates.xml"
     paths.parent.mkdir(parents=True, exist_ok=True)
     paths.write_text('<paths><cache-path name="updates" path="updates/" /><cache-path name="watch" path="watch/" /></paths>', encoding="utf-8")
@@ -242,7 +247,7 @@ def patch_manifest() -> None:
 def install_kotlin_sources() -> None:
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "ru" / "meshup" / "meshup_app"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
-    for kt_file in ("MainActivity.kt", "ApkUpdater.kt", "WatchInstaller.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt"):
+    for kt_file in ("MainActivity.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt"):
         dst = kotlin_dir / kt_file
         shutil.copy2(OVERLAY_DIR / kt_file, dst)
         print("Installed", dst.relative_to(ROOT))
@@ -292,6 +297,9 @@ def main() -> None:
     install_kotlin_sources()
     install_watch_libs()
     install_resources()
+    assets = ANDROID_DIR / "app/src/main/assets/band"
+    assets.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "band-installer/installer.html", assets / "installer.html")
     print("MEShUp Android overlay applied successfully.")
 
 

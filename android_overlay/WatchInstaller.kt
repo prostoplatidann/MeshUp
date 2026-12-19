@@ -19,6 +19,7 @@ class WatchInstaller(private val activity: Activity) {
                 result.notImplemented()
                 return@setMethodCallHandler
             }
+            val direct = call.argument<Boolean>("direct") == true
             thread(name = "prepare-watch-package") {
                 val uri = runCatching {
                     val bytes = requireNotNull(call.argument<ByteArray>("bytes"))
@@ -42,6 +43,12 @@ class WatchInstaller(private val activity: Activity) {
                     if (uri == null) {
                         result.error("invalid", "Invalid RPK", null)
                     } else try {
+                        if (direct) {
+                            activity.startActivity(Intent(activity, BandSerialActivity::class.java)
+                                .putExtra("sha", call.argument<String>("hash")))
+                            result.success(null)
+                            return@runOnUiThread
+                        }
                         val intent = Intent(Intent.ACTION_VIEW)
                             .setDataAndType(uri, "application/octet-stream")
                             .setPackage("nodomain.freeyourgadget.gadgetbridge")

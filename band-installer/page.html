@@ -1,0 +1,21 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Установка на браслет</title>
+<style>
+:root{color-scheme:light dark;font:16px/1.5 system-ui;--accent:#286858}
+body{margin:0 auto;max-width:460px;padding:24px}h1{font-size:26px;line-height:1.2}
+input,button{box-sizing:border-box;width:100%;border-radius:16px;padding:15px;font:inherit;margin:6px 0 16px}
+input{border:1px solid #85948f}button{background:var(--accent);color:white;border:none;font-weight:bold}
+button:disabled{opacity:.55}progress{width:100%;accent-color:var(--accent)}small{opacity:.8}
+#status{background:#75ba9b2b;padding:16px;border-radius:16px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+</style>
+<small>SMART BAND 10 · БЕТА</small>
+<h1>Установка на браслет</h1>
+<p id="status" role="status">Запуск установщика…</p>
+<progress id="progress" max="100" value="0" hidden></progress>
+<div id="inputs"><label>Ключ сопряжения<input id="pair" type="password" autocomplete="off" spellcheck="false" maxlength="96"></label>
+<label>Device ID · если требуется<input id="device" autocomplete="off" spellcheck="false" maxlength="128"></label>
+<p>Оставь браслет рядом и не закрывай этот экран до завершения передачи.</p></div>
+<button id="start">Установить МЭШап</button>
+<details><summary>miband-hack · AGPL-3.0-or-later</summary><p>Офлайн-адаптация ptrinh/miband-hack для Android. Исходный код и сборка доступны в github.com/prostoplatidann/MeshUp в папке band-installer по тегу v1.10.0-beta.2.</p><pre>__LICENSES__</pre></details>
+<script>__CODE__</script></html>

@@ -1,0 +1,247 @@
+package ru.meshup.meshup_app
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothSocket
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.Executors
+import kotlin.concurrent.thread
+
+/** Private, offline installer. The only reachable peripheral is selected in native UI. */
+class BandSerialActivity : Activity() {
+    private val ui = Handler(Looper.getMainLooper())
+    private var browser: WebView? = null
+    private var port: BandPort? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 31 &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 18)
+        } else chooseDevice()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, names, results)
+        if (code != 18) return
+        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) chooseDevice()
+        else fail("Для подключения разреши доступ к устройствам поблизости.")
+    }
+
+    private fun fail(reason: String) {
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this).setMessage(reason)
+            .setPositiveButton("Закрыть") { _, _ -> finish() }
+            .setOnCancelListener { finish() }.show()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun chooseDevice() {
+        val bands = runCatching {
+            val adapter = requireNotNull(getSystemService(BluetoothManager::class.java)?.adapter)
+            check(adapter.isEnabled)
+            val band = Regex("""(?i)\b(?:smart|mi)\s*band\s*10\b(?!\s*(?:Pro|Active))""")
+            adapter.bondedDevices.mapNotNull { device ->
+                val name = device.name ?: return@mapNotNull null
+                if (band.containsMatchIn(name)) "${name.take(65)} · …${device.address.takeLast(5)}" to device
+                else null
+            }
+        }.getOrNull()
+        if (bands.isNullOrEmpty()) {
+            fail("Включи Bluetooth и проверь, что Smart Band 10 есть в списке сопряжённых устройств Android.")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Выбери свой браслет")
+            .setItems(bands.map { it.first }.toTypedArray()) { _, index ->
+                runCatching { showInstaller(bands[index].second) }
+                    .onFailure { fail("Не удалось открыть встроенный установщик.") }
+            }
+            .setNegativeButton("Отмена") { _, _ -> finish() }
+            .setOnCancelListener { finish() }.show()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Suppress("DEPRECATION")
+    private fun showInstaller(device: BluetoothDevice) {
+        val page = assets.open("band/installer.html").bufferedReader().use { it.readText() }
+        val bridge = BandPort(device)
+        port = bridge
+        val view = WebView(this)
+        browser = view
+        view.settings.apply {
+            blockNetworkLoads = true
+            allowFileAccess = false
+            allowContentAccess = false
+            allowFileAccessFromFileURLs = false
+            allowUniversalAccessFromFileURLs = false
+            javaScriptCanOpenWindowsAutomatically = false
+            javaScriptEnabled = true
+            domStorageEnabled = false
+            saveFormData = false
+        }
+        if (Build.VERSION.SDK_INT >= 26) view.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+        }
+        view.addJavascriptInterface(bridge, "BandPort")
+        setContentView(view)
+        view.loadDataWithBaseURL("https://localhost/", page, "text/html", "UTF-8", null)
+    }
+
+    private inner class BandPort(private val device: BluetoothDevice) {
+        private val sender = Executors.newSingleThreadExecutor()
+        private var active: BluetoothSocket? = null
+        private var ready = false
+        private var disposed = false
+        private var pending = 0
+
+        private fun event(type: String, data: String = "") {
+            ui.post {
+                if (!isFinishing && !isDestroyed) {
+                    browser?.evaluateJavascript("window.bandEvent('$type',${JSONObject.quote(data)})", null)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun file(): String = runCatching {
+            val hash = requireNotNull(intent.getStringExtra("sha"))
+            require(hash.matches(Regex("[a-f0-9]{64}")))
+            val apk = File(cacheDir, "watch/$hash.rpk")
+            require(apk.length() in 100L..4194304L)
+            val bytes = apk.readBytes()
+            require(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } == hash)
+            Base64.encodeToString(bytes, Base64.NO_WRAP)
+        }.getOrElse { "" }
+
+        @Synchronized
+        private fun stop(socket: BluetoothSocket?, error: String? = null) {
+            if (active !== socket) return
+            active = null
+            ready = false
+            pending = 0
+            if (socket != null) thread { runCatching { socket.close() } }
+            if (!disposed) {
+                if (error != null) event("error", error)
+                event("close")
+            }
+        }
+
+        @JavascriptInterface @Synchronized
+        fun close() = stop(active)
+
+        @Synchronized
+        fun dispose() {
+            disposed = true
+            stop(active)
+            sender.shutdownNow()
+        }
+
+        @SuppressLint("MissingPermission")
+        @JavascriptInterface @Synchronized
+        fun open() {
+            if (disposed || active != null) return
+            val socket = runCatching {
+                device.createRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805f9b34fb"))
+            }.getOrNull() ?: return stop(null, "Не удалось создать Bluetooth-соединение.")
+            active = socket
+            val timeout = Runnable {
+                synchronized(this) {
+                    if (!ready) stop(socket, "Браслет не ответил за 20 секунд.")
+                }
+            }
+            ui.postDelayed(timeout, 20000)
+            thread(name = "band-reader") {
+                try {
+                    socket.connect()
+                    synchronized(this) {
+                        if (active !== socket) return@thread
+                        ready = true
+                        event("open")
+                    }
+                    ui.removeCallbacks(timeout)
+                    val input = socket.inputStream
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        synchronized(this) {
+                            if (active !== socket) return@thread
+                            event("data", Base64.encodeToString(buffer, 0, n, Base64.NO_WRAP))
+                        }
+                    }
+                    stop(socket)
+                } catch (_: Exception) {
+                    stop(socket, "Не удалось подключиться или связь прервалась.")
+                } finally {
+                    ui.removeCallbacks(timeout)
+                }
+            }
+        }
+
+        @JavascriptInterface @Synchronized
+        fun write(base64: String) {
+            if (disposed) return
+            val socket = active
+            if (socket == null || !ready || base64.length > 6000000 || pending >= 32)
+                return stop(socket, "Не удалось отправить данные на браслет.")
+            pending++
+            sender.execute {
+                synchronized(this) { if (active !== socket) return@execute }
+                val timeout = Runnable { stop(socket, "Превышено время отправки.") }
+                ui.postDelayed(timeout, 15000)
+                try {
+                    val bytes = Base64.decode(base64, Base64.NO_WRAP)
+                    socket.outputStream.apply { write(bytes); flush() }
+                    synchronized(this) {
+                        if (active === socket) {
+                            pending--
+                            event("written")
+                        }
+                    }
+                } catch (_: Exception) {
+                    stop(socket, "Ошибка передачи данных.")
+                } finally {
+                    ui.removeCallbacks(timeout)
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        port?.dispose()
+        port = null
+        ui.removeCallbacksAndMessages(null)
+        browser?.apply {
+            removeJavascriptInterface("BandPort")
+            stopLoading()
+            (parent as? android.view.ViewGroup)?.removeView(this)
+            destroy()
+        }
+        browser = null
+        super.onDestroy()
+    }
+}
