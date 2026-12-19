@@ -7,6 +7,7 @@ import 'package:meshup_app/core/models/app_settings.dart';
 import 'package:meshup_app/core/models/custom_event.dart';
 import 'package:meshup_app/core/models/mesh_models.dart';
 import 'package:meshup_app/core/services/app_updater_service.dart';
+import 'package:meshup_app/state/app_controller.dart';
 
 void main() {
   group('Upcoming homework filtering (v1.3.0 fix)', () {
@@ -198,6 +199,43 @@ void main() {
   });
 
   group('AppUpdaterService (GitHub Releases)', () {
+    test('manual checks have a cooldown and warn after 30 requests in an hour',
+        () async {
+      var now = DateTime.utc(2026, 12, 19, 12);
+      var requests = 0;
+      final client = MockClient((_) async {
+        requests++;
+        return http.Response('{}', 403);
+      });
+      final ctrl = AppController(
+        updater: AppUpdaterService(httpClient: client),
+        updateCheckNow: () => now,
+      );
+      addTearDown(ctrl.dispose);
+      addTearDown(client.close);
+
+      final autoCheck = ctrl.checkForAppUpdates();
+      expect(ctrl.checkForAppUpdatesManually(), isNull);
+      await autoCheck;
+      expect(ctrl.checkForAppUpdatesManually(), isNull);
+      expect(ctrl.manualUpdateCheckCooldown, const Duration(seconds: 10));
+
+      for (var i = 0; i < 30; i++) {
+        now = now.add(const Duration(seconds: 10));
+        expect(ctrl.showUpdateRateLimitWarning, isFalse);
+        final manual = ctrl.checkForAppUpdatesManually();
+        expect(manual, isNotNull);
+        expect(ctrl.checkForAppUpdatesManually(), isNull);
+        await manual!;
+        expect(ctrl.checkForAppUpdatesManually(), isNull);
+      }
+
+      expect(requests, 31);
+      expect(ctrl.showUpdateRateLimitWarning, isTrue);
+      now = now.add(const Duration(hours: 1));
+      expect(ctrl.showUpdateRateLimitWarning, isFalse);
+    });
+
     test('compares semantic versions accurately', () {
       expect(AppUpdaterService.isNewerVersion('1.3.0', '1.3.1'), isTrue);
       expect(AppUpdaterService.isNewerVersion('1.3.0+4', 'v1.4.0'), isTrue);

@@ -115,6 +115,8 @@ class BandSerialActivity : Activity() {
         private val sender = Executors.newSingleThreadExecutor()
         private var active: BluetoothSocket? = null
         private var ready = false
+        private var closing = false
+        private var closeRequested = false
         private var disposed = false
         private var pending = 0
 
@@ -139,19 +141,35 @@ class BandSerialActivity : Activity() {
 
         @Synchronized
         private fun stop(socket: BluetoothSocket?, error: String? = null) {
-            if (active !== socket) return
+            if (active !== socket || closing) return
             active = null
             ready = false
             pending = 0
-            if (socket != null) thread { runCatching { socket.close() } }
-            if (!disposed) {
-                if (error != null) event("error", error)
-                event("close")
+            if (!disposed && error != null) event("error", error)
+            if (socket != null) {
+                closing = true
+                thread(name = "band-close") {
+                    runCatching { socket.close() }
+                    synchronized(this) {
+                        closing = false
+                        signalClosed()
+                    }
+                }
+            } else {
+                signalClosed()
             }
         }
 
+        private fun signalClosed() {
+            if (!disposed && closeRequested) event("closed")
+            closeRequested = false
+        }
+
         @JavascriptInterface @Synchronized
-        fun close() = stop(active)
+        fun close() {
+            closeRequested = true
+            if (!closing) stop(active)
+        }
 
         @Synchronized
         fun dispose() {
@@ -163,7 +181,11 @@ class BandSerialActivity : Activity() {
         @SuppressLint("MissingPermission")
         @JavascriptInterface @Synchronized
         fun open() {
-            if (disposed || active != null) return
+            if (disposed) return
+            if (active != null || closing) {
+                event("error", "Предыдущее Bluetooth-соединение ещё закрывается.")
+                return
+            }
             val socket = runCatching {
                 device.createRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805f9b34fb"))
             }.getOrNull() ?: return stop(null, "Не удалось создать Bluetooth-соединение.")
@@ -175,11 +197,13 @@ class BandSerialActivity : Activity() {
             }
             ui.postDelayed(timeout, 20000)
             thread(name = "band-reader") {
+                var connected = false
                 try {
                     socket.connect()
                     synchronized(this) {
                         if (active !== socket) return@thread
                         ready = true
+                        connected = true
                         event("open")
                     }
                     ui.removeCallbacks(timeout)
@@ -193,9 +217,13 @@ class BandSerialActivity : Activity() {
                             event("data", Base64.encodeToString(buffer, 0, n, Base64.NO_WRAP))
                         }
                     }
-                    stop(socket)
+                    stop(socket, "Браслет закрыл Bluetooth-соединение.")
+                } catch (_: SecurityException) {
+                    stop(socket, "Разреши МЭШапу доступ к устройствам поблизости.")
                 } catch (_: Exception) {
-                    stop(socket, "Не удалось подключиться или связь прервалась.")
+                    val message = if (connected) "Пропала связь с браслетом."
+                    else "Браслет не открыл Bluetooth Classic. Проверь сопряжение и закрой Mi Fitness перед повтором."
+                    stop(socket, message)
                 } finally {
                     ui.removeCallbacks(timeout)
                 }

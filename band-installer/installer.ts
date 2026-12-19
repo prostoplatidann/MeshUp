@@ -9,36 +9,58 @@ declare const BandPort: { file():string; open():void; write(data:string):void; c
 const field = (name:string) => document.getElementById(name) as HTMLInputElement;
 const status = (text:string) => { field('status').textContent = text; };
 const decode = (s:string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-const port = {
-  label: 'Bluetooth Classic',
-  onData: (_bytes:Uint8Array) => {},
-  onClose: () => {},
-  async close() { BandPort.close(); },
-  write(data:Uint8Array) {
-    return waitFor('written',()=>BandPort.write(btoa(String.fromCharCode(...data))));
+function createPort() {
+  let pending: { event:string; finish:(error?:Error)=>void }|undefined;
+  let closing:Promise<void>|undefined;
+  let error = '';
+
+  function waitFor(event:string,start:()=>void) {
+    return new Promise<void>((resolve,reject)=>{
+      const finish = (failure?:Error) => {
+        clearTimeout(timer);
+        pending = undefined;
+        if (failure) reject(failure);
+        else resolve();
+      };
+      const timer = setTimeout(()=>finish(new Error('Bluetooth timeout')), 25000);
+      pending = {event, finish};
+      try { start(); }
+      catch { finish(new Error('Bluetooth bridge error')); }
+    });
   }
-};
-let pending: {event:string, resolve:()=>void, reject:()=>void}|undefined;
-function waitFor(event:string,start:()=>void) {
-  return new Promise<void>((resolve,reject)=>{
-    const timer=setTimeout(()=>{pending=undefined;reject();},25000);
-    pending={event,resolve:()=>{clearTimeout(timer);resolve();},reject:()=>{clearTimeout(timer);reject();}};
-    start();
-  });
+
+  return {
+    label: 'Bluetooth Classic',
+    get error() { return error; },
+    onData: (_bytes:Uint8Array) => {},
+    onClose: () => {},
+    open() { return waitFor('open',()=>BandPort.open()); },
+    close() {
+      if (closing) return closing;
+      pending?.finish(new Error('Bluetooth port closed'));
+      closing = waitFor('closed',()=>BandPort.close());
+      return closing;
+    },
+    write(data:Uint8Array) {
+      if (closing || error || pending) return Promise.reject(new Error('Bluetooth port unavailable'));
+      return waitFor('written',()=>BandPort.write(btoa(String.fromCharCode(...data))));
+    },
+    event(type:string, data:string) {
+      if (pending?.event === type) {
+        pending.finish();
+      } else if (!closing && type === 'data') {
+        this.onData(decode(data));
+      } else if (!closing && !error && type === 'error') {
+        error = data || 'Пропала связь с браслетом.';
+        pending?.finish(new Error('Bluetooth connection lost'));
+        this.onClose();
+      }
+    },
+  };
 }
-let disconnected=false;
+let activePort:ReturnType<typeof createPort>|undefined;
 Object.assign(window,{bandEvent(type:string,data:string) {
-  if(type==='data'){ port.onData(decode(data)); return; }
-  if(type==='error'||type==='close'){
-    disconnected=true;
-    pending?.reject();
-    pending=undefined;
-    port.onClose();
-  } else if(pending?.event===type){
-    const done=pending;
-    pending=undefined;
-    done.resolve();
-  }
+  activePort?.event(type,data);
 }});
 const button=field('start');
 const bar=field('progress');
@@ -52,18 +74,27 @@ async function install(){
   field('device').value='';
   field('inputs').hidden=true;
   button.disabled=true;
+  bar.hidden=true;
+  bar.value='0';
   let device:XiaomiDevice|undefined;
+  let port:ReturnType<typeof createPort>|undefined;
+  let succeeded=false;
+  let phase='Подготовка пакета';
   let failure='Не удалось открыть пакет. Скачай его заново.';
   try {
     const file=parseFile(decode(BandPort.file()));
     if(file.kind!=='rpk'||file.id!=='ru.meshup.meshup_app')throw Error();
+    phase='Открытие Bluetooth Classic';
     status('Подключение по Bluetooth…');
     failure='Не удалось открыть Bluetooth Classic. Проверь сопряжение и закрой другие подключения к браслету.';
-    await waitFor('open',()=>BandPort.open());
+    port=activePort=createPort();
+    await port.open();
     device=new XiaomiDevice(new StreamLink(port,'detect'),key,id);
+    phase='Подключение к браслету';
     status('Подтверди подключение на браслете, если он попросит.');
     failure='Не удалось подключиться. Проверь данные сопряжения и доступность браслета.';
     await device.connect();
+    phase='Проверка свободного места';
     status('Проверяем свободное место…');
     failure='Браслет не сообщил объём свободного места. Установка остановлена.';
     await device.refreshStorage(8000);
@@ -75,22 +106,35 @@ async function install(){
     if(device.info.battery!=null && device.info.battery<20){
       status('Заряди браслет хотя бы до 20 % и попробуй снова.');return;
     }
+    phase='Передача RPK';
     failure='Установка не подтверждена. Проверь список приложений на браслете и совместимость версии.';
     bar.hidden=false;
     await device.install(file,(percent)=>{
       bar.value=String(percent);
       status(percent===100?'Проверяем результат на браслете…':'Установка МЭШапа '+file.version+' · '+percent+' %');
     });
+    succeeded=true;
     status(device.apps.some(app=>app.id===file.id)
       ? 'МЭШап есть в списке приложений браслета. Проверь версию на браслете и вернись к расписанию.'
       : 'Передача завершена. Проверь результат на браслете.');
   } catch {
-    status(disconnected?'Соединение прервано. Проверь браслет и открой установщик заново.':failure);
+    status(port?.error ? `${phase}. ${port.error}` : failure);
   } finally {
     key.fill(0);
-    button.hidden=true;
-    await device?.disconnect().catch(()=>{});
-    if(!device)BandPort.close();
+    try {
+      if (device) await device.disconnect();
+      else if (port) await port.close();
+      if (succeeded) button.hidden=true;
+      else {
+        field('inputs').hidden=false;
+        button.textContent='Повторить установку';
+        button.disabled=false;
+      }
+    } catch {
+      status(`${field('status').textContent} Для новой попытки заново открой установщик.`);
+    } finally {
+      activePort=undefined;
+    }
   }
 }
 button.onclick=()=>void install();

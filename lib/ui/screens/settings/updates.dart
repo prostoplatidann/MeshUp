@@ -140,9 +140,26 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
   }
 
   Future<void> _runCheck() async {
+    final request = widget.ctrl.checkForAppUpdatesManually();
+    if (request == null) {
+      final remaining = widget.ctrl.manualUpdateCheckCooldown;
+      final seconds = (remaining.inMilliseconds / 1000).ceil();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(seconds > 0
+              ? 'Следующая проверка через $seconds с.'
+              : 'Проверка обновлений уже идёт.'),
+        ));
+      return;
+    }
+
     setState(() => _checking = true);
-    await widget.ctrl.checkForAppUpdates();
-    if (mounted) setState(() => _checking = false);
+    try {
+      await request;
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
   }
 
   @override
@@ -251,6 +268,18 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                           label: const Text('Проверить обновления'),
                         ),
                       ),
+                      if (widget.ctrl.showUpdateRateLimitWarning) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'За последний час уже было 30 или больше проверок. '
+                          'GitHub разрешает до 60 запросов в час на общий IP. '
+                          'Ошибка 403 может появиться раньше 60 проверок в приложении.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

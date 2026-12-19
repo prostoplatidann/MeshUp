@@ -222,14 +222,20 @@ class AppController extends ChangeNotifier {
   int _scheduledRemindersCount = 0;
   UpdateCheckResult? _lastUpdateCheck;
   bool _updateAutoCheckRan = false;
+  final DateTime Function() _updateCheckNow;
+  final List<DateTime> _manualUpdateChecks = [];
+  DateTime? _lastUpdateCheckStartedAt;
+  Future<UpdateCheckResult>? _updateCheckInFlight;
 
   AppController({
     SettingsService? storage,
     MeshApiClient? api,
     AppUpdaterService? updater,
+    DateTime Function()? updateCheckNow,
   })  : _storage = storage ?? SettingsService(),
         _api = api ?? MeshApiClient(),
-        _updater = updater ?? AppUpdaterService();
+        _updater = updater ?? AppUpdaterService(),
+        _updateCheckNow = updateCheckNow ?? DateTime.now;
 
   bool get initialized => _initialized;
   bool get isLoading => _isLoading;
@@ -250,6 +256,13 @@ class AppController extends ChangeNotifier {
   bool get osNotificationsGranted => _osNotificationsGranted;
   int get scheduledRemindersCount => _scheduledRemindersCount;
   UpdateCheckResult? get lastUpdateCheck => _lastUpdateCheck;
+  Duration get manualUpdateCheckCooldown =>
+      _updateCheckCooldownAt(_updateCheckNow());
+  bool get showUpdateRateLimitWarning {
+    final cutoff = _updateCheckNow().subtract(const Duration(hours: 1));
+    return _manualUpdateChecks.where((time) => time.isAfter(cutoff)).length >=
+        30;
+  }
   List<NavTabId> get activeNavTabs => _settings.navTabs;
   List<SchoolTileId> get activeSchoolTiles => _settings.schoolTiles;
   List<CustomEvent> get customEvents => List.unmodifiable(_customEvents);
@@ -1224,7 +1237,37 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<UpdateCheckResult> checkForAppUpdates() async {
+  Duration _updateCheckCooldownAt(DateTime now) {
+    final startedAt = _lastUpdateCheckStartedAt;
+    if (startedAt == null) return Duration.zero;
+    final remaining = startedAt.add(const Duration(seconds: 10)).difference(now);
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  Future<UpdateCheckResult>? checkForAppUpdatesManually() {
+    final now = _updateCheckNow();
+    if (_updateCheckInFlight != null ||
+        _updateCheckCooldownAt(now) > Duration.zero) {
+      return null;
+    }
+
+    final cutoff = now.subtract(const Duration(hours: 1));
+    _manualUpdateChecks.removeWhere((time) => !time.isAfter(cutoff));
+    _manualUpdateChecks.add(now);
+    return checkForAppUpdates();
+  }
+
+  Future<UpdateCheckResult> checkForAppUpdates() {
+    final inFlight = _updateCheckInFlight;
+    if (inFlight != null) return inFlight;
+
+    _lastUpdateCheckStartedAt = _updateCheckNow();
+    return _updateCheckInFlight = _performAppUpdateCheck().whenComplete(() {
+      _updateCheckInFlight = null;
+    });
+  }
+
+  Future<UpdateCheckResult> _performAppUpdateCheck() async {
     final res = await _updater.checkForUpdates(
       channel: _settings.updateChannel,
     );
