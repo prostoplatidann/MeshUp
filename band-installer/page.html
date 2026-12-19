@@ -6,6 +6,7 @@
 body{margin:0 auto;max-width:460px;padding:24px}h1{font-size:26px;line-height:1.2}
 input,button{box-sizing:border-box;width:100%;border-radius:16px;padding:15px;font:inherit;margin:6px 0 16px}
 input{border:1px solid #85948f}button{background:var(--accent);color:white;border:none;font-weight:bold}
+input[type=checkbox]{width:auto;margin:0 6px 0 0}.secondary{background:transparent;color:inherit;border:1px solid #85948f}
 button:disabled{opacity:.55}progress{width:100%;accent-color:var(--accent)}small{opacity:.8}
 #status{background:#75ba9b2b;padding:16px;border-radius:16px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 </style>
@@ -13,9 +14,28 @@ button:disabled{opacity:.55}progress{width:100%;accent-color:var(--accent)}small
 <h1>Установка на браслет</h1>
 <p id="status" role="status">Запуск установщика…</p>
 <progress id="progress" max="100" value="0" hidden></progress>
-<div id="inputs"><label>Ключ сопряжения<input id="pair" type="password" autocomplete="off" spellcheck="false" maxlength="96"></label>
-<label>Device ID · если требуется<input id="device" autocomplete="off" spellcheck="false" maxlength="128"></label>
-<p>Оставь браслет рядом и не закрывай этот экран до завершения передачи.</p></div>
+<button id="probe" class="secondary">Проверить Bluetooth без ключа</button>
+<div id="inputs">
+<div id="saved" hidden>
+<button id="load" class="secondary">Использовать сохранённые данные</button>
+<button id="forget" class="secondary">Забыть сохранённые данные</button>
+</div>
+<label>Ключ сопряжения<input id="pair" type="password" autocomplete="off" spellcheck="false" maxlength="96"></label>
+<label>Device ID · оставь пустым, если его нет<input id="device" type="password" autocomplete="off" spellcheck="false" maxlength="128"></label>
+<label><input id="remember" type="checkbox">Запомнить для этого браслета на телефоне</label>
+<p id="credential-status" role="status"></p>
+</div>
 <button id="start">Установить МЭШап</button>
-<details><summary>miband-hack · AGPL-3.0-or-later</summary><p>Офлайн-адаптация ptrinh/miband-hack для Android. Исходный код и сборка доступны в github.com/prostoplatidann/MeshUp в папке band-installer по тегу v1.10.0-beta.4.</p><pre>__LICENSES__</pre></details>
+<button id="inspect" class="secondary">Проверить, установлен ли МЭШап</button>
+<button id="remove" class="secondary">Удалить МЭШап с браслета…</button>
+<div id="confirm" hidden>
+<p>Удалить приложение МЭШап и его локальные данные с выбранного браслета?</p>
+<button id="delete">Да, удалить МЭШап</button>
+<button id="cancel" class="secondary">Отмена</button>
+</div>
+<details><summary>Что проверить перед установкой</summary>
+<p>Оставь браслет рядом. Если Bluetooth Classic не открывается, закрой Mi Fitness и нажми «Проверить Bluetooth без ключа». Не снимай сопряжение для этой проверки.</p>
+<p>Обновление поверх прежней версии требует того же сертификата. Список приложений браслета не подтверждает сертификат установленной версии. Удаление выполняется только по твоему подтверждению.</p>
+</details>
+<details><summary>miband-hack · AGPL-3.0-or-later</summary><p>Офлайн-адаптация ptrinh/miband-hack для Android. Исходный код и сборка доступны в github.com/prostoplatidann/MeshUp в папке band-installer по тегу v1.10.0-beta.6.</p><pre>__LICENSES__</pre></details>
 <script>__CODE__</script></html>

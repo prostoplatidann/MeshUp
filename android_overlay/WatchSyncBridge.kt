@@ -581,7 +581,7 @@ class WatchSyncBridge(context: Context) {
     }
 
     private fun signatureMessage(): String =
-        "Подпись APK и приложения на браслете не совпадает. Установите APK и rpk, подписанные одним ключом (release), и удалите старую версию приложения с браслета."
+        "Xiaomi Wearable сообщила об ошибке подписи. Проверьте, что релизный APK МЭШапа и установленный на браслете RPK подписаны одним сертификатом."
 
     private fun friendlyError(error: Throwable?): String {
         if (error == null) return "Неизвестная ошибка связи с браслетом"

@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 spec = importlib.util.spec_from_file_location('overlay', Path(__file__).with_name('apply_overlay.py'))
 overlay = importlib.util.module_from_spec(spec)
@@ -48,7 +49,7 @@ class OverlayInstallTest(unittest.TestCase):
                 overlay.install_kotlin_sources()
                 overlay.install_watch_libs()
             kt_dir = android / 'app' / 'src' / 'main' / 'kotlin' / 'ru' / 'meshup' / 'meshup_app'
-            for name in ('MainActivity.kt', 'NotificationReceiver.kt', 'WatchSyncBridge.kt'):
+            for name in ('MainActivity.kt', 'NotificationReceiver.kt', 'WatchSyncBridge.kt', 'BandPairingVault.kt'):
                 target = kt_dir / name
                 self.assertTrue(target.exists(), name)
                 self.assertGreater(target.stat().st_size, 100)
@@ -61,6 +62,14 @@ class OverlayInstallTest(unittest.TestCase):
                 (kt_dir / 'WatchSyncBridge.kt').read_text(encoding='utf-8')
             self.assertIn('watchSendSchedule', combined)
             self.assertIn('WatchSyncBridge', combined)
+
+    def test_band_pairing_vault_excluded_from_backup_and_transfer(self):
+        xml = Path(__file__).with_name('res') / 'xml'
+        band_vault = "exclude[@domain='sharedpref'][@path='meshup_band_pairing_vault.xml']"
+        self.assertIsNotNone(ElementTree.parse(xml / 'backup_rules.xml').find(band_vault))
+        modern = ElementTree.parse(xml / 'data_extraction_rules.xml')
+        for rule in ('cloud-backup', 'device-transfer'):
+            self.assertIsNotNone(modern.find(f'{rule}/{band_vault}'), rule)
 
     def test_manifest_watch_permission_and_idempotence(self):
         with TemporaryDirectory() as tmp:

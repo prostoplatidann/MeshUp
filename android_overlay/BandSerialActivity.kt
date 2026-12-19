@@ -7,6 +7,7 @@ import android.app.AlertDialog
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
+import android.bluetooth.BluetoothSocketException
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -116,6 +117,22 @@ class BandSerialActivity : Activity() {
     }
 
     private inner class BandPort(private val device: BluetoothDevice) {
+        @SuppressLint("MissingPermission")
+        private val pairingVault = BandPairingVault(applicationContext, device.address)
+
+        @JavascriptInterface @Synchronized
+        fun hasSaved(): Boolean = !disposed && pairingVault.hasSaved()
+
+        @JavascriptInterface @Synchronized
+        fun load(): String = if (disposed) "" else pairingVault.load()
+
+        @JavascriptInterface @Synchronized
+        fun save(pair: String, device: String): Boolean =
+            !disposed && pairingVault.save(pair, device.trim())
+
+        @JavascriptInterface @Synchronized
+        fun forget(): Boolean = !disposed && pairingVault.forget()
+
         private val sender = Executors.newSingleThreadExecutor()
         private var active: BluetoothSocket? = null
         private var ready = false
@@ -123,6 +140,9 @@ class BandSerialActivity : Activity() {
         private var closeRequested = false
         private var disposed = false
         private var pending = 0
+
+        @JavascriptInterface
+        fun hasPackage(): Boolean = intent.hasExtra("sha")
 
         private fun event(type: String, data: String = "") {
             ui.post {
@@ -192,8 +212,19 @@ class BandSerialActivity : Activity() {
                 event("error", "Предыдущее Bluetooth-соединение ещё закрывается.")
                 return
             }
-            NativeDiagnostics.record(NativeDiagnostic.WATCH_BLUETOOTH_OPEN)
+            var leDevice = false
             val socket = runCatching {
+                val adapter = getSystemService(BluetoothManager::class.java)?.adapter
+                if (adapter?.isEnabled != true) {
+                    stop(null, "Включи Bluetooth в настройках телефона.", NativeDiagnostic.WATCH_BLUETOOTH_CONNECT_ERROR)
+                    return
+                }
+                if (device.bondState != BluetoothDevice.BOND_BONDED) {
+                    stop(null, "Эта запись больше не сопряжена. Проверь браслет в настройках Bluetooth Android.", NativeDiagnostic.WATCH_BLUETOOTH_NO_DEVICE)
+                    return
+                }
+                leDevice = device.type == BluetoothDevice.DEVICE_TYPE_LE
+                NativeDiagnostics.record(NativeDiagnostic.WATCH_BLUETOOTH_OPEN)
                 device.createRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805f9b34fb"))
             }.getOrNull() ?: return stop(null, "Не удалось создать Bluetooth-соединение.", NativeDiagnostic.WATCH_BLUETOOTH_CONNECT_ERROR)
             active = socket
@@ -228,10 +259,21 @@ class BandSerialActivity : Activity() {
                     stop(socket, "Браслет закрыл Bluetooth-соединение.", NativeDiagnostic.WATCH_BLUETOOTH_PEER_CLOSED)
                 } catch (_: SecurityException) {
                     stop(socket, "Разреши МЭШапу доступ к устройствам поблизости.", NativeDiagnostic.WATCH_BLUETOOTH_PERMISSION)
-                } catch (_: Exception) {
-                    val message = if (connected) "Пропала связь с браслетом."
-                    else "Браслет не открыл Bluetooth Classic. Проверь сопряжение и закрой Mi Fitness перед повтором."
-                    stop(socket, message, if (connected) NativeDiagnostic.WATCH_BLUETOOTH_READ_ERROR else NativeDiagnostic.WATCH_BLUETOOTH_CONNECT_ERROR)
+                } catch (error: Exception) {
+                    val code = if (Build.VERSION.SDK_INT >= 34 && error is BluetoothSocketException) {
+                        " Код Android Bluetooth: ${error.errorCode}."
+                    } else ""
+                    val message = when {
+                        connected -> "Пропала связь с браслетом."
+                        leDevice -> "Android видит эту запись как Bluetooth LE, а Bluetooth Classic не открылся. Для такой записи попробуй уже настроенный Gadgetbridge."
+                        else -> "Android не открыл Bluetooth Classic. Закрой Mi Fitness, оставь браслет рядом и повтори проверку Bluetooth."
+                    }
+                    val diagnostic = when {
+                        connected -> NativeDiagnostic.WATCH_BLUETOOTH_READ_ERROR
+                        leDevice -> NativeDiagnostic.WATCH_BLUETOOTH_LE_CONNECT_ERROR
+                        else -> NativeDiagnostic.WATCH_BLUETOOTH_CONNECT_ERROR
+                    }
+                    stop(socket, message + code, diagnostic)
                 } finally {
                     ui.removeCallbacks(timeout)
                 }

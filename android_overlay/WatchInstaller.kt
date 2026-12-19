@@ -15,6 +15,15 @@ import org.json.JSONObject
 class WatchInstaller(private val activity: Activity) {
     fun register(engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, "meshup/watch-install").setMethodCallHandler { call, result ->
+            if (call.method == "manage") {
+                try {
+                    activity.startActivity(Intent(activity, BandSerialActivity::class.java))
+                    result.success(null)
+                } catch (_: Exception) {
+                    result.error("failed", "Installation manager unavailable", null)
+                }
+                return@setMethodCallHandler
+            }
             if (call.method != "install") {
                 result.notImplemented()
                 return@setMethodCallHandler

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/services/watch_release.dart';
+import '../../core/utils/app_snack_bar.dart';
 
 class WatchUpdateCard extends StatefulWidget {
   final bool initialBeta;
@@ -17,10 +18,14 @@ class WatchUpdateCard extends StatefulWidget {
 
 class _WatchUpdateCardState extends State<WatchUpdateCard> {
   static const bridge = MethodChannel('meshup/watch-install');
+  // This catalog artifact's certificate was checked against the public APK.
+  static const _rpkWithVerifiedReleaseCertificate =
+      '24862753f02a3d28cd9b2fcebfed847dff52ea5363dd74d3017fc4eec390a8d6';
   late bool beta = widget.initialBeta;
   WatchRelease? release;
   Uint8List? bytes;
   bool busy = false;
+  bool openingNativeScreen = false;
   bool needsInstaller = false;
   double? progress;
   String status = '';
@@ -66,8 +71,7 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
       bytes = await item.download(request, (value) {
         if (mounted) setState(() => progress = value);
       });
-      status =
-          'Файл проверен. Для прямой установки нужны сопряжение в Android и ключ браслета. Если соединение занято, закрой Mi Fitness.';
+      status = 'Размер файла и SHA-256 совпали с каталогом.';
     } on FormatException {
       status = 'Ошибка проверки пакета. Установка отменена.';
     } catch (_) {
@@ -86,9 +90,10 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
 
   Future<void> install({bool direct = true}) async {
     final item = release;
-    if (item == null || bytes == null || busy) return;
+    if (item == null || bytes == null || busy || openingNativeScreen) return;
     setState(() {
       busy = true;
+      openingNativeScreen = true;
       needsInstaller = false;
       status = 'Открываем установщик…';
     });
@@ -101,19 +106,114 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
         'version': item.version
       });
       status = direct
-          ? 'После установки подключи браслет к Mi Fitness и отправь расписание.'
+          ? 'Установщик открыт. После успешной установки подключи браслет '
+              'к Mi Fitness и отправь расписание.'
           : 'Файл передан Gadgetbridge. Проверь результат на браслете. Для отправки расписания подключи его обратно к Mi Fitness.';
     } on PlatformException catch (e) {
       needsInstaller = e.code == 'missing';
       status = needsInstaller
-          ? 'Не найден Gadgetbridge. Установи его и подключи Smart Band 10.'
+          ? 'Gadgetbridge не найден. Этот вариант подходит, если Smart Band 10 '
+              'уже настроен в Gadgetbridge.'
           : 'Не удалось открыть пакет. Проверь версию и повтори загрузку.';
     } catch (_) {
       status = 'Установка доступна на Android.';
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() {
+          busy = false;
+          openingNativeScreen = false;
+        });
+      }
     }
   }
+
+  Future<void> _openHelp(String url) async {
+    try {
+      if (await launchUrl(Uri.parse(url),
+          mode: LaunchMode.externalApplication)) {
+        return;
+      }
+    } catch (_) {}
+    if (mounted) showAppMessage(context, 'Не удалось открыть справку.');
+  }
+
+  Future<void> _openManager() async {
+    if (openingNativeScreen) return;
+    setState(() => openingNativeScreen = true);
+    try {
+      await bridge.invokeMethod<void>('manage');
+    } on MissingPluginException {
+      if (mounted) {
+        showAppMessage(context, 'Управление браслетом доступно на Android.');
+      }
+    } catch (_) {
+      if (mounted) {
+        showAppMessage(context, 'Не удалось открыть управление браслетом.');
+      }
+    } finally {
+      if (mounted) setState(() => openingNativeScreen = false);
+    }
+  }
+
+  Widget _installationHelp() => ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        title: const Text('Справка по установке'),
+        children: [
+          const Text(
+            'Для проверки связи и наличия приложения открой '
+            '«Проверить или удалить МЭШап на браслете». '
+            'Проверка и удаление требуют подключения по Bluetooth Classic. '
+            'Если Bluetooth Classic не открывается, проверь Bluetooth и '
+            'разрешение «Устройства поблизости» для МЭШапа в Android. '
+            'Проверь, что браслет есть среди сопряжённых устройств и '
+            'подключается в Mi Fitness. Если Mi Fitness занимает соединение, '
+            'временно закрой его на время попытки. Снимать сопряжение или '
+            'сбрасывать браслет из-за этой ошибки не нужно.',
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'В установщике сначала нажми «Проверить Bluetooth без ключа». '
+            'Если проверка прошла, введи известный тебе ключ сопряжения. '
+            'Device ID можно оставить пустым, если он не требуется. '
+            'Галочка «Запомнить» сохраняет данные для выбранного браслета '
+            'в защищённом хранилище Android.',
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'SHA-256 сверяет скачанный файл с каталогом. Совместимость '
+            'подписи с установленной версией проверяется отдельно. '
+            'Удаляй старое приложение только при подтверждённом конфликте '
+            'подписей или если точно известно, что меняется сертификат. '
+            'После подключения в установщике можно удалить только МЭШап '
+            '(${WatchRelease.package}) с отдельным подтверждением.',
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Если браслет уже настроен в Gadgetbridge, передай RPK кнопкой '
+            '«Через Gadgetbridge». Для специальной версии Mi Fitness '
+            'документация Xiaomi Vela описывает Debug → Third-Party Apps. '
+            'В обычной версии Mi Fitness этого меню может не быть.',
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: () => _openHelp(
+                  'https://www.mi.com/global/support/faq/details/KA-579104/',
+                ),
+                child: const Text('Подключение по инструкции Xiaomi'),
+              ),
+              TextButton(
+                onPressed: () => _openHelp(
+                  'https://iot.mi.com/vela/quickapp/en/guide/other/faq.html',
+                ),
+                child: const Text('Документация Xiaomi Vela'),
+              ),
+            ],
+          ),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -153,16 +253,28 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
                             borderRadius: BorderRadius.circular(9))),
                   Text(
                       '$status${progress == null ? "" : " ${(progress! * 100).floor()}%"}'),
+                  if (bytes != null &&
+                      item?.hash == _rpkWithVerifiedReleaseCertificate)
+                    const Text('Сертификат этого RPK совпадает с сертификатом '
+                        'официального APK МЭШапа.'),
                   const SizedBox(height: 8),
                   if (bytes != null)
                     FilledButton.icon(
-                        onPressed: busy ? null : install,
+                        onPressed: busy || openingNativeScreen ? null : install,
                         icon: const Icon(Icons.install_mobile),
-                        label: const Text('Установить или обновить')),
+                        label: const Text('Открыть установщик')),
                   if (bytes != null)
                     TextButton(
-                        onPressed: busy ? null : () => install(direct: false),
+                        onPressed: busy || openingNativeScreen
+                            ? null
+                            : () => install(direct: false),
                         child: const Text('Через Gadgetbridge')),
+                  OutlinedButton.icon(
+                    onPressed: openingNativeScreen ? null : _openManager,
+                    icon: const Icon(Icons.manage_search),
+                    label:
+                        const Text('Проверить или удалить МЭШап на браслете'),
+                  ),
                   if (needsInstaller)
                     TextButton(
                         onPressed: () async {
@@ -181,6 +293,7 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
                       onPressed: busy ? null : check,
                       icon: const Icon(Icons.refresh),
                       label: const Text('Проверить заново')),
+                  _installationHelp(),
                 ])));
   }
 }

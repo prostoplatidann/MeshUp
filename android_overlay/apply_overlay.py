@@ -247,7 +247,7 @@ def patch_manifest() -> None:
 def install_kotlin_sources() -> None:
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "ru" / "meshup" / "meshup_app"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
-    for kt_file in ("MainActivity.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt"):
+    for kt_file in ("MainActivity.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt"):
         dst = kotlin_dir / kt_file
         shutil.copy2(OVERLAY_DIR / kt_file, dst)
         print("Installed", dst.relative_to(ROOT))

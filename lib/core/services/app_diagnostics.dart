@@ -49,6 +49,7 @@ class AppDiagnostics extends ChangeNotifier {
     'watch.bluetooth.connected',
     'watch.bluetooth.timeout',
     'watch.bluetooth.connect_error',
+    'watch.bluetooth.le_connect_error',
     'watch.bluetooth.read_error',
     'watch.bluetooth.write_error',
     'watch.bluetooth.peer_closed',

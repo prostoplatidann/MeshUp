@@ -20,6 +20,7 @@ internal enum class NativeDiagnostic(val code: String) {
     WATCH_BLUETOOTH_CONNECTED("watch.bluetooth.connected"),
     WATCH_BLUETOOTH_TIMEOUT("watch.bluetooth.timeout"),
     WATCH_BLUETOOTH_CONNECT_ERROR("watch.bluetooth.connect_error"),
+    WATCH_BLUETOOTH_LE_CONNECT_ERROR("watch.bluetooth.le_connect_error"),
     WATCH_BLUETOOTH_READ_ERROR("watch.bluetooth.read_error"),
     WATCH_BLUETOOTH_WRITE_ERROR("watch.bluetooth.write_error"),
     WATCH_BLUETOOTH_PEER_CLOSED("watch.bluetooth.peer_closed"),
