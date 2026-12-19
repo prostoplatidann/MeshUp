@@ -162,19 +162,20 @@ Future<T?> showStudioActions<T>(
       },
     );
 
-/// Long-press menu for app chrome (navigation tabs, filter chips, screen
-/// titles): the same rule editor as diary blocks, plus an optional structural
-/// action such as tab reordering. The menu itself is reachable in any mode;
-/// its paint and rename effects stay behind the explicit studio toggles.
-Future<void> showChromeMenu(
-    BuildContext context, AppController ctrl, StudioElement element,
+/// Long-press menu for captions and backgrounds, with an optional action
+/// such as reordering navigation tabs.
+Future<void> showElementMenu(
+    BuildContext context, AppController ctrl, List<StudioElement> elements,
     {String? reorderLabel, VoidCallback? onReorder}) async {
+  if (elements.isEmpty) return;
+  final captions = elements.where((element) => element.text).toList();
   final action = await showStudioActions<String>(
     context,
-    'Что сделать с «${element.label}»?',
+    'Что сделать с «${elements.first.label}»?',
     [
       (Icons.palette_outlined, 'Раскрасить элемент…', 'paint'),
-      (Icons.edit_outlined, 'Переименовать текст…', 'rename'),
+      if (captions.isNotEmpty)
+        (Icons.edit_outlined, 'Переименовать текст…', 'rename'),
       if (reorderLabel != null && onReorder != null)
         (Icons.swap_vert_rounded, '$reorderLabel…', 'reorder'),
     ],
@@ -185,8 +186,19 @@ Future<void> showChromeMenu(
     onReorder!();
     return;
   }
-  await showStudioEditor(context, ctrl, element, labelMode: action == 'rename');
+  final labelMode = action == 'rename';
+  final element = await pickStudioElement(
+      context, labelMode ? captions : elements,
+      labelMode: labelMode);
+  if (element == null || !context.mounted) return;
+  await showStudioEditor(context, ctrl, element, labelMode: labelMode);
 }
+
+Future<void> showChromeMenu(
+        BuildContext context, AppController ctrl, StudioElement element,
+        {String? reorderLabel, VoidCallback? onReorder}) =>
+    showElementMenu(context, ctrl, [element],
+        reorderLabel: reorderLabel, onReorder: onReorder);
 
 /// Screen title with the shared chrome rules; long press opens the chrome
 /// menu (paint, rename) directly on the title.

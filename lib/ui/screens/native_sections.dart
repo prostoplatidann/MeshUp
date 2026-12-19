@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../studio/studio_block.dart';
 import '../studio/studio_host.dart';
 import '../studio/studio_pick.dart';
 import '../widgets/class_rank_tiles.dart';
@@ -496,7 +497,8 @@ class _SectionState extends State<_SectionScreen> {
                                   letterSpacing: 1.1,
                                   color: cs.secondary)),
                           const SizedBox(height: 2),
-                          Text(tile.subtitle,
+                          StudioChromeText(ctrl, 'section-subtitle',
+                              tile.name, tile.subtitle,
                               style: const TextStyle(
                                   fontSize: 19,
                                   fontWeight: FontWeight.w800,
@@ -530,7 +532,9 @@ class _SectionState extends State<_SectionScreen> {
                                                 padding: const EdgeInsets
                                                     .symmetric(
                                                     horizontal: 13, vertical: 8),
-                                                child: Text(t.label,
+                                                child: StudioChromeText(
+                                                    ctrl, 'section-tab',
+                                                    '${tile.name}/$i', t.label,
                                                     style: TextStyle(
                                                         fontSize: 12.5,
                                                         fontWeight: tab == i

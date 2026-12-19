@@ -42,106 +42,117 @@ class _ContestCard extends StatelessWidget {
       if (contest.place.isNotEmpty) contest.place,
     ];
 
-    return Material(
-      color: highlightLive
-          ? Color.alphaBlend(
-              MeshTheme.markFive.withValues(alpha: 0.05), cs.surfaceContainer)
-          : cs.surfaceContainer,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.all(padding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: statusColor,
-                      shape: BoxShape.circle,
+    return StudioBlock(
+      id: 'contest-${InteractionStyle.elementKey(contest.contestId)}',
+      role: 'contest',
+      label: contest.contestName,
+      open: onTap,
+      builder: (bg) => Material(
+        color: bg ??
+            (highlightLive
+                ? Color.alphaBlend(MeshTheme.markFive.withValues(alpha: 0.05),
+                    cs.surfaceContainer)
+                : cs.surfaceContainer),
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.all(padding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: statusColor,
+                        shape: BoxShape.circle,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    contest.statusLabel(now: now),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: statusColor,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (countdown != null)
-                    Text(
-                      countdown,
+                    const SizedBox(width: 6),
+                    StudioText(
+                      'status',
+                      contest.statusLabel(now: now),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
-                        color: countdownHot
-                            ? MeshTheme.markThree
-                            : cs.onSurfaceVariant,
+                        color: statusColor,
                       ),
-                    )
-                  else if (dateStr.isNotEmpty)
-                    Flexible(
-                      child: Text(
-                        dateStr,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
+                    ),
+                    const Spacer(),
+                    if (countdown != null)
+                      StudioText(
+                        'countdown',
+                        countdown,
                         style: TextStyle(
                           fontSize: 11.5,
-                          color: cs.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                          color: countdownHot
+                              ? MeshTheme.markThree
+                              : cs.onSurfaceVariant,
+                        ),
+                      )
+                    else if (dateStr.isNotEmpty)
+                      Flexible(
+                        child: StudioText(
+                          'date',
+                          dateStr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
                       ),
-                    ),
-                  if (onToggleTrack != null)
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: onToggleTrack,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(6, 2, 0, 2),
-                        child: Icon(
-                          isTracked
-                              ? Icons.notifications_active_rounded
-                              : Icons.notification_add_outlined,
-                          size: 18,
-                          color: isTracked ? cs.primary : cs.onSurfaceVariant,
+                    if (onToggleTrack != null)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: onToggleTrack,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 2, 0, 2),
+                          child: Icon(
+                            isTracked
+                                ? Icons.notifications_active_rounded
+                                : Icons.notification_add_outlined,
+                            size: 18,
+                            color: isTracked ? cs.primary : cs.onSurfaceVariant,
+                          ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 7),
-              Text(
-                contest.contestName,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  height: 1.28,
+                  ],
                 ),
-              ),
-              if (metaParts.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  metaParts.join(' · '),
+                const SizedBox(height: 7),
+                StudioText(
+                  'title',
+                  contest.contestName,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.8,
-                    height: 1.3,
-                    color: cs.onSurfaceVariant,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.28,
                   ),
                 ),
+                if (metaParts.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  StudioText(
+                    'details',
+                    metaParts.join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.8,
+                      height: 1.3,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -205,10 +216,14 @@ class _TrackedOlympiadCard extends StatelessWidget {
     final showReg =
         !dimmed && regIso.isNotEmpty && regIso.compareTo(todayIso) >= 0;
 
-    return Opacity(
-      opacity: dimmed ? 0.68 : 1.0,
-      child: Material(
-        color: cs.surfaceContainer,
+    final card = StudioBlock(
+      id: 'tracked-${InteractionStyle.elementKey(item.id)}',
+      role: 'tracked',
+      label: item.title,
+      day: item.dateIso,
+      open: onTap,
+      builder: (bg) => Material(
+        color: bg ?? (cs.surfaceContainer),
         borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -236,7 +251,8 @@ class _TrackedOlympiadCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
-                            child: Text(
+                            child: StudioText(
+                              'title',
                               item.title,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -252,7 +268,8 @@ class _TrackedOlympiadCard extends StatelessWidget {
                           ),
                           if (countdown.isNotEmpty) ...[
                             const SizedBox(width: 8),
-                            Text(
+                            StudioText(
+                              'countdown',
                               countdown,
                               style: TextStyle(
                                 fontSize: 11.5,
@@ -274,7 +291,8 @@ class _TrackedOlympiadCard extends StatelessWidget {
                             const SizedBox(width: 4),
                           ],
                           Expanded(
-                            child: Text(
+                            child: StudioText(
+                              'details',
                               meta.join(' · '),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -289,7 +307,8 @@ class _TrackedOlympiadCard extends StatelessWidget {
                       ),
                       if (showReg) ...[
                         const SizedBox(height: 3),
-                        Text(
+                        StudioText(
+                          'registration',
                           'Регистрация до ${MeshDateUtils.formatDayMonthShort(regIso)}',
                           style: const TextStyle(
                             fontSize: 11.5,
@@ -300,7 +319,8 @@ class _TrackedOlympiadCard extends StatelessWidget {
                       ],
                       if (item.note.trim().isNotEmpty) ...[
                         const SizedBox(height: 3),
-                        Text(
+                        StudioText(
+                          'note',
                           item.note.trim(),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -334,6 +354,7 @@ class _TrackedOlympiadCard extends StatelessWidget {
         ),
       ),
     );
+    return dimmed ? Opacity(opacity: 0.68, child: card) : card;
   }
 }
 
@@ -362,160 +383,175 @@ class _ResultCard extends StatelessWidget {
       if (result.dateIso.isNotEmpty) MeshDateUtils.formatRuDate(result.dateIso),
     ];
 
-    return Material(
-      color: cs.surfaceContainer,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.all(padding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: result.isPendingReview
-                                    ? MeshTheme.markThree
-                                    : rewardColor,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                result.score != null &&
-                                        result.meshResult?.finalResult == false
-                                    ? 'Предварительные баллы'
-                                    : result.isPendingReview
-                                        ? result.statusLabel
-                                        : result.rewardBadge,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
+    return StudioBlock(
+      id: 'result-${InteractionStyle.elementKey(result.key)}',
+      role: 'result',
+      label: result.title,
+      day: result.dateIso,
+      open: onTap,
+      builder: (bg) => Material(
+        color: bg ?? (cs.surfaceContainer),
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.all(padding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
                                   color: result.isPendingReview
                                       ? MeshTheme.markThree
                                       : rewardColor,
+                                  shape: BoxShape.circle,
                                 ),
                               ),
-                            ),
-                            if ((result.meshResult?.rank ?? 0) > 0) ...[
-                              const SizedBox(width: 8),
-                              Text(
-                                '${result.meshResult!.rank} место',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: cs.onSurfaceVariant,
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: StudioText(
+                                  'status',
+                                  result.score != null &&
+                                          result.meshResult?.finalResult ==
+                                              false
+                                      ? 'Предварительные баллы'
+                                      : result.isPendingReview
+                                          ? result.statusLabel
+                                          : result.rewardBadge,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: result.isPendingReview
+                                        ? MeshTheme.markThree
+                                        : rewardColor,
+                                  ),
                                 ),
                               ),
+                              if ((result.meshResult?.rank ?? 0) > 0) ...[
+                                const SizedBox(width: 8),
+                                StudioText(
+                                  'rank',
+                                  '${result.meshResult!.rank} место',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          result.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            height: 1.28,
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (result.scoreLabel.isNotEmpty) ...[
-                    const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          result.scoreLabel,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: cs.onSurface,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        Text(
-                          'баллы',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-              if (meta.isNotEmpty) ...[
-                const SizedBox(height: 5),
-                Text(
-                  meta.join(' · '),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.8,
-                    height: 1.3,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-              ],
-
-              // Multi-tour score chips (studentportfolioweb olympiadResult[])
-              if (tours.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: tours
-                      .map(
-                        (t) => Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cs.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            '${t.shortTourLabel}: ${t.scoreLabel}',
+                          const SizedBox(height: 6),
+                          StudioText(
+                            'title',
+                            result.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              height: 1.28,
                             ),
                           ),
-                        ),
-                      )
-                      .toList(),
+                        ],
+                      ),
+                    ),
+                    if (result.scoreLabel.isNotEmpty) ...[
+                      const SizedBox(width: 10),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          StudioText(
+                            'score',
+                            result.scoreLabel,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: cs.onSurface,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
+                            ),
+                          ),
+                          Text(
+                            'баллы',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
-              ],
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  StudioText(
+                    'details',
+                    meta.join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.8,
+                      height: 1.3,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
 
-              // Compact task breakdown bar (constuweb passed / partial / wrong)
-              if (breakdown != null && breakdown.hasTaskBreakdown) ...[
-                const SizedBox(height: 10),
-                _TaskSegmentedBar(breakdown: breakdown, compact: true),
+                // Multi-tour score chips (studentportfolioweb olympiadResult[])
+                if (tours.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: tours
+                        .map(
+                          (t) => Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '${t.shortTourLabel}: ${t.scoreLabel}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+
+                // Compact task breakdown bar (constuweb passed / partial / wrong)
+                if (breakdown != null && breakdown.hasTaskBreakdown) ...[
+                  const SizedBox(height: 10),
+                  _TaskSegmentedBar(breakdown: breakdown, compact: true),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -665,82 +701,92 @@ class _RewardCard extends StatelessWidget {
       if (rw.rewardNumber.isNotEmpty) '№ ${rw.rewardNumber}',
     ];
 
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.all(padding),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(11),
+    return StudioBlock(
+      id: 'reward-${InteractionStyle.elementKey(rw.id)}',
+      role: 'reward',
+      label: linked.olympiadTitle,
+      day: linked.dateIso,
+      open: onTap,
+      builder: (bg) => Card(
+        color: bg,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.all(padding),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(
+                    rw.isHighAward
+                        ? Icons.emoji_events_rounded
+                        : Icons.workspace_premium_outlined,
+                    size: 20,
+                    color: accent,
+                  ),
                 ),
-                child: Icon(
-                  rw.isHighAward
-                      ? Icons.emoji_events_rounded
-                      : Icons.workspace_premium_outlined,
-                  size: 20,
-                  color: accent,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _SmallBadge(text: rw.badgeLabel, color: accent),
-                    const SizedBox(height: 6),
-                    Text(
-                      linked.olympiadTitle,
-                      style: const TextStyle(
-                        fontSize: 13.8,
-                        fontWeight: FontWeight.w700,
-                        height: 1.3,
-                      ),
-                    ),
-                    if (meta.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        meta.join(' · '),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _SmallBadge(text: rw.badgeLabel, color: accent),
+                      const SizedBox(height: 6),
+                      StudioText(
+                        'title',
+                        linked.olympiadTitle,
+                        style: const TextStyle(
+                          fontSize: 13.8,
+                          fontWeight: FontWeight.w700,
+                          height: 1.3,
                         ),
                       ),
-                    ],
-                    if (rw.fileReferences.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: rw.fileReferences
-                            .map(
-                              (f) => ActionChip(
-                                visualDensity: VisualDensity.compact,
-                                avatar: const Icon(
-                                  Icons.file_present_rounded,
-                                  size: 15,
+                      if (meta.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        StudioText(
+                          'details',
+                          meta.join(' · '),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      if (rw.fileReferences.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: rw.fileReferences
+                              .map(
+                                (f) => ActionChip(
+                                  visualDensity: VisualDensity.compact,
+                                  avatar: const Icon(
+                                    Icons.file_present_rounded,
+                                    size: 15,
+                                  ),
+                                  label: Text(
+                                    f.name,
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  onPressed: () => onOpenFile(f),
                                 ),
-                                label: Text(
-                                  f.name,
-                                  style: const TextStyle(fontSize: 11.5),
-                                ),
-                                onPressed: () => onOpenFile(f),
-                              ),
-                            )
-                            .toList(),
-                      ),
+                              )
+                              .toList(),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

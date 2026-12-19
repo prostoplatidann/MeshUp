@@ -35,7 +35,7 @@ class _StudioSurfaceState extends State<StudioSurface> {
                 ctrl: ctrl,
                 child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
-                    // Fallback long-press for captions without their own
+                    // Fallback long-press for elements without their own
                     // handler: inner handlers always win the arena, this one
                     // only answers where no widget answers.
                     onLongPressStart: _onLongPressStart,
@@ -109,7 +109,7 @@ class _StudioSurfaceState extends State<StudioSurface> {
   /// Metadata elements hit at [global] in the live window, front to back. The
   /// lookup reuses the same hit test the working tap pipeline goes through,
   /// so it never depends on one boundary render object or its transforms.
-  List<StudioElement> _elementsUnder(Offset global, {bool textOnly = false}) {
+  List<StudioElement> _elementsUnder(Offset global) {
     final result = HitTestResult();
     GestureBinding.instance
         .hitTestInView(result, global, View.of(context).viewId);
@@ -119,24 +119,20 @@ class _StudioSurfaceState extends State<StudioSurface> {
         .whereType<RenderMetaData>()
         .map((m) => m.metaData)
         .whereType<StudioElement>()
-        .where((e) => (!textOnly || e.text) && seen.add(e.target.occurrence))
+        .where((e) => seen.add(e.target.occurrence))
         .toList();
   }
 
-  /// Long-press on a caption without its own handler: offer the rename editor
-  /// for the text under the finger. Sites with their own long-press (diary
-  /// blocks, chrome captions) never reach this — inner handlers win the arena.
+  /// Long-press offers painting and, when there is a caption, renaming.
+  /// Widgets with their own long-press actions still win the gesture arena.
   Future<void> _onLongPressStart(LongPressStartDetails d) async {
     await _guarded(() async {
-      final elements = _elementsUnder(d.globalPosition, textOnly: true);
-      if (!mounted || elements.isEmpty) return;
+      if (!mounted) return;
+      final elements = _elementsUnder(d.globalPosition);
+      if (elements.isEmpty) return;
       final sheetContext = _sheetContext();
       if (sheetContext == null) return;
-      final target = await pickStudioElement(sheetContext, elements,
-          labelMode: true);
-      if (target == null || !sheetContext.mounted) return;
-      await showStudioEditor(sheetContext, widget.ctrl, target,
-          labelMode: true);
+      await showElementMenu(sheetContext, widget.ctrl, elements);
     });
   }
 

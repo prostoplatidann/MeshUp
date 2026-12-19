@@ -1481,6 +1481,7 @@ class _LessonCard extends StatelessWidget {
                                     mark: m,
                                     settings: s,
                                     size: 36,
+                                    backdrop: bg,
                                     onTap: () =>
                                         showMarkDetailSheet(context, ctrl, m),
                                   ),

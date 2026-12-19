@@ -60,7 +60,20 @@ class _RecordCard extends StatelessWidget {
       {required this.icon, required this.ctrl, this.edit});
   @override
   Widget build(BuildContext context) {
-    final r = record, cs = Theme.of(context).colorScheme;
+    final r = record;
+    final key = InteractionStyle.elementKey(
+        '${r.reference}|${r.title}|${r.group}|${r.year}|${r.day}|${r.kind}');
+    return StudioBlock(
+      id: 'record-$key',
+      role: 'record',
+      day: r.day,
+      label: r.title,
+      builder: (color) => _card(context, color),
+    );
+  }
+
+  Widget _card(BuildContext context, Color? color) {
+    final r = record, cs = StudioBlock.palette(context, color);
     final meta = [
       r.group,
       r.kind == 'Диагностика' || r.kind == 'Государственный экзамен'
@@ -83,9 +96,9 @@ class _RecordCard extends StatelessWidget {
         .toList(growable: false);
     return Card(
         margin: const EdgeInsets.only(bottom: 10),
-        color: exam || personal
+        color: color ?? (exam || personal
             ? Color.alphaBlend(accent.withValues(alpha: 0.09), base)
-            : base,
+            : base),
         clipBehavior: Clip.antiAlias,
         child: Container(
             decoration: exam || personal
@@ -101,13 +114,13 @@ class _RecordCard extends StatelessWidget {
                   if (meta.isNotEmpty)
                     Padding(
                         padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(meta,
+                        child: StudioText('metadata', meta,
                             style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 0.3,
                                 color: accent))),
-                  Text(r.title,
+                  StudioText('title', r.title,
                       style: const TextStyle(
                           fontSize: 15.5, fontWeight: FontWeight.w700, height: 1.25)),
                   if (r.description.isNotEmpty)
@@ -171,7 +184,9 @@ class _RecordCard extends StatelessWidget {
                                                   crossAxisAlignment:
                                                       CrossAxisAlignment.start,
                                                   children: [
-                                                Text(e.key,
+                                                StudioText(
+                                                    'fact-${InteractionStyle.elementKey(e.key)}',
+                                                    e.key,
                                                     style: TextStyle(
                                                         fontSize: 10.5,
                                                         fontWeight:

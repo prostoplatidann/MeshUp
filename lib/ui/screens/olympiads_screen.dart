@@ -12,6 +12,7 @@ import '../../core/utils/app_snack_bar.dart';
 import '../../core/utils/date_utils.dart';
 import '../../state/app_controller.dart';
 import '../studio/studio_host.dart';
+import '../studio/studio_block.dart';
 import '../studio/studio_pick.dart';
 import '../widgets/cdz_browser_sheet.dart';
 

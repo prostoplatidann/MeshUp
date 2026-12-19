@@ -44,4 +44,31 @@ void main() {
       }
     }
   });
+
+  testWidgets('A grade gets an edge when its fill matches the lesson color', (
+    tester,
+  ) async {
+    const fill = Color(0xff263238);
+    for (final backdrop in [fill, Colors.white, null]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MarkTileBadge(
+            mark: const MarkItem(rawValue: '5', numericValue: 5),
+            settings: const AppSettings(markFills: {'5': 0xff263238}),
+            backdrop: backdrop,
+          ),
+        ),
+      );
+      final tile = tester.widget<Container>(
+        find.descendant(
+          of: find.byType(MarkTileBadge),
+          matching: find.byType(Container),
+        ),
+      );
+      final box = tile.decoration as BoxDecoration;
+      expect(box.color, fill);
+      expect(box.border?.top.color, backdrop == fill ? Colors.white : null);
+      expect(tester.widget<Text>(find.text('5')).style!.color, Colors.white);
+    }
+  });
 }

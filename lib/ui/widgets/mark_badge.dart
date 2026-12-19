@@ -12,6 +12,7 @@ class MarkTileBadge extends StatelessWidget {
   final AppSettings settings;
   final VoidCallback? onTap;
   final double size;
+  final Color? backdrop;
 
   const MarkTileBadge({
     super.key,
@@ -19,6 +20,7 @@ class MarkTileBadge extends StatelessWidget {
     required this.settings,
     this.onTap,
     this.size = 38,
+    this.backdrop,
   });
 
   @override
@@ -44,6 +46,16 @@ class MarkTileBadge extends StatelessWidget {
     final textColor =
         custom == null && contrast >= 4.5 ? style.foreground : ink;
     final outline = settings.markOutlineColor;
+    final backdrop = this.backdrop;
+    Color? separation;
+    if (backdrop != null) {
+      final surface = Color.alphaBlend(backdrop, cs.surface).computeLuminance();
+      final lighter = surface > luminance ? surface : luminance;
+      final darker = surface < luminance ? surface : luminance;
+      if ((lighter + .05) / (darker + .05) < 3) {
+        separation = surface > 0.179 ? Colors.black : Colors.white;
+      }
+    }
     final showWeight = settings.showWeightedGpa &&
         (mark.weight > 1 || settings.showUnitWeight);
     final radius = (size * 0.28).clamp(8.0, 14.0);
@@ -56,13 +68,17 @@ class MarkTileBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         border: settings.outlineMarks
             ? Border.all(
-                color: outline == null ? ink : Color(outline),
+                color: outline == null ? separation ?? ink : Color(outline),
                 width: mark.isExam ? 2.4 : 1.2,
               )
             : mark.isExam
                 ? Border.all(
-                    color: custom == null ? style.border : ink, width: 1.4)
-                : null,
+                    color: separation ?? (custom == null ? style.border : ink),
+                    width: 1.4,
+                  )
+                : separation == null
+                    ? null
+                    : Border.all(color: separation),
       ),
       child: Stack(
         clipBehavior: Clip.none,

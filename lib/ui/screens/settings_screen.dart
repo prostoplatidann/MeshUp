@@ -279,8 +279,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'ЗАЩИТА И ДАННЫЕ' => Icons.shield_outlined,
                 _ => Icons.settings_outlined,
               }),
-              title: Text(caption[0] + caption.substring(1).toLowerCase()),
-              subtitle: Text(switch (caption) {
+              title: StudioChromeText(ctrl, 'settings', caption,
+                  caption[0] + caption.substring(1).toLowerCase(),
+                  allLabel: 'Заголовки разделов настроек'),
+              subtitle: StudioChromeText(ctrl, 'settings-description', caption,
+                  switch (caption) {
                 'ШКОЛА И ФАЙЛЫ' => 'Питание, разделы МЭШ, загрузки',
                 'ВНЕШНИЙ ВИД' => 'Темы, жесты, карточки и вкладки',
                 'ЗАЩИТА И ДАННЫЕ' => _appLockSummary(s),
@@ -556,9 +559,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Профиль',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+        title: StudioChromeText(
+          ctrl, 'appbar', 'profile', 'Профиль',
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
         ),
         actions: [
           if (!ctrl.isDemo)

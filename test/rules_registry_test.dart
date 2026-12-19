@@ -5,6 +5,8 @@ import 'package:meshup_app/core/services/settings_service.dart';
 import 'package:meshup_app/state/app_controller.dart';
 import 'package:meshup_app/ui/screens/rules_registry_screen.dart';
 import 'package:meshup_app/ui/studio/scoped_editor.dart';
+import 'package:meshup_app/ui/studio/studio_block.dart';
+import 'package:meshup_app/ui/studio/studio_host.dart';
 import 'package:meshup_app/ui/studio/studio_pick.dart';
 import 'package:meshup_app/ui/studio/studio_surface.dart';
 import 'package:meshup_app/ui/studio/tab_destinations.dart';
@@ -229,7 +231,7 @@ void main() {
     expect(find.text('Здесь нет подписей для окраски'), findsNothing);
   });
 
-  testWidgets('long-press on a caption without its own handler renames it',
+  testWidgets('long-press on a caption offers paint and rename',
       (w) async {
     final c = AppController(storage: _Memory());
     await w.pumpWidget(MaterialApp(
@@ -243,8 +245,38 @@ void main() {
                             groupLabel: 'Заголовки разделов настроек')))))));
     await w.longPress(find.text('РАЗДЕЛ ДЕНЬ'));
     await w.pumpAndSettle();
-    // No inner handler on the caption, so the surface fallback answers and
-    // the shared rename editor opens straight away for a single element.
+    expect(find.text('Раскрасить элемент…'), findsOneWidget);
+    await w.tap(find.text('Переименовать текст…'));
+    await w.pumpAndSettle();
+    expect(find.byType(ScopedEditor), findsOneWidget);
+  });
+
+  testWidgets('long-press on a diary card can paint its background',
+      (w) async {
+    final c = AppController(storage: _Memory());
+    await w.pumpWidget(MaterialApp(
+        builder: (_, child) => StudioSurface(ctrl: c, child: child!),
+        home: Scaffold(
+            body: StudioHost(
+                ctrl: c,
+                area: 'schedule',
+                child: Center(
+                    child: StudioBlock(
+                        id: 'lesson-1',
+                        role: 'lesson',
+                        label: 'Физика',
+                        builder: (color) => Card(
+                            color: color,
+                            child: const Padding(
+                                padding: EdgeInsets.all(24),
+                                child: StudioText('title', 'Физика')))))))));
+    await w.longPress(find.text('Физика'));
+    await w.pumpAndSettle();
+    await w.tap(find.text('Раскрасить элемент…'));
+    await w.pumpAndSettle();
+    expect(find.text('Текст «Физика»'), findsOneWidget);
+    await w.tap(find.text('Фон блока «Физика»'));
+    await w.pumpAndSettle();
     expect(find.byType(ScopedEditor), findsOneWidget);
   });
 

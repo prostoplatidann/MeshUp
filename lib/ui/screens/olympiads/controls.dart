@@ -113,8 +113,11 @@ class _SectionRow extends StatelessWidget {
             const SizedBox(width: 7),
           ],
           Flexible(
-            child: Text(
+            child: StudioChromeText.auto(
+              context,
+              'olympiads-section',
               title,
+              groupLabel: 'Все заголовки разделов в Олимпиадах',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -126,7 +129,10 @@ class _SectionRow extends StatelessWidget {
           ),
           if (trailing != null) ...[
             const SizedBox(width: 7),
-            Text(
+            StudioChromeText(
+              null,
+              'olympiads-section-detail',
+              InteractionStyle.elementKey(title),
               trailing!,
               style: TextStyle(
                 fontSize: 11.5,

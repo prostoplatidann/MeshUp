@@ -631,93 +631,108 @@ class SchoolScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const _SchoolSectionLabel('ОБРАЗОВАТЕЛЬНАЯ ОРГАНИЗАЦИЯ'),
-            Card(
-              child: Padding(
-                padding: EdgeInsets.all(pad),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: cs.primaryContainer,
-                            borderRadius: BorderRadius.circular(12),
+            StudioBlock(
+              id: 'school-information',
+              label: 'Образовательная организация',
+              role: 'schoolTile',
+              builder: (bg) => Card(
+                color: bg,
+                child: Padding(
+                  padding: EdgeInsets.all(pad),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: cs.primaryContainer,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              Icons.account_balance_rounded,
+                              color: cs.primary,
+                              size: 20,
+                            ),
                           ),
-                          child: Icon(
-                            Icons.account_balance_rounded,
-                            color: cs.primary,
-                            size: 20,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                StudioText(
+                                  'name',
+                                  child.schoolName.isNotEmpty
+                                      ? child.schoolName
+                                      : 'Школа МЭШ',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                StudioText(
+                                  'details',
+                                  [
+                                    if (child.className.isNotEmpty)
+                                      'Класс ${child.className}',
+                                    if (child.schoolCounty.isNotEmpty)
+                                      child.schoolCounty,
+                                  ].join(' · '),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                child.schoolName.isNotEmpty
-                                    ? child.schoolName
-                                    : 'Школа МЭШ',
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                [
-                                  if (child.className.isNotEmpty)
-                                    'Класс ${child.className}',
-                                  if (child.schoolCounty.isNotEmpty)
-                                    child.schoolCounty,
-                                ].join(' · '),
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: cs.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
+                        ],
+                      ),
+                      if (child.schoolPrincipal.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        StudioText(
+                          'principal',
+                          'Директор: ${child.schoolPrincipal}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: cs.onSurfaceVariant,
                           ),
                         ),
                       ],
-                    ),
-                    if (child.schoolPrincipal.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        'Директор: ${child.schoolPrincipal}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: cs.onSurfaceVariant,
+                      if (child.schoolPhone.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        StudioText(
+                          'phone',
+                          'Телефон: ${child.schoolPhone}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    ],
-                    if (child.schoolPhone.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'Телефон: ${child.schoolPhone}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: cs.onSurfaceVariant,
+                      ],
+                      if (s.schoolStaffUrl.trim().isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: () => launchExternalUrl(
+                            context,
+                            s.schoolStaffUrl.trim(),
+                          ),
+                          icon: const Icon(
+                            Icons.people_outline_rounded,
+                            size: 18,
+                          ),
+                          label: const StudioText(
+                            'staff',
+                            'Педагогический состав школы',
+                          ),
                         ),
-                      ),
+                      ],
                     ],
-                    if (s.schoolStaffUrl.trim().isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: () => launchExternalUrl(
-                          context,
-                          s.schoolStaffUrl.trim(),
-                        ),
-                        icon:
-                            const Icon(Icons.people_outline_rounded, size: 18),
-                        label: const Text('Педагогический состав школы'),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -730,31 +745,38 @@ class SchoolScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const _SchoolSectionLabel('КРУЖКИ И СЕКЦИИ'),
-            Card(
-              child: Column(
-                children: List.generate(child.sections.length, (i) {
-                  final sec = child.sections[i];
-                  return Column(
-                    children: [
-                      if (i > 0) Divider(height: 1, color: cs.outlineVariant),
-                      ListTile(
-                        dense: true,
-                        leading: Icon(
-                          Icons.auto_awesome_outlined,
-                          size: 19,
-                          color: cs.primary,
-                        ),
-                        title: Text(
-                          sec.name,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
+            StudioBlock(
+              id: 'student-sections',
+              label: 'Кружки и секции',
+              role: 'schoolTile',
+              builder: (bg) => Card(
+                color: bg,
+                child: Column(
+                  children: List.generate(child.sections.length, (i) {
+                    final sec = child.sections[i];
+                    return Column(
+                      children: [
+                        if (i > 0) Divider(height: 1, color: cs.outlineVariant),
+                        ListTile(
+                          dense: true,
+                          leading: Icon(
+                            Icons.auto_awesome_outlined,
+                            size: 19,
+                            color: cs.primary,
+                          ),
+                          title: StudioText(
+                            'section-${InteractionStyle.elementKey(sec.name)}',
+                            sec.name,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  );
-                }),
+                      ],
+                    );
+                  }),
+                ),
               ),
             ),
           ],
@@ -766,34 +788,41 @@ class SchoolScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const _SchoolSectionLabel('УЧЕБНЫЕ ПОДГРУППЫ'),
-            Card(
-              child: Padding(
-                padding: EdgeInsets.all(pad),
-                child: Wrap(
-                  spacing: 7,
-                  runSpacing: 7,
-                  children: child.groups
-                      .map(
-                        (g) => Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cs.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: cs.outline),
-                          ),
-                          child: Text(
-                            g.name,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+            StudioBlock(
+              id: 'student-subgroups',
+              label: 'Учебные подгруппы',
+              role: 'schoolTile',
+              builder: (bg) => Card(
+                color: bg,
+                child: Padding(
+                  padding: EdgeInsets.all(pad),
+                  child: Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: child.groups
+                        .map(
+                          (g) => Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: cs.outline),
+                            ),
+                            child: StudioText(
+                              'group-${InteractionStyle.elementKey(g.name)}',
+                              g.name,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                        ),
-                      )
-                      .toList(),
+                        )
+                        .toList(),
+                  ),
                 ),
               ),
             ),
@@ -862,114 +891,134 @@ class SchoolScreen extends StatelessWidget {
 
     final balanceText = bal == null ? null : _formatRub(bal.balanceRub);
     final limit = bal?.dailyLimitRub;
+    void open() => _showNutritionDetailsSheet(
+      context,
+      date: today,
+      bal: bal,
+      meals: meals,
+      food: food,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _SchoolSectionLabel('ПИТАНИЕ СЕГОДНЯ'),
-        Card(
-          color: _SchoolTone.mint.fill(cs),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => _showNutritionDetailsSheet(
-              context,
-              date: today,
-              bal: bal,
-              meals: meals,
-              food: food,
-            ),
-            child: Padding(
-              padding: EdgeInsets.all(pad),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: _SchoolTone.mint.fill(cs, .19),
-                          borderRadius: BorderRadius.circular(12),
+        StudioBlock(
+          id: 'nutrition-today',
+          label: 'Питание сегодня',
+          role: 'schoolTile',
+          open: open,
+          builder: (bg) => Card(
+            color: bg ?? _SchoolTone.mint.fill(cs),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: open,
+              child: Padding(
+                padding: EdgeInsets.all(pad),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: _SchoolTone.mint.fill(cs, .19),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            Icons.restaurant_rounded,
+                            color: _SchoolTone.mint.ink(cs),
+                            size: 21,
+                          ),
                         ),
-                        child: Icon(
-                          Icons.restaurant_rounded,
-                          color: _SchoolTone.mint.ink(cs),
-                          size: 21,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: bal != null
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Баланс «Москвёнок»',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: cs.onSurfaceVariant,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: bal != null
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    StudioText(
+                                      'balance-label',
+                                      'Баланс «Москвёнок»',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: cs.onSurfaceVariant,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 1),
-                                  Text(
-                                    balanceText!,
-                                    style: const TextStyle(
-                                      fontSize: 21,
-                                      fontWeight: FontWeight.w800,
-                                      color: MeshTheme.markFive,
+                                    const SizedBox(height: 1),
+                                    StudioText(
+                                      'balance',
+                                      balanceText!,
+                                      style: const TextStyle(
+                                        fontSize: 21,
+                                        fontWeight: FontWeight.w800,
+                                        color: MeshTheme.markFive,
+                                      ),
                                     ),
-                                  ),
-                                  if (limit != null)
-                                    Text(
-                                      'Дневной лимит ${_formatRub(limit)}',
+                                    if (limit != null)
+                                      StudioText(
+                                        'limit',
+                                        'Дневной лимит ${_formatRub(limit)}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                  ],
+                                )
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const StudioText(
+                                      'menu-label',
+                                      'Меню на сегодня',
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    StudioText(
+                                      'date',
+                                      MeshDateUtils.dayMonthGenitive(today),
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: cs.onSurfaceVariant,
                                       ),
                                     ),
-                                ],
-                              )
-                            : Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Меню на сегодня',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  Text(
-                                    MeshDateUtils.dayMonthGenitive(today),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                      ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: cs.onSurfaceVariant,
+                                  ],
+                                ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                    if (meals.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      StudioText(
+                        'meals',
+                        meals
+                            .map(
+                              (meal) => meal.priceRub > 0
+                                  ? '${meal.kindTitle} ${_formatRub(meal.priceRub)}'
+                                  : meal.kindTitle,
+                            )
+                            .join(' · '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: cs.onSurfaceVariant,
+                        ),
                       ),
                     ],
-                  ),
-                  if (meals.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      meals.map((meal) => meal.priceRub > 0
-                          ? '${meal.kindTitle} ${_formatRub(meal.priceRub)}'
-                          : meal.kindTitle).join(' · '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
-                    ),
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -1125,7 +1174,9 @@ class SchoolScreen extends StatelessWidget {
     final ongoing = snap.ongoingContests(now: now);
     final tracked = ctrl.activeTrackedOlympiads;
     final scores = snap.buildUnifiedResults(now: now);
-    final early = scores.where((r) => r.score != null && r.meshResult?.finalResult == false).firstOrNull;
+    final early = scores
+        .where((r) => r.score != null && r.meshResult?.finalResult == false)
+        .firstOrNull;
     final pending = scores
         .where((r) => r.isPendingReview && r.score == null)
         .toList();
@@ -1133,8 +1184,11 @@ class SchoolScreen extends StatelessWidget {
 
     final lines = <({IconData icon, String text, Color color})>[];
     if (early != null) {
-      lines.add((icon: Icons.assessment_outlined,
-        text: 'Предварительно · ${early.scoreLabel} · ${early.title}', color: cs.primary));
+      lines.add((
+        icon: Icons.assessment_outlined,
+        text: 'Предварительно · ${early.scoreLabel} · ${early.title}',
+        color: cs.primary,
+      ));
     }
     if (ongoing.isNotEmpty) {
       lines.add((
@@ -1172,45 +1226,52 @@ class SchoolScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _SchoolSectionLabel('ВАЖНОЕ'),
-        Card(
-          color: _SchoolTone.violet.fill(cs),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => _openOlympiads(context),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: pad,
-                vertical: pad * 0.75,
-              ),
-              child: Column(
-                children: [
-                  for (var i = 0; i < lines.length; i++) ...[
-                    if (i > 0) ...[
-                      const SizedBox(height: 8),
-                      Divider(height: 1, color: cs.outlineVariant),
-                      const SizedBox(height: 8),
-                    ],
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(lines[i].icon, size: 18, color: lines[i].color),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            lines[i].text,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              height: 1.3,
+        StudioBlock(
+          id: 'important-today',
+          label: 'Важное',
+          role: 'schoolTile',
+          open: () => _openOlympiads(context),
+          builder: (bg) => Card(
+            color: bg ?? _SchoolTone.violet.fill(cs),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _openOlympiads(context),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: pad,
+                  vertical: pad * 0.75,
+                ),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < lines.length; i++) ...[
+                      if (i > 0) ...[
+                        const SizedBox(height: 8),
+                        Divider(height: 1, color: cs.outlineVariant),
+                        const SizedBox(height: 8),
+                      ],
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(lines[i].icon, size: 18, color: lines[i].color),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: StudioText(
+                              'line-${lines[i].icon.codePoint}',
+                              lines[i].text,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                height: 1.3,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -1230,14 +1291,15 @@ class SchoolScreen extends StatelessWidget {
       if (!listEquals(ctrl.activeSchoolTiles, AppSettings.defaultSchoolTiles) &&
           !ctrl.activeSchoolTiles.contains(SchoolTileId.olympiads))
         _QuickAccessRow(
-        icon: Icons.emoji_events_rounded,
-        title: 'Олимпиады',
-        subtitle: 'Каталог, результаты и трекер',
-        onTap: () => _openOlympiads(context),
-      ),
+          icon: Icons.emoji_events_rounded,
+          title: 'Олимпиады',
+          subtitle: 'Каталог, результаты и трекер',
+          onTap: () => _openOlympiads(context),
+        ),
     ];
 
-    final hasSchoolInfo = child != null &&
+    final hasSchoolInfo =
+        child != null &&
         [
           child.schoolName,
           child.className,
@@ -1278,16 +1340,21 @@ class SchoolScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _SchoolSectionLabel('БЫСТРЫЙ ДОСТУП'),
-        Card(
-          color: _SchoolTone.blue.fill(cs),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var i = 0; i < rows.length; i++) ...[
-                if (i > 0) Divider(height: 1, color: cs.outlineVariant),
-                rows[i],
+        StudioBlock(
+          id: 'quick-access',
+          label: 'Быстрый доступ',
+          role: 'schoolTile',
+          builder: (bg) => Card(
+            color: bg ?? _SchoolTone.blue.fill(cs),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: cs.outlineVariant),
+                  rows[i],
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],
@@ -1421,8 +1488,11 @@ class _SchoolSectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.fromLTRB(4, 0, 4, bottomPadding),
-      child: Text(
+      child: StudioChromeText.auto(
+        context,
+        'school-section',
         text,
+        groupLabel: 'Все заголовки разделов в Школе',
         style: TextStyle(
           fontSize: 11.5,
           letterSpacing: 0.7,
@@ -1453,8 +1523,8 @@ class _QuickAccessRow extends StatelessWidget {
     final tone = icon == Icons.date_range_rounded
         ? _SchoolTone.violet
         : icon == Icons.emoji_events_rounded
-            ? _SchoolTone.amber
-            : _SchoolTone.blue;
+        ? _SchoolTone.amber
+        : _SchoolTone.blue;
     return ListTile(
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
@@ -1463,11 +1533,13 @@ class _QuickAccessRow extends StatelessWidget {
         backgroundColor: tone.fill(cs, .17),
         child: Icon(icon, size: 20, color: tone.ink(cs)),
       ),
-      title: Text(
+      title: StudioText(
+        'row-${InteractionStyle.elementKey(title)}-title',
         title,
         style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
       ),
-      subtitle: Text(
+      subtitle: StudioText(
+        'row-${InteractionStyle.elementKey(title)}-subtitle',
         subtitle,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
@@ -1495,40 +1567,49 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                letterSpacing: 0.6,
-                fontWeight: FontWeight.w800,
-                color: cs.onSurfaceVariant,
+    return StudioBlock(
+      id: 'stat-${InteractionStyle.elementKey(label)}',
+      role: 'schoolStat',
+      label: label,
+      builder: (bg) => Card(
+        color: bg,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              StudioText(
+                'label',
+                label,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  letterSpacing: 0.6,
+                  fontWeight: FontWeight.w800,
+                  color: cs.onSurfaceVariant,
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.w800,
-                color: value == '—' || value == 'Не задан'
-                    ? cs.onSurfaceVariant
-                    : accent,
+              const SizedBox(height: 6),
+              StudioText(
+                'value',
+                value,
+                style: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
+                  color: value == '—' || value == 'Не задан'
+                      ? cs.onSurfaceVariant
+                      : accent,
+                ),
               ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              sublabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
-            ),
-          ],
+              const SizedBox(height: 3),
+              StudioText(
+                'sublabel',
+                sublabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1549,101 +1630,113 @@ class _MealComplexCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Card(
-      child: Padding(
-        padding: EdgeInsets.all(padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.restaurant_rounded,
-                  size: 18,
-                  color: MeshTheme.markFive,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    complex.kindTitle,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                if (breakBadge != null) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: cs.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      breakBadge!,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
+    return StudioBlock(
+      id: 'meal-${InteractionStyle.elementKey(complex.id)}',
+      role: 'meal',
+      label: complex.kindTitle,
+      builder: (bg) => Card(
+        color: bg,
+        child: Padding(
+          padding: EdgeInsets.all(padding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.restaurant_rounded,
+                    size: 18,
+                    color: MeshTheme.markFive,
                   ),
                   const SizedBox(width: 8),
-                ],
-                if (complex.priceRub > 0)
-                  Text(
-                    '${complex.priceRub.toStringAsFixed(complex.priceRub % 1 == 0 ? 0 : 2)} ₽',
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      color: MeshTheme.markFive,
+                  Expanded(
+                    child: StudioText(
+                      'title',
+                      complex.kindTitle,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
-              ],
-            ),
-            if (complex.calories > 0) ...[
-              const SizedBox(height: 3),
-              Text(
-                '${complex.name} · ${complex.calories} ккал',
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-              ),
-            ],
-            const SizedBox(height: 10),
-            ...complex.dishes.map(
-              (d) => Padding(
-                padding: const EdgeInsets.only(bottom: 5),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('• ', style: TextStyle(color: cs.onSurfaceVariant)),
-                    Expanded(
-                      child: Text(
-                        d.name,
-                        style: const TextStyle(fontSize: 13.5, height: 1.3),
+                  if (breakBadge != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
                       ),
-                    ),
-                    if (d.displayWeight.isNotEmpty || d.calories > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: Text(
-                          [
-                            if (d.displayWeight.isNotEmpty) d.displayWeight,
-                            if (d.calories > 0) '${d.calories} ккал',
-                          ].join(' · '),
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: cs.onSurfaceVariant,
-                          ),
+                      decoration: BoxDecoration(
+                        color: cs.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: StudioText(
+                        'break',
+                        breakBadge!,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: cs.onSurfaceVariant,
                         ),
                       ),
+                    ),
+                    const SizedBox(width: 8),
                   ],
+                  if (complex.priceRub > 0)
+                    StudioText(
+                      'price',
+                      '${complex.priceRub.toStringAsFixed(complex.priceRub % 1 == 0 ? 0 : 2)} ₽',
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: MeshTheme.markFive,
+                      ),
+                    ),
+                ],
+              ),
+              if (complex.calories > 0) ...[
+                const SizedBox(height: 3),
+                StudioText(
+                  'calories',
+                  '${complex.name} · ${complex.calories} ккал',
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+              ],
+              const SizedBox(height: 10),
+              ...complex.dishes.map(
+                (d) => Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('• ', style: TextStyle(color: cs.onSurfaceVariant)),
+                      Expanded(
+                        child: StudioText(
+                          'dish-${InteractionStyle.elementKey('${d.category}/${d.name}')}-name',
+                          d.name,
+                          style: const TextStyle(fontSize: 13.5, height: 1.3),
+                        ),
+                      ),
+                      if (d.displayWeight.isNotEmpty || d.calories > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: StudioText(
+                            'dish-${InteractionStyle.elementKey('${d.category}/${d.name}')}-portion',
+                            [
+                              if (d.displayWeight.isNotEmpty) d.displayWeight,
+                              if (d.calories > 0) '${d.calories} ккал',
+                            ].join(' · '),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1654,10 +1747,7 @@ class _OlympiadsHubCard extends StatelessWidget {
   final AppController ctrl;
   final double padding;
 
-  const _OlympiadsHubCard({
-    required this.ctrl,
-    required this.padding,
-  });
+  const _OlympiadsHubCard({required this.ctrl, required this.padding});
 
   void _openTab(BuildContext context, int tab) {
     Navigator.of(context).push(
@@ -1706,113 +1796,126 @@ class _OlympiadsHubCard extends StatelessWidget {
       previewColor = MeshTheme.markThree;
     }
 
-    return Card(
-      color: _SchoolTone.amber.fill(cs),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => _openTab(context, 0),
-        child: Padding(
-          padding: EdgeInsets.all(padding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
+    return StudioBlock(
+      id: 'olympiads-hub',
+      role: 'olympiads',
+      label: 'Олимпиады и результаты',
+      open: () => _openTab(context, 0),
+      builder: (bg) => Card(
+        color: bg ?? (_SchoolTone.amber.fill(cs)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _openTab(context, 0),
+          child: Padding(
+            padding: EdgeInsets.all(padding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: _SchoolTone.amber.fill(cs, .19),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.emoji_events_rounded,
+                        color: _SchoolTone.amber.ink(cs),
+                        size: 21,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const StudioText(
+                            'title',
+                            'Олимпиады и результаты',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          StudioText(
+                            'summary',
+                            summaryParts.isNotEmpty ? summaryParts.join(' · ') : 'ВсОШ, МОШ, баллы по турам, награды и свои напоминания',
+                            style: TextStyle(
+                              fontSize: 12.2,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+                if (previewLine != null) ...[
+                  const SizedBox(height: 10),
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7.5,
+                    ),
                     decoration: BoxDecoration(
-                      color: _SchoolTone.amber.fill(cs, .19),
-                      borderRadius: BorderRadius.circular(12),
+                      color: previewColor.withValues(alpha: 0.11),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: previewColor.withValues(alpha: 0.28),
+                      ),
                     ),
-                    child: Icon(
-                      Icons.emoji_events_rounded,
-                      color: _SchoolTone.amber.ink(cs),
-                      size: 21,
+                    child: StudioText(
+                      'preview',
+                      previewLine,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface,
+                        height: 1.3,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Олимпиады и результаты',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          summaryParts.isNotEmpty
-                              ? summaryParts.join(' · ')
-                              : 'ВсОШ, МОШ, баллы по турам, награды и свои напоминания',
-                          style: TextStyle(
-                            fontSize: 12.2,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: cs.onSurfaceVariant,
                   ),
                 ],
-              ),
-              if (previewLine != null) ...[
                 const SizedBox(height: 10),
-                Container(
-                  width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7.5),
-                  decoration: BoxDecoration(
-                    color: previewColor.withValues(alpha: 0.11),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: previewColor.withValues(alpha: 0.28),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: [
+                    _HubShortcutChip(
+                      id: 'catalogue',
+                      icon: Icons.search_rounded,
+                      label: 'Каталог',
+                      onTap: () => openOlympiadLibrary(context, ctrl),
                     ),
-                  ),
-                  child: Text(
-                    previewLine,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurface,
-                      height: 1.3,
+                    _HubShortcutChip(
+                      id: 'results',
+                      icon: Icons.leaderboard_outlined,
+                      label: results.isNotEmpty
+                          ? 'Результаты (${results.length})'
+                          : 'Результаты',
+                      onTap: () => _openTab(context, 1),
                     ),
-                  ),
+                    _HubShortcutChip(
+                      id: 'add',
+                      icon: Icons.add_alert_outlined,
+                      label: 'Добавить',
+                      onTap: () =>
+                          showTrackedOlympiadEditorSheet(context, ctrl),
+                    ),
+                  ],
                 ),
               ],
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 7,
-                runSpacing: 7,
-                children: [
-                  _HubShortcutChip(
-                    icon: Icons.search_rounded,
-                    label: 'Каталог',
-                    onTap: () => openOlympiadLibrary(context, ctrl),
-                  ),
-                  _HubShortcutChip(
-                    icon: Icons.leaderboard_outlined,
-                    label: results.isNotEmpty
-                        ? 'Результаты (${results.length})'
-                        : 'Результаты',
-                    onTap: () => _openTab(context, 1),
-                  ),
-                  _HubShortcutChip(
-                    icon: Icons.add_alert_outlined,
-                    label: 'Добавить',
-                    onTap: () => showTrackedOlympiadEditorSheet(context, ctrl),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1821,11 +1924,13 @@ class _OlympiadsHubCard extends StatelessWidget {
 }
 
 class _HubShortcutChip extends StatelessWidget {
+  final String id;
   final IconData icon;
   final String label;
   final VoidCallback onTap;
 
   const _HubShortcutChip({
+    required this.id,
     required this.icon,
     required this.label,
     required this.onTap,
@@ -1837,33 +1942,40 @@ class _HubShortcutChip extends StatelessWidget {
     final tone = icon == Icons.search_rounded
         ? _SchoolTone.blue
         : icon == Icons.leaderboard_outlined
-            ? _SchoolTone.violet
-            : _SchoolTone.mint;
-    return Material(
-      color: tone.fill(cs, .13),
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
+        ? _SchoolTone.violet
+        : _SchoolTone.mint;
+    return StudioBlock(
+      id: 'olympiads-hub-$id',
+      role: 'olympiadsShortcut',
+      label: label,
+      open: onTap,
+      builder: (bg) => Material(
+        color: bg ?? (tone.fill(cs, .13)),
         borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9.5, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: tone.ink(cs).withValues(alpha: .25)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 14.5, color: tone.ink(cs)),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9.5, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: tone.ink(cs).withValues(alpha: .25)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 14.5, color: tone.ink(cs)),
+                const SizedBox(width: 5),
+                StudioText(
+                  'label',
+                  label,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

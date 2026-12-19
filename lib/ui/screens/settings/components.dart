@@ -83,8 +83,12 @@ class _MenuTile extends StatelessWidget {
                   ),
                   if (subtitle != null && subtitle!.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(
+                    StudioChromeText(
+                      null,
+                      'menu-description',
+                      title,
                       subtitle!,
+                      allLabel: 'Описания пунктов настроек',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
