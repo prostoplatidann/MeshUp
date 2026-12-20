@@ -820,6 +820,11 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
               child: _ResultCard(
                 result: res,
                 padding: pad,
+                scoreAlerts: !ctrl.isDemo &&
+                        res.score == null &&
+                        OlympiadParsing.isSafePathSegmentId(res.contestId)
+                    ? ctrl
+                    : null,
                 onTap: () => showOlympiadDetailSheet(
                   context,
                   ctrl,

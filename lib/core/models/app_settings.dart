@@ -672,6 +672,7 @@ class AppSettings {
   // Personal event notifications
   final bool notificationsEnabled;
   final int olympiadScoreAlerts;
+  final List<String> olympiadScoreWatchKeys;
   final bool privateReminders;
   final int defaultReminderMinutes;
 
@@ -766,6 +767,7 @@ class AppSettings {
     this.openCdzInApp = true,
     this.notificationsEnabled = true,
     this.olympiadScoreAlerts = 0,
+    this.olympiadScoreWatchKeys = const [],
     this.privateReminders = true,
     this.defaultReminderMinutes = 15,
     this.showWeightedGpa = true,
@@ -973,6 +975,7 @@ class AppSettings {
     bool? openCdzInApp,
     bool? notificationsEnabled,
     int? olympiadScoreAlerts,
+    List<String>? olympiadScoreWatchKeys,
     bool? privateReminders,
     int? defaultReminderMinutes,
     bool? showWeightedGpa,
@@ -1080,6 +1083,7 @@ class AppSettings {
       privateReminders: privateReminders ?? this.privateReminders,
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       olympiadScoreAlerts: olympiadScoreAlerts ?? this.olympiadScoreAlerts,
+      olympiadScoreWatchKeys: olympiadScoreWatchKeys ?? this.olympiadScoreWatchKeys,
       defaultReminderMinutes:
           defaultReminderMinutes ?? this.defaultReminderMinutes,
       showWeightedGpa: showWeightedGpa ?? this.showWeightedGpa,
@@ -1139,6 +1143,7 @@ class AppSettings {
       privateReminders: privateReminders,
       notificationsEnabled: notificationsEnabled,
       olympiadScoreAlerts: olympiadScoreAlerts,
+      olympiadScoreWatchKeys: olympiadScoreWatchKeys,
       defaultReminderMinutes: defaultReminderMinutes,
       subjectAttestationOverrides: subjectAttestationOverrides,
       targetGpa: targetGpa,
@@ -1218,6 +1223,7 @@ class AppSettings {
         'privateReminders': privateReminders,
         'notificationsEnabled': notificationsEnabled,
         'olympiadScoreAlerts': olympiadScoreAlerts,
+        'olympiadScoreWatchKeys': olympiadScoreWatchKeys,
         'defaultReminderMinutes': defaultReminderMinutes,
         'showWeightedGpa': showWeightedGpa,
         'showGoalProgress': showGoalProgress,
@@ -1492,6 +1498,9 @@ class AppSettings {
       openCdzInApp: readBool('openCdzInApp', true),
       privateReminders: readBool('privateReminders',true),
       notificationsEnabled: readBool('notificationsEnabled', true),
+      olympiadScoreWatchKeys: json['olympiadScoreWatchKeys'] is List
+          ? (json['olympiadScoreWatchKeys'] as List).whereType<String>().toList()
+          : const [],
       olympiadScoreAlerts: const [0,1,2,3].contains(json['olympiadScoreAlerts']) ? (json['olympiadScoreAlerts'] as num).toInt() : 0,
       defaultReminderMinutes:
           readInt(json['defaultReminderMinutes'], 15, 0, 1440),

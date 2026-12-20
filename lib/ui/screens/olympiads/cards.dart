@@ -362,11 +362,13 @@ class _ResultCard extends StatelessWidget {
   final UnifiedOlympiadResult result;
   final double padding;
   final VoidCallback onTap;
+  final AppController? scoreAlerts;
 
   const _ResultCard({
     required this.result,
     required this.padding,
     required this.onTap,
+    this.scoreAlerts,
   });
 
   @override
@@ -470,6 +472,25 @@ class _ResultCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (scoreAlerts case final ctrl?)
+                      IconButton(
+                        tooltip: ctrl.watchesOlympiadScore(result.contestId)
+                            ? 'Отключить уведомление о баллах'
+                            : 'Уведомить о первых баллах',
+                        icon: Icon(ctrl.watchesOlympiadScore(result.contestId)
+                            ? Icons.notifications_active_outlined
+                            : Icons.notification_add_outlined),
+                        onPressed: () async {
+                          if (await ctrl.toggleOlympiadScoreWatch(result.contestId) ||
+                              !context.mounted) return;
+                          showAppSnackBar(
+                            context,
+                            const SnackBar(content: Text(
+                              'Включи уведомления МЭШапа в приложении и в настройках Android.',
+                            )),
+                          );
+                        },
+                      ),
                     if (result.scoreLabel.isNotEmpty) ...[
                       const SizedBox(width: 10),
                       Column(

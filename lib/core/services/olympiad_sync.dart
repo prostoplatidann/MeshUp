@@ -69,13 +69,13 @@ List<String> scoreRefreshQueue(OlympiadsSnapshot snapshot, DateTime now) {
 /// 0 off, 1 first score, 2 first and corrections, 3 tracked only.
 /// Treat the initial sync as baseline, including results with zero points.
 int scoreChanges(OlympiadsSnapshot before, OlympiadsSnapshot after, int mode,
-    Set<String> tracked) {
-  if (mode < 1 || mode > 3 || before.syncedAtMs == 0) return 0;
+    Set<String> tracked, {Set<String> watched = const {}}) {
+  if (before.syncedAtMs == 0 && watched.isEmpty) return 0;
   Map<String,Set<double>> scores(OlympiadsSnapshot snapshot) {
     final values=<String,Set<double>>{};
     for(final r in snapshot.buildUnifiedResults()){
       final id=r.contestId;
-      if(id.isEmpty || r.score==null || (mode==3 && !tracked.contains(id))){continue;}
+      if (id.isEmpty || r.score == null) continue;
       (values[id]??=<double>{}).add(r.score!);
     }
     return values;
@@ -83,6 +83,9 @@ int scoreChanges(OlympiadsSnapshot before, OlympiadsSnapshot after, int mode,
   final old=scores(before);
   return scores(after).entries.where((e){
     final prior=old[e.key];
-    return prior==null || (mode!=1 && !prior.containsAll(e.value));
+    final global = before.syncedAtMs != 0 &&
+        (mode == 1 || mode == 2 || (mode == 3 && tracked.contains(e.key)));
+    if (prior == null) return global || watched.contains(e.key);
+    return global && mode != 1 && !prior.containsAll(e.value);
   }).length;
 }

@@ -1026,12 +1026,72 @@ class AppController extends ChangeNotifier {
         changed++;
       }
       if (changed > 0) {
+        final before = _olympiads;
         _olympiads = _olympiads.copyWith(portfolioEvents: merged);
+        _notifyOlympiadScores(before);
         notifyListeners();
         await _persistCache();
       }
       return changed;
     };
+  }
+
+  String get _scoreWatchPrefix => '$_effectiveGuid:';
+
+  Set<String> get _watchedOlympiadScores => _effectiveGuid.isEmpty
+      ? const {}
+      : {
+          for (final key in _settings.olympiadScoreWatchKeys)
+            if (key.startsWith(_scoreWatchPrefix))
+              key.substring(_scoreWatchPrefix.length),
+        };
+
+  bool watchesOlympiadScore(String contestId) =>
+      _watchedOlympiadScores.contains(contestId);
+
+  Future<bool> toggleOlympiadScoreWatch(String contestId) async {
+    if (isDemo ||
+        _effectiveGuid.isEmpty ||
+        !OlympiadParsing.isSafePathSegmentId(contestId)) return false;
+    final key = '$_scoreWatchPrefix$contestId';
+    final watching = watchesOlympiadScore(contestId);
+    final epoch = _nativeEpoch;
+    if (!watching) {
+      if (!_settings.notificationsEnabled) return false;
+      if (!_osNotificationsGranted && !await requestNotificationPermission()) {
+        return false;
+      }
+    }
+    if (_nativeEpoch != epoch || key != '$_scoreWatchPrefix$contestId') {
+      return false;
+    }
+    final keys = _settings.olympiadScoreWatchKeys.toSet();
+    if (watching) {
+      keys.remove(key);
+    } else {
+      keys.add(key);
+    }
+    await updateSettings(_settings.copyWith(olympiadScoreWatchKeys: keys.toList()));
+    return true;
+  }
+
+  Set<String> get _plannedOlympiadIds =>
+      trackedOlympiads.map((item) => item.meshContestId).whereType<String>().toSet();
+
+  void _notifyOlympiadScores(OlympiadsSnapshot before) {
+    if (!_osNotificationsGranted || !_settings.notificationsEnabled) return;
+    if (scoreChanges(
+          before,
+          _olympiads,
+          _settings.olympiadScoreAlerts,
+          _plannedOlympiadIds,
+          watched: _watchedOlympiadScores,
+        ) > 0) {
+      unawaited(NativeBridge.showTestNotification(
+        title: 'МЭШап · Олимпиады',
+        body: 'Появились или обновились баллы. Открой «Олимпиады → Результаты».',
+      ));
+    }
   }
 
   Future<void> refreshOlympiads({bool silent = false}) async {
@@ -1057,10 +1117,13 @@ class AppController extends ChangeNotifier {
         s,
         personGuid: guid,
         previous: _olympiads,
+        scoreWatchIds: {
+          ..._watchedOlympiadScores,
+          if (_settings.olympiadScoreAlerts == 3) ..._plannedOlympiadIds,
+        },
       );
       if (epoch != _nativeEpoch || _session?.token != s.token) return;
-      final changes = scoreChanges(_olympiads, fresh, _settings.olympiadScoreAlerts,
-          trackedOlympiads.map((t)=>t.meshContestId).whereType<String>().toSet());
+      final before = _olympiads;
       final merged = [...fresh.portfolioEvents];
       for (final event in _olympiads.portfolioEvents.where((e) => e.isWebResult)) {
         final index = merged.indexWhere((item) => item.matchesWebResult(event));
@@ -1075,12 +1138,7 @@ class AppController extends ChangeNotifier {
         }
       }
       _olympiads = fresh.copyWith(portfolioEvents: merged);
-      if (changes > 0 && _osNotificationsGranted && _settings.notificationsEnabled) {
-        unawaited(NativeBridge.showTestNotification(
-          title: 'МЭШап · Олимпиады',
-          body: 'Обновились баллы. Откройте «Школа → Олимпиады → Результаты».',
-        ));
-      }
+      _notifyOlympiadScores(before);
       if (!fresh.contestsAvailable &&
           !fresh.portfolioAvailable &&
           !fresh.hasAnyData) {
@@ -1216,7 +1274,9 @@ class AppController extends ChangeNotifier {
       final detail = await _api.fetchContestDetail(s, contestId);
       if (epoch != _nativeEpoch || _session?.token != s.token) return null;
       if (detail.resultUnavailable && cached?.result != null) return cached;
+      final before = _olympiads;
       _olympiads = _olympiads.withCachedDetail(detail);
+      _notifyOlympiadScores(before);
       notifyListeners();
       unawaited(_persistCache());
       return detail;
@@ -1371,7 +1431,13 @@ class AppController extends ChangeNotifier {
   }
 
   void handleLifecycleResumed() {
-    unawaited(refreshNotificationPermission());
+    unawaited(refreshNotificationPermission().then((_) async {
+      if (isAuthenticated && !isDemo && _settings.notificationsEnabled &&
+          (_settings.olympiadScoreAlerts > 0 || _watchedOlympiadScores.isNotEmpty) &&
+          DateTime.now().millisecondsSinceEpoch - _olympiads.syncedAtMs >= 300000) {
+        await refreshOlympiads(silent: true);
+      }
+    }));
     // Returning to the app is a cheap moment to top up a nearly expired token,
     // so the 2-day MESH session does not lapse while the app sits in the background.
     if (isAuthenticated && !isDemo) unawaited(renewSessionToken());

@@ -77,6 +77,17 @@ void main() {
     expect(scoreChanges(sample(0), sample(1), 3, {}), 0);
     expect(scoreChanges(sample(0), sample(1), 3, {'101'}), 1);
   });
+  test('A watched tour sends one first-score alert even in off mode', () {
+    const watched = {'101'};
+    expect(scoreChanges(sample(null), sample(0), 0, {}, watched: watched), 1);
+    expect(scoreChanges(sample(0), sample(4), 0, {}, watched: watched), 0);
+    expect(scoreChanges(sample(null), sample(0), 0, {}, watched: {'102'}), 0);
+    expect(scoreChanges(sample(null), sample(0), 2, {}, watched: watched), 1);
+    final settings = const AppSettings(olympiadScoreWatchKeys: ['profile:101']);
+    expect(AppSettings.fromJson(settings.toJson()).olympiadScoreWatchKeys,
+        ['profile:101']);
+  });
+
   test('Revisit empty and preliminary cards until final', () {
     final now = DateTime(2026, 1, 7);
     expect(scoreRefreshQueue(sample(null), now), ['101']);

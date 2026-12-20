@@ -2543,6 +2543,7 @@ class MeshApiClient {
     AuthSession session, {
     required String personGuid,
     OlympiadsSnapshot? previous,
+    Set<String> scoreWatchIds = const {},
   }) async {
     final prev = previous ?? const OlympiadsSnapshot();
 
@@ -2673,12 +2674,21 @@ class MeshApiClient {
             .compareTo(nextDetails[b.contestId]?.loadedAtMs ?? 0);
         return ageOrder != 0 ? ageOrder : b.startAt.compareTo(a.startAt);
       });
-    if (overview.ok || dicts.subjects.isNotEmpty || personal.isNotEmpty) {
+    if (overview.ok || dicts.subjects.isNotEmpty ||
+        personal.isNotEmpty || scoreWatchIds.isNotEmpty) {
       final candidates = {
         for (final item in effectiveCatalog) item.contestId: item,
         for (final item in personal) item.contestId: item,
       };
+      final priority = scoreWatchIds.where((id) {
+        final result = nextDetails[id]?.result;
+        return OlympiadParsing.isSafePathSegmentId(id) &&
+            (result?.finalResult != true || result?.score?.mark == null);
+      }).toList()
+        ..sort((a, b) => (nextDetails[a]?.loadedAtMs ?? 0)
+            .compareTo(nextDetails[b]?.loadedAtMs ?? 0));
       final toEnrich = <String>{
+        ...priority.take(8),
         for (final item in personalCandidates.take(12)) item.contestId,
         ...scoreRefreshQueue(
           OlympiadsSnapshot(
