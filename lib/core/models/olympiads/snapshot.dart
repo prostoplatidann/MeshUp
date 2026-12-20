@@ -370,10 +370,9 @@ class OlympiadsSnapshot {
       final aWeb = a.portfolioEvent?.isWebResult ?? false;
       final bWeb = b.portfolioEvent?.isWebResult ?? false;
       if (aWeb != bWeb) return aWeb ? -1 : 1;
-      // A score already visible in MESH must not be buried by old pending tours.
+      if ((a.score == null) != (b.score == null)) return a.score == null ? 1 : -1;
       final byDate = b.dateIso.compareTo(a.dateIso);
       if (byDate != 0) return byDate;
-      if ((a.score == null) != (b.score == null)) return a.score == null ? 1 : -1;
       return a.key.compareTo(b.key);
     });
     return results;

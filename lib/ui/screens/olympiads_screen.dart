@@ -105,6 +105,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
   late int _tabIndex;
 
   bool _showCompletedTracked = false;
+  bool _resultsVisited = false;
 
   // Results filters (Tab 1)
   String _resultsYear = '';
@@ -119,12 +120,23 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
   void initState() {
     super.initState();
     _tabIndex = widget.initialTab.clamp(0, 1);
+    _resultsVisited = _tabIndex == 1;
     if (!widget.ctrl.isDemo &&
-        DateTime.now().millisecondsSinceEpoch -
-                widget.ctrl.olympiads.syncedAtMs >
-            300000 &&
+        (_resultsVisited ||
+            DateTime.now().millisecondsSinceEpoch -
+                    widget.ctrl.olympiads.syncedAtMs > 300000) &&
         !widget.ctrl.isOlympiadsLoading) {
       unawaited(widget.ctrl.refreshOlympiads());
+    }
+  }
+
+  void _selectTab(int index) {
+    setState(() => _tabIndex = index);
+    if (index != 1 || _resultsVisited) return;
+    _resultsVisited = true;
+    final ctrl = widget.ctrl;
+    if (!ctrl.isDemo && !ctrl.isOlympiadsLoading) {
+      unawaited(ctrl.refreshOlympiads());
     }
   }
 
@@ -183,10 +195,10 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             local: [
               for (final (i, label) in const ['Мой план', 'Результаты'].indexed)
                 StudioAction('tab.$i', 'Вкладка «$label»',
-                    () => setState(() => _tabIndex = i),
+                    () => _selectTab(i),
                     priority: 96),
             ],
-            onUnboundSwipe: (side) => setState(() => _tabIndex =
+            onUnboundSwipe: (side) => _selectTab(
                 (_tabIndex + (side == SwipeSide.left ? 1 : -1)).clamp(0, 1)),
             child: Column(
               children: [
@@ -210,7 +222,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                             dotColor:
                                 ongoing.isNotEmpty ? MeshTheme.markFive : null,
                             selected: _tabIndex == 0,
-                            onTap: () => setState(() => _tabIndex = 0),
+                            onTap: () => _selectTab(0),
                           ),
                         ),
                         Expanded(
@@ -225,7 +237,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                                 ? MeshTheme.markThree
                                 : null,
                             selected: _tabIndex == 1,
-                            onTap: () => setState(() => _tabIndex = 1),
+                            onTap: () => _selectTab(1),
                           ),
                         ),
                       ],
@@ -668,6 +680,35 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 34),
       children: [
+        if (!ctrl.isDemo)
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.sync),
+                label: Text(ctrl.isOlympiadsLoading
+                    ? 'Сверяем результаты с МЭШ…'
+                    : 'Обновить результаты'),
+                onPressed: ctrl.isOlympiadsLoading
+                    ? null
+                    : () => ctrl.refreshOlympiads(),
+              ),
+              if (ctrl.settings.showWebFallbackLink)
+                TextButton.icon(
+                  icon: const Icon(Icons.open_in_browser),
+                  label: const Text('Открыть в МЭШ'),
+                  onPressed: () => openMeshSectionUrl(
+                    context,
+                    ctrl,
+                    title: 'Веб-версия МЭШ',
+                    url: 'https://school.mos.ru/contests',
+                    onOlympiadResults: ctrl.olympiadWebImportForCurrentProfile(),
+                  ),
+                ),
+            ],
+          ),
+        const SizedBox(height: 8),
         if (allResults.isNotEmpty) ...[
           // Compact summary row
           Row(
@@ -788,12 +829,6 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
               ),
             ),
           ),
-        NativeWebFallbackFooter(
-          ctrl: ctrl,
-          url: 'https://school.mos.ru/contests',
-          onOlympiadResults: ctrl.olympiadWebImportForCurrentProfile(),
-        ),
-        const SizedBox(height: 8),
         // НАГРАДЫ: дипломы и сертификаты из портфолио МЭШ.
         ExpansionTile(
           // Keep the expansion flag separate from the list's scroll offset.
