@@ -139,20 +139,42 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
     );
   }
 
+  Timer? _cooldownTimer;
+
+  int get _cooldownSeconds =>
+      (widget.ctrl.manualUpdateCheckCooldown.inMilliseconds / 1000).ceil();
+
+  @override
+  void initState() {
+    super.initState();
+    _trackCooldown();
+  }
+
+  @override
+  void dispose() {
+    _cooldownTimer?.cancel();
+    super.dispose();
+  }
+
+  void _trackCooldown() {
+    _cooldownTimer?.cancel();
+    if (_cooldownSeconds == 0) return;
+    _cooldownTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+      final seconds = _cooldownSeconds;
+      if (seconds == 0) timer.cancel();
+      if (seconds != _displayedSeconds) {
+        setState(() => _displayedSeconds = seconds);
+      }
+    });
+    _displayedSeconds = _cooldownSeconds;
+  }
+
+  int _displayedSeconds = 0;
+
   Future<void> _runCheck() async {
     final request = widget.ctrl.checkForAppUpdatesManually();
-    if (request == null) {
-      final remaining = widget.ctrl.manualUpdateCheckCooldown;
-      final seconds = (remaining.inMilliseconds / 1000).ceil();
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          content: Text(seconds > 0
-              ? 'Следующая проверка через $seconds с.'
-              : 'Проверка обновлений уже идёт.'),
-        ));
-      return;
-    }
+    setState(_trackCooldown);
+    if (request == null) return;
 
     setState(() => _checking = true);
     try {
@@ -170,6 +192,7 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
         final cs = Theme.of(context).colorScheme;
         final s = widget.ctrl.settings;
         final last = widget.ctrl.lastUpdateCheck;
+        final seconds = _cooldownSeconds;
         final configured = AppUpdaterService.isRepositoryConfigured;
 
         return Scaffold(
@@ -256,7 +279,8 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.tonalIcon(
-                          onPressed: _checking ? null : _runCheck,
+                          onPressed:
+                              _checking || seconds > 0 ? null : _runCheck,
                           icon: _checking
                               ? const SizedBox(
                                   width: 16,
@@ -265,7 +289,27 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                                       CircularProgressIndicator(strokeWidth: 2),
                                 )
                               : const Icon(Icons.refresh_rounded, size: 18),
-                          label: const Text('Проверить обновления'),
+                          label: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Flexible(
+                                  child: Text('Проверить обновления')),
+                              const SizedBox(width: 8),
+                              SizedBox(
+                                width: 36,
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 180),
+                                  child: Text(
+                                    seconds > 0 ? '$seconds с' : '',
+                                    key: ValueKey(seconds),
+                                    semanticsLabel: seconds > 0
+                                        ? 'Повторная проверка через $seconds секунд'
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                       if (widget.ctrl.showUpdateRateLimitWarning) ...[

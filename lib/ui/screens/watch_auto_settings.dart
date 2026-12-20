@@ -24,6 +24,7 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
   bool _enabled = false;
   bool _busy = false;
   bool _ready = false;
+  bool _loaded = false;
   int _interval = 60;
   String? _error;
   String _result = '';
@@ -62,6 +63,7 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
       _enabled = actual > 0;
       if (_intervals.containsKey(actual)) _interval = actual;
       _ready = status['ready'] == true;
+      _loaded = true;
       _result = status['lastResult'] as String? ?? '';
       _lastAt = status['lastAt'] as int? ?? 0;
       _error = (minutes ?? 0) > 0 && !_enabled
@@ -112,8 +114,9 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Фоновое обновление по Bluetooth'),
                   value: _enabled,
-                  onChanged:
-                      _busy ? null : (value) => _sync(value ? _interval : 0),
+                  onChanged: _busy || !_loaded
+                      ? null
+                      : (value) => _sync(value ? _interval : 0),
                 ),
                 Row(children: [
                   const Text('Интервал'),
@@ -127,7 +130,7 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
                         DropdownMenuItem(
                             value: option.key, child: Text(option.value))
                     ],
-                    onChanged: _busy
+                    onChanged: _busy || !_loaded
                         ? null
                         : (value) {
                             if (value == null) return;
@@ -143,7 +146,12 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
                   Text(_error!,
                       style: TextStyle(
                           color: Theme.of(context).colorScheme.error)),
-                if (!_ready)
+                const SizedBox(height: 8),
+                if (_loaded)
+                  Text(_enabled
+                      ? 'Автообновление включено'
+                      : 'Автообновление выключено'),
+                if (_loaded && !_ready)
                   const Text(
                       'Нужен сохранённый ключ ровно одного сопряжённого Smart Band 10. Нажми «Отправить напрямую по Bluetooth», выбери браслет, введи ключ и отметь «Запомнить».'),
                 if (last.isNotEmpty)
@@ -153,13 +161,21 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
                 const SizedBox(height: 8),
                 const Text(
                     'Если МЭШап закрыт и работа в фоне запрещена, обновление может не сработать. Открой настройки Android → Батарея и разреши работу в фоне без ограничений. Android может задержать запуск. При передаче на браслете может открыться МЭШап.'),
-                Wrap(children: [
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 4, children: [
                   TextButton(
                       onPressed: _settings,
                       child: const Text('Настройки Android')),
-                  TextButton(
+                  OutlinedButton.icon(
                       onPressed: _busy ? null : () => _sync(),
-                      child: const Text('Проверить статус')),
+                      icon: _busy
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(_busy ? 'Проверяем…' : 'Проверить статус')),
                 ]),
               ],
             )));

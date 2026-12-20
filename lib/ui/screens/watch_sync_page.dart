@@ -214,8 +214,11 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
                   }
                 },
               ),
+              const SizedBox(height: 12),
               const WatchAutoSettings(),
+              const SizedBox(height: 12),
               WatchUpdateCard(initialBeta: widget.ctrl.settings.updateChannel == 'beta'),
+              const SizedBox(height: 12),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),

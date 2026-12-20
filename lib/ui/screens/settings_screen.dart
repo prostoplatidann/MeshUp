@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'diary_guide.dart';
 import 'package:flutter/material.dart';
 import 'apk_update_button.dart';
