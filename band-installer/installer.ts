@@ -4,6 +4,7 @@ import { XiaomiDevice, STORAGE_RESERVE } from './src/device';
 import { StreamLink } from './src/protocol/stream-link';
 import { parseAuthKey } from './src/core/auth';
 import { parseFile } from './src/core/files';
+import { type PairingCandidate, describeKey, keysFromPickedFiles, pickBestKey, sourceLabel } from './src/pairing/pairing-helper';
 
 declare const BandPort: {
   autoFinished(): void;
@@ -372,4 +373,66 @@ field('forget').onclick = () => {
 };
 field('start').hidden = !BandPort.hasPackage();
 refreshSaved();
+
+// ---------------------------- pairing helper (offline) ----------------------------
+// Reads the auth key and Device ID from a user-picked copy of the Mi Fitness data:
+// a zip of its folder or its text logs. Everything stays on the device.
+const pairingButton = document.getElementById('pairing') as HTMLButtonElement|null;
+const pairingFile = document.getElementById('pairing-file') as HTMLInputElement|null;
+const pairingList = document.getElementById('pairing-list') as HTMLElement|null;
+
+function usePairing(candidate: PairingCandidate) {
+  field('pair').value = candidate.key;
+  field('device').value = candidate.did ?? '';
+  field('credential-status').textContent =
+    'Нашёл ' + describeKey(candidate) + ' ' + sourceLabel(candidate) + '. Проверь и нажми «Установить МЭШап».';
+}
+
+async function readPairingFiles(list: FileList): Promise<{name:string;bytes:Uint8Array}[]> {
+  const out: {name:string;bytes:Uint8Array}[] = [];
+  for (const file of Array.from(list)) {
+    if (file.size > 8 * 1024 * 1024) continue;
+    out.push({name:file.name || 'file',bytes:new Uint8Array(await file.arrayBuffer())});
+  }
+  return out;
+}
+
+async function onPairingPicked() {
+  const input = pairingFile;
+  if (!input?.files?.length || !pairingList) return;
+  const files = await readPairingFiles(input.files);
+  input.value = '';
+  pairingList.replaceChildren();
+  pairingList.hidden = true;
+  const found = keysFromPickedFiles(files);
+  if (!found.length) {
+    field('credential-status').textContent =
+      'В выбранных файлах нет ключа сопряжения. Нужен архив папки Mi Fitness (Zip) или её журнал с encryptKey, did и phoneId.';
+    return;
+  }
+  if (found.length === 1) {
+    usePairing(found[0]);
+    return;
+  }
+  const best = pickBestKey(found);
+  if (best) usePairing(best);
+  field('credential-status').textContent =
+    'Нашёл ' + found.length + ' записей. Подставлена вероятная — при необходимости выбери другую:';
+  pairingList.hidden = false;
+  for (const candidate of found) {
+    const button = document.createElement('button');
+    button.className = 'secondary';
+    button.textContent = describeKey(candidate) + ' · ' + sourceLabel(candidate);
+    button.onclick = () => { usePairing(candidate); pairingList!.hidden = true; };
+    pairingList.appendChild(button);
+  }
+}
+
+if (pairingButton && pairingFile && typeof pairingButton.addEventListener === 'function') {
+  pairingButton.addEventListener('click', () => { pairingFile.value = ''; pairingFile.click(); });
+  if (typeof pairingFile.addEventListener === 'function') {
+    pairingFile.addEventListener('change', () => { void onPairingPicked(); });
+  }
+}
+
 status(syncing ? 'Выбери сохранённые данные или введи ключ. Расписание и ДЗ за 7 дней будут отправлены на выбранный браслет.' : 'Bluetooth можно проверить без ключа. Для установки и управления понадобятся данные сопряжения.');

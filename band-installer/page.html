@@ -23,7 +23,9 @@ button:disabled{opacity:.55}progress{width:100%;accent-color:var(--accent)}small
 <button id="load" class="secondary">Использовать сохранённые данные</button>
 <button id="forget" class="secondary">Забыть сохранённые данные</button>
 </div>
-<button class="secondary" data-module="pairing-helper" disabled>Получить ключ и девайс айди</button>
+<button id="pairing" class="secondary" data-module="pairing-helper">Получить ключ и девайс айди</button>
+<input id="pairing-file" type="file" multiple hidden>
+<div id="pairing-list" hidden></div>
 <label>Ключ сопряжения<input id="pair" type="password" autocomplete="off" spellcheck="false" maxlength="96"></label>
 <label>Device ID · оставь пустым, если его нет<input id="device" type="password" autocomplete="off" spellcheck="false" maxlength="128"></label>
 <label><input id="remember" type="checkbox">Запомнить для этого браслета на телефоне</label>
@@ -40,6 +42,7 @@ button:disabled{opacity:.55}progress{width:100%;accent-color:var(--accent)}small
 </div>
 <details><summary>Что проверить перед установкой</summary>
 <p>Оставь браслет рядом. Если Bluetooth Classic не открывается, закрой Mi Fitness и нажми «Проверить Bluetooth без ключа». После успешной проверки открытое соединение остаётся доступным 20 секунд.</p>
+<p>«Получить ключ и девайс айди» читает ключ сопряжения и Device ID из выбранного архива папки Mi Fitness (zip, как его делает приложение «Файлы» на iPhone/iPad) или из файлов журнала Mi Fitness. Всё происходит на телефоне: ничего не отправляется в сеть и не сохраняется без твоего согласия.</p>
 <p>Обновление поверх прежней версии требует того же сертификата. Список приложений браслета не подтверждает сертификат установленной версии. Удаление выполняется только по твоему подтверждению.</p>
 </details>
 <details><summary>miband-hack · AGPL-3.0-or-later</summary><p>Офлайн-адаптация ptrinh/miband-hack для Android. Исходный код и сборка доступны в github.com/prostoplatidann/MeshUp в папке band-installer по тегу v1.10.0-beta.7.</p><pre>__LICENSES__</pre></details>

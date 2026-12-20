@@ -228,6 +228,7 @@ bg.event('closed');
 await done;
 assert.equal(bg.finished(),1);
 assert.equal(bg.saves(),0);
-assert.match(html,/data-module="pairing-helper" disabled/);
+assert.match(html,/id="pairing" class="secondary" data-module="pairing-helper"/);
+assert.match(html,/id="pairing-file" type="file" multiple hidden/);
 assert.match(html,/id="transfer-note"/);
 console.log('Explicit background sync, no writes, completion and pairing placeholder OK');
