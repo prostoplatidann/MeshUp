@@ -52,15 +52,17 @@ class Organizer {
   final List<Uri> sites;
   final List<SourcePage> pages;
   final List<Publication> references;
+  final Map<String, String> profileLevels;
   const Organizer(this.id, this.title, this.subjects, this.sites, this.pages,
-      {this.references = const []});
+      {this.references = const [], this.profileLevels = const {}});
   bool get personal => id.startsWith('own-');
   Map<String, Object> toJson() => {
         'id': id,
         'title': title,
         'subjects': subjects,
         'sites': sites.map((u) => u.toString()).toList(),
-        'pages': pages.map((p) => p.toJson()).toList()
+        'pages': pages.map((p) => p.toJson()).toList(),
+        if (profileLevels.isNotEmpty) 'profileLevels': profileLevels
       };
   static Organizer? parse(Object? raw) {
     if (raw is! Map || raw['sites'] is! List) return null;
@@ -85,6 +87,13 @@ class Organizer {
             .nonNulls
             .take(6)
             .toList(),
+        profileLevels: {
+          if (raw['profileLevels'] is Map)
+            for (final entry in (raw['profileLevels'] as Map).entries)
+              if (entry.key is String &&
+                  const {'I', 'II', 'III'}.contains(entry.value))
+                entry.key as String: entry.value as String,
+        },
         references:
             (raw['references'] is List ? raw['references'] as List : const [])
                 .map(Publication.parse)

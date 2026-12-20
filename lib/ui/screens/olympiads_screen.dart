@@ -281,6 +281,7 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 34),
       children: [
+        PlannerRecommendations(ctrl: ctrl),
         for (final result in allResults
             .where((r) => r.score != null && r.meshResult?.finalResult == false)
             .take(2))
@@ -483,7 +484,6 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
         ],
         if (ctrl.settings.showOlympiadTracker)
           SizedBox(height: ctrl.settings.sectionSpacing),
-        PlannerRecommendations(ctrl: ctrl),
         const SizedBox(height: 12),
         _folderSection(context, cs),
         // 3. ПРЕДСТОЯЩИЕ В МЭШ
@@ -668,87 +668,6 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 34),
       children: [
-        // НАГРАДЫ: дипломы и сертификаты из портфолио МЭШ.
-        ExpansionTile(
-          // Keep the expansion flag separate from the list's scroll offset.
-          key: const PageStorageKey('olympiad-awards'),
-          title: Text('Награды · ${rewards.length}'),
-          tilePadding: EdgeInsets.zero,
-          children: [
-            if (rewards.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    FilterChip(
-                      label: Text('Дипломы (${highAwards.length})'),
-                      selected: !_includeParticipantCerts,
-                      onSelected: (_) =>
-                          setState(() => _includeParticipantCerts = false),
-                    ),
-                    FilterChip(
-                      label: Text(
-                        '+ Участник (${participantCerts.length})',
-                      ),
-                      selected: _includeParticipantCerts,
-                      onSelected: (v) =>
-                          setState(() => _includeParticipantCerts = v),
-                    ),
-                  ],
-                ),
-              ),
-            if (visibleRewards.isEmpty)
-              _EmptyStateCard(
-                icon: Icons.emoji_events_outlined,
-                title: highAwards.isEmpty && participantCerts.isNotEmpty
-                    ? 'Дипломов победителя и призёра пока нет'
-                    : 'Награды пока не опубликованы',
-                subtitle: highAwards.isEmpty && participantCerts.isNotEmpty
-                    ? 'В портфолио МЭШ есть сертификаты участника (${participantCerts.length}) — включите переключатель «+ Участник» выше.'
-                    : 'Дипломы победителя, призёра и похвальные грамоты из портфолио МЭШ появятся здесь автоматически.',
-              )
-            else
-              ...visibleRewards.map(
-                (linked) => Padding(
-                  padding: const EdgeInsets.only(bottom: 9),
-                  child: _RewardCard(
-                    linked: linked,
-                    padding: pad,
-                    cs: cs,
-                    onTap: linked.event != null
-                        ? () {
-                            final unified = ctrl.olympiads
-                                .buildUnifiedResults()
-                                .where(
-                                  (u) =>
-                                      u.portfolioEvent?.id == linked.event!.id,
-                                )
-                                .toList();
-                            if (unified.isNotEmpty) {
-                              showOlympiadDetailSheet(
-                                context,
-                                ctrl,
-                                unifiedResult: unified.first,
-                                contest: unified.first.contest,
-                              );
-                            }
-                          }
-                        : null,
-                    onOpenFile: (file) => openOlympiadUrl(
-                      context,
-                      ctrl,
-                      url: file.url,
-                      title: file.name,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
         if (allResults.isNotEmpty) ...[
           // Compact summary row
           Row(
@@ -870,7 +789,92 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
             ),
           ),
         NativeWebFallbackFooter(
-            ctrl: ctrl, url: 'https://school.mos.ru/contests'),
+          ctrl: ctrl,
+          url: 'https://school.mos.ru/contests',
+          onOlympiadResults: ctrl.olympiadWebImportForCurrentProfile(),
+        ),
+        const SizedBox(height: 8),
+        // НАГРАДЫ: дипломы и сертификаты из портфолио МЭШ.
+        ExpansionTile(
+          // Keep the expansion flag separate from the list's scroll offset.
+          key: const PageStorageKey('olympiad-awards'),
+          title: Text('Награды · ${rewards.length}'),
+          tilePadding: EdgeInsets.zero,
+          children: [
+            if (rewards.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FilterChip(
+                      label: Text('Дипломы (${highAwards.length})'),
+                      selected: !_includeParticipantCerts,
+                      onSelected: (_) =>
+                          setState(() => _includeParticipantCerts = false),
+                    ),
+                    FilterChip(
+                      label: Text(
+                        '+ Участник (${participantCerts.length})',
+                      ),
+                      selected: _includeParticipantCerts,
+                      onSelected: (v) =>
+                          setState(() => _includeParticipantCerts = v),
+                    ),
+                  ],
+                ),
+              ),
+            if (visibleRewards.isEmpty)
+              _EmptyStateCard(
+                icon: Icons.emoji_events_outlined,
+                title: highAwards.isEmpty && participantCerts.isNotEmpty
+                    ? 'Дипломов победителя и призёра пока нет'
+                    : 'Награды пока не опубликованы',
+                subtitle: highAwards.isEmpty && participantCerts.isNotEmpty
+                    ? 'В портфолио МЭШ есть сертификаты участника (${participantCerts.length}) — включите переключатель «+ Участник» выше.'
+                    : 'Дипломы победителя, призёра и похвальные грамоты из портфолио МЭШ появятся здесь автоматически.',
+              )
+            else
+              ...visibleRewards.map(
+                (linked) => Padding(
+                  padding: const EdgeInsets.only(bottom: 9),
+                  child: _RewardCard(
+                    linked: linked,
+                    padding: pad,
+                    cs: cs,
+                    onTap: linked.event != null
+                        ? () {
+                            final unified = ctrl.olympiads
+                                .buildUnifiedResults()
+                                .where(
+                                  (u) =>
+                                      u.portfolioEvent?.id == linked.event!.id,
+                                )
+                                .toList();
+                            if (unified.isNotEmpty) {
+                              showOlympiadDetailSheet(
+                                context,
+                                ctrl,
+                                unifiedResult: unified.first,
+                                contest: unified.first.contest,
+                              );
+                            }
+                          }
+                        : null,
+                    onOpenFile: (file) => openOlympiadUrl(
+                      context,
+                      ctrl,
+                      url: file.url,
+                      title: file.name,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
       ],
     );
   }

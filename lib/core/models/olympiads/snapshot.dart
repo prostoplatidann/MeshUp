@@ -367,6 +367,9 @@ class OlympiadsSnapshot {
     }
 
     results.sort((a, b) {
+      final aWeb = a.portfolioEvent?.isWebResult ?? false;
+      final bWeb = b.portfolioEvent?.isWebResult ?? false;
+      if (aWeb != bWeb) return aWeb ? -1 : 1;
       // A score already visible in MESH must not be buried by old pending tours.
       final byDate = b.dateIso.compareTo(a.dateIso);
       if (byDate != 0) return byDate;

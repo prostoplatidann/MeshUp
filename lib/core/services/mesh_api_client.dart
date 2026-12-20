@@ -2554,8 +2554,15 @@ class MeshApiClient {
       );
     }
 
-    final effectivePortfolioEvents =
-        portfolio.ok ? portfolio.events : prev.portfolioEvents;
+    final effectivePortfolioEvents = portfolio.ok
+        ? [
+            ...portfolio.events,
+            for (final event in prev.portfolioEvents)
+              if (event.isWebResult &&
+                  !portfolio.events.any((item) => item.matchesWebResult(event)))
+                event,
+          ]
+        : prev.portfolioEvents;
     final effectivePortfolioRewards =
         portfolio.ok ? portfolio.rewards : prev.portfolioRewards;
     // Look past the ten newest entries without downloading the whole archive.
