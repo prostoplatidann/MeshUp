@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import '../../core/services/apk_download.dart';
 import '../../core/services/app_updater_service.dart';
 
 bool validApkUrl(Uri uri, {bool redirect = false}) {
@@ -30,7 +31,6 @@ class ApkUpdateButton extends StatefulWidget {
 class _ApkUpdateButtonState extends State<ApkUpdateButton>
     with WidgetsBindingObserver {
   static const channel = MethodChannel('meshup/apk');
-  static const timeout = Duration(seconds: 30);
   HttpClient? client;
   bool downloaded = false;
   bool busy = false, waiting = false, cancel = false;
@@ -65,10 +65,9 @@ class _ApkUpdateButtonState extends State<ApkUpdateButton>
       count = 0;
       total = -1;
     });
-    File? partial;
     try {
       final sha = widget.release.sha256Checksum;
-      var url = Uri.parse(widget.release.apkDownloadUrl);
+      final url = Uri.parse(widget.release.apkDownloadUrl);
       if (sha == null ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(sha) ||
           !validApkUrl(url)) {
@@ -78,56 +77,30 @@ class _ApkUpdateButtonState extends State<ApkUpdateButton>
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/updates/$sha.apk');
       if (!await file.exists()) {
-        await file.parent.create(recursive: true);
         if (!mounted) return;
-        final http = HttpClient()..connectionTimeout = timeout;
+        final http = HttpClient()
+          ..connectionTimeout = apkDownloadTimeout
+          ..autoUncompress = false;
         setState(() {
           client = http;
           message = 'Подключение к GitHub…';
         });
-        HttpClientResponse response;
-        for (int hop = 0;; hop++) {
-          if (hop > 4 || !validApkUrl(url, redirect: hop > 0))
-            throw const FormatException('Ссылка загрузки не прошла проверку.');
-          final request = await http.getUrl(url).timeout(timeout);
-          request.followRedirects = false;
-          response = await request.close().timeout(timeout);
-          if (!response.isRedirect) break;
-          final next = response.headers.value(HttpHeaders.locationHeader);
-          if (next == null) throw const FormatException('Нет ссылки на файл.');
-          url = url.resolve(next);
-          await response.drain<void>().timeout(timeout);
-        }
-        if (response.statusCode != 200)
-          throw const FormatException(
-              'GitHub не отдал файл. Повтори попытку позже.');
-        const limit = 300 * 1024 * 1024;
-        total = response.contentLength;
-        if (total > limit) throw const FormatException('APK слишком большой.');
-        partial =
-            File('${file.path}.${DateTime.now().microsecondsSinceEpoch}.part');
-        final sink = partial.openWrite();
         final clock = Stopwatch()..start();
-        try {
-          await sink.addStream(response.timeout(timeout).map((chunk) {
-            count += chunk.length;
-            if (count > limit)
-              throw const FormatException('APK слишком большой.');
-            if (mounted && clock.elapsedMilliseconds >= 100) {
+        await downloadApk(
+          file,
+          request: (offset) => _requestApk(http, url, offset),
+          onProgress: (received, size) {
+            final firstUpdate = total == -1 && count == 0;
+            count = received;
+            total = size;
+            if (mounted && (firstUpdate || clock.elapsedMilliseconds >= 100)) {
               setState(() {
                 message = 'Загрузка обновления';
               });
               clock.reset();
             }
-            return chunk;
-          }));
-        } finally {
-          await sink.close();
-        }
-        if (cancel || !mounted) return;
-        if (count == 0 || (total >= 0 && count != total))
-          throw const FormatException('Загрузка прервалась.');
-        await partial.rename(file.path);
+          },
+        );
       }
       if (!mounted || cancel) return;
       setState(() {
@@ -164,19 +137,38 @@ class _ApkUpdateButtonState extends State<ApkUpdateButton>
       message = 'Не удалось сохранить APK. Проверь свободное место.';
     } catch (_) {
       message =
-          'Не удалось скачать обновление. Проверь соединение и повтори попытку.';
+          'Не удалось скачать обновление. Проверь соединение и повтори попытку, чтобы продолжить.';
     } finally {
       client?.close(force: true);
       client = null;
-      try {
-        await partial?.delete();
-      } on FileSystemException {/* Already renamed. */}
       if (mounted)
         setState(() {
           busy = false;
-          if (cancel) message = 'Загрузка отменена.';
+          if (cancel) message = 'Загрузка остановлена. Её можно продолжить.';
         });
     }
+  }
+
+  Future<HttpClientResponse> _requestApk(
+    HttpClient http,
+    Uri url,
+    int offset,
+  ) async {
+    for (var hop = 0; hop <= 4; hop++) {
+      if (!validApkUrl(url, redirect: hop > 0)) break;
+      final request = await http.getUrl(url).timeout(apkDownloadTimeout);
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+      if (offset > 0)
+        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-');
+      final response = await request.close().timeout(apkDownloadTimeout);
+      if (!response.isRedirect) return response;
+      final next = response.headers.value(HttpHeaders.locationHeader);
+      if (next == null) throw const FormatException('Нет ссылки на файл.');
+      url = url.resolve(next);
+      await response.drain<void>().timeout(apkDownloadTimeout);
+    }
+    throw const FormatException('Ссылка загрузки не прошла проверку.');
   }
 
   @override
