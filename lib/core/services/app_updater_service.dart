@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'apk_delta.dart';
+
 enum UpdateCheckStatus {
   /// Public GitHub releases repository is not connected (historic stub).
   notConfigured,
@@ -15,6 +17,8 @@ class GitHubReleaseInfo {
   final String tagName;
   final String releaseNotes;
   final String apkDownloadUrl;
+  final int? apkBytes;
+  final List<ApkDeltaAsset> deltaAssets;
   final String htmlUrl;
   final String? sha256Checksum;
   final DateTime? publishedAt;
@@ -25,6 +29,8 @@ class GitHubReleaseInfo {
     required this.tagName,
     this.releaseNotes = '',
     this.apkDownloadUrl = '',
+    this.apkBytes,
+    this.deltaAssets = const [],
     this.htmlUrl = '',
     this.sha256Checksum,
     this.publishedAt,
@@ -54,29 +60,46 @@ class GitHubReleaseInfo {
     final body = (json['body'] ?? '').toString().trim();
 
     String apkUrl = '';
+    int? apkBytes;
+    String? assetSha;
+    final deltaAssets = <ApkDeltaAsset>[];
     final assets = json['assets'];
     if (assets is List) {
       for (final raw in assets) {
         if (raw is! Map) continue;
         final name = (raw['name'] ?? '').toString().toLowerCase();
         final dl = (raw['browser_download_url'] ?? '').toString().trim();
-        if (name.endsWith('.apk') && dl.startsWith('https://')) {
+        if (apkUrl.isEmpty &&
+            name.endsWith('.apk') &&
+            dl.startsWith('https://')) {
           apkUrl = dl;
-          break;
+          final size = raw['size'];
+          if (size is int && size > 0) apkBytes = size;
+          assetSha = githubSha256
+              .firstMatch(raw['digest']?.toString() ?? '')
+              ?.group(1);
         }
+        final patch = ApkDeltaAsset.fromGitHubAsset(raw);
+        if (patch != null) deltaAssets.add(patch);
       }
     }
 
-    final shaMatch =
-        RegExp(r'\b([a-fA-F0-9]{64})\b').firstMatch(body)?.group(1);
+    final notesSha = RegExp(r'\b([a-fA-F0-9]{64})\b')
+        .firstMatch(body)
+        ?.group(1)
+        ?.toLowerCase();
+    final apkSha = assetSha ?? notesSha;
 
     return GitHubReleaseInfo(
       version: cleanVer.isNotEmpty ? cleanVer : tag,
       tagName: tag,
       releaseNotes: body,
       apkDownloadUrl: apkUrl,
+      apkBytes: apkBytes,
+      deltaAssets: List.unmodifiable(
+          deltaAssets.where((patch) => patch.targetSha == apkSha)),
       htmlUrl: (json['html_url'] ?? '').toString().trim(),
-      sha256Checksum: shaMatch?.toLowerCase(),
+      sha256Checksum: apkSha,
       publishedAt:
           DateTime.tryParse((json['published_at'] ?? '').toString().trim()),
       isPrerelease: json['prerelease'] == true,
@@ -124,8 +147,7 @@ class AppUpdaterService {
   /// Whether the bundled public releases repository is set (static: the app
   /// always ships the default public repository; tests may inject their own
   /// [repository] via the constructor).
-  static bool get isRepositoryConfigured =>
-      publicGitHubRepo.trim().isNotEmpty;
+  static bool get isRepositoryConfigured => publicGitHubRepo.trim().isNotEmpty;
 
   static Uri? latestReleaseEndpoint({
     String repository = publicGitHubRepo,
@@ -133,7 +155,8 @@ class AppUpdaterService {
   }) {
     final slug = repository.trim();
     if (slug.isEmpty || !slug.contains('/')) return null;
-    final suffix = includePrereleases ? 'releases?per_page=5' : 'releases/latest';
+    final suffix =
+        includePrereleases ? 'releases?per_page=5' : 'releases/latest';
     return Uri.parse('https://api.github.com/repos/$slug/$suffix');
   }
 
@@ -163,9 +186,8 @@ class AppUpdaterService {
   static int compareVersions(String a, String b) {
     final pa = _parseSemver(a);
     final pb = _parseSemver(b);
-    final len = pa.core.length > pb.core.length
-        ? pa.core.length
-        : pb.core.length;
+    final len =
+        pa.core.length > pb.core.length ? pa.core.length : pb.core.length;
     for (var i = 0; i < len; i++) {
       final av = i < pa.core.length ? pa.core[i] : 0;
       final bv = i < pb.core.length ? pb.core[i] : 0;
@@ -237,21 +259,20 @@ class AppUpdaterService {
 
     final client = _client ?? http.Client();
     try {
-      final resp = await client
-          .get(
-            uri,
-            headers: {
-              'Accept': 'application/vnd.github+json',
-              'User-Agent': 'MeshUp/$currentVersion (Android)',
-            },
-          )
-          .timeout(const Duration(seconds: 12));
+      final resp = await client.get(
+        uri,
+        headers: {
+          'Accept': 'application/vnd.github+json',
+          'User-Agent': 'MeshUp/$currentVersion (Android)',
+        },
+      ).timeout(const Duration(seconds: 12));
 
       GitHubReleaseInfo? release;
       if (resp.statusCode == 200) {
         final bodyBytes = resp.bodyBytes;
         if (bodyBytes.length > 256 * 1024) {
-          return _error(now, 'Ответ GitHub слишком большой — проверка пропущена.');
+          return _error(
+              now, 'Ответ GitHub слишком большой — проверка пропущена.');
         }
         final decoded = jsonDecode(utf8.decode(bodyBytes));
         if (includePrereleases) {
@@ -282,7 +303,9 @@ class AppUpdaterService {
       if (release == null) {
         return _error(
           now,
-          includePrereleases ? 'Бета-сборок пока нет.' : 'Не удалось прочитать ответ GitHub.',
+          includePrereleases
+              ? 'Бета-сборок пока нет.'
+              : 'Не удалось прочитать ответ GitHub.',
         );
       }
 
@@ -303,7 +326,8 @@ class AppUpdaterService {
         message: 'Установлена актуальная версия МЭШап ($currentVersion).',
       );
     } catch (_) {
-      return _error(now, 'Не удалось проверить обновления. Проверьте интернет и попробуйте ещё раз.');
+      return _error(now,
+          'Не удалось проверить обновления. Проверьте интернет и попробуйте ещё раз.');
     } finally {
       if (_client == null) client.close();
     }

@@ -10,6 +10,7 @@ Future<void> downloadApk(
   File target, {
   required Future<HttpClientResponse> Function(int offset) request,
   required void Function(int received, int total) onProgress,
+  int? expectedBytes,
 }) async {
   if (!_activeDownloads.add(target.path)) {
     throw const FormatException('Загрузка этого обновления уже идёт.');
@@ -19,7 +20,11 @@ Future<void> downloadApk(
     await target.parent.create(recursive: true);
     final partial = File('${target.path}.part');
     var offset = await partial.exists() ? await partial.length() : 0;
-    if (offset >= _maxApkBytes) offset = 0;
+    final limit = expectedBytes ?? _maxApkBytes;
+    if (limit <= 0 || limit > _maxApkBytes) {
+      throw const FormatException('Файл обновления слишком большой.');
+    }
+    if (offset >= limit) offset = 0;
     var response = await request(offset);
     if (offset > 0 &&
         response.statusCode == HttpStatus.requestedRangeNotSatisfiable) {
@@ -63,18 +68,23 @@ Future<void> downloadApk(
     if (encoding != null && encoding.toLowerCase() != 'identity') {
       throw const FormatException('GitHub вернул APK в неожиданном формате.');
     }
-    if (total > _maxApkBytes) {
+    if (expectedBytes != null && total >= 0 && total != expectedBytes) {
+      throw const FormatException(
+          'Размер файла отличается от указанного в релизе.');
+    }
+    if (total > limit) {
       throw const FormatException('APK слишком большой.');
     }
 
+    if (total < 0 && expectedBytes != null) total = expectedBytes;
     var received = offset;
     onProgress(received, total);
-    final output =
-        await partial.open(mode: offset == 0 ? FileMode.write : FileMode.append);
+    final output = await partial.open(
+        mode: offset == 0 ? FileMode.write : FileMode.append);
     try {
       await for (final chunk in response.timeout(apkDownloadTimeout)) {
         final next = received + chunk.length;
-        if (next > _maxApkBytes || (total >= 0 && next > total)) {
+        if (next > limit || (total >= 0 && next > total)) {
           throw const FormatException('APK больше заявленного размера.');
         }
         await output.writeFrom(chunk);
