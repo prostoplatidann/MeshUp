@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 const {outputFiles} = await build({stdin:{contents:"export * from './src/pairing/pairing-helper';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'cjs',write:false});
 const mod={exports:{}};
 new Function('module','require',outputFiles[0].text)(mod, createRequire(import.meta.url));
-const {keysFromLogText, keysFromPickedFiles, pickBestKey, describeKey} = mod.exports;
+const {keysFromLogText, keysFromPickedFiles, keysFromTextFiles, pickBestKey, describeKey} = mod.exports;
 
 // A Mi Fitness device block, as it appears in its JSON/log output (values are synthetic).
 const did = '2184716927';
@@ -44,6 +44,9 @@ const rotated = keysFromPickedFiles([{name:'XiaomiFit.main.log.bak.1', bytes:new
 assert.deepEqual(rotated.map((k) => [k.did, k.key, k.source]), [[did, key, 'log']]);
 const arbitrary = keysFromPickedFiles([{name:'weird.bin', bytes:new TextEncoder().encode(log)}]);
 assert.equal(arbitrary.length, 1);
+// The Shizuku path sends text windows; the same parser must read them.
+const snippets = keysFromTextFiles([{name:'XiaomiFit.main.log.bak.1', text: log}]);
+assert.deepEqual(snippets.map((k) => [k.did, k.key, k.source]), [[did, key, 'log']]);
 assert.deepEqual(keysFromPickedFiles([{name:'x.bin', bytes:new Uint8Array([1,2,3])}]), []);
 assert.deepEqual(keysFromLogText('nothing here'), []);
 

@@ -129,13 +129,35 @@ export function keysFromPickedFiles(files: PickedFile[]): PairingCandidate[] {
     }
   }
 
+  return dedupe(out);
+}
+
+function dedupe(candidates: PairingCandidate[]): PairingCandidate[] {
   const seen = new Set<string>();
-  return out.filter((c) => {
+  return candidates.filter((c) => {
     const id = `${c.did ?? c.mac ?? c.name}:${c.key}`;
     if (seen.has(id)) return false;
     seen.add(id);
     return true;
   });
+}
+
+/** Text windows read from Mi Fitness logs, e.g. through Shizuku. */
+export interface TextSnippet {
+  name: string;
+  text: string;
+}
+
+export function keysFromTextFiles(items: TextSnippet[]): PairingCandidate[] {
+  const out: PairingCandidate[] = [];
+  for (const item of items) {
+    try {
+      for (const k of keysFromLogText(item.text, item.name || 'Mi Fitness')) out.push(k);
+    } catch {
+      // A broken snippet must not hide the other files.
+    }
+  }
+  return dedupe(out);
 }
 
 /** The Band 10 entry if present, otherwise the first key. */

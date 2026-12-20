@@ -14,6 +14,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.DocumentsContract
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -26,7 +28,9 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import org.json.JSONArray
 import org.json.JSONObject
+import rikka.shizuku.Shizuku
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
@@ -38,13 +42,22 @@ import kotlin.concurrent.thread
 /** Request code for the offline pairing file picker. */
 private const val REQ_KEY_FILES = 19
 
+/** Request code for the Shizuku permission dialog. */
+private const val REQ_SHIZUKU = 20
+
 /** Private, offline installer. The only reachable peripheral is selected in native UI. */
 class BandSerialActivity : Activity() {
     private var session: BandSerialSession? = null
 
+    private val shizukuPermissionListener =
+        Shizuku.OnRequestPermissionResultListener { code, result ->
+            if (code == REQ_SHIZUKU) session?.onShizukuPermission(result == PackageManager.PERMISSION_GRANTED)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WatchAutoJob.manualOpened()
+        runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermissionListener) }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 31 &&
             checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
@@ -102,6 +115,7 @@ class BandSerialActivity : Activity() {
     }
 
     override fun onDestroy() {
+        runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener) }
         session?.dispose()
         session = null
         WatchAutoJob.manualClosed()
@@ -190,7 +204,16 @@ internal class BandSerialSession(
                 }
                 return try {
                     host.startActivityForResult(
-                        Intent(Intent.ACTION_GET_CONTENT).apply {
+                        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                putExtra(
+                                    DocumentsContract.EXTRA_INITIAL_URI,
+                                    DocumentsContract.buildDocumentUri(
+                                        "com.android.externalstorage.documents",
+                                        "primary:${Environment.DIRECTORY_DOWNLOADS}"
+                                    )
+                                )
+                            }
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "*/*"
                             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
@@ -236,6 +259,57 @@ internal class BandSerialSession(
 
         @JavascriptInterface @Synchronized
         fun forget(): Boolean = !disposed && pairingVault.forget()
+
+        // --- pairing through Shizuku: reads Mi Fitness data with the shell identity ---
+
+        @JavascriptInterface
+        fun shizukuState(): String = when {
+            !MiFitnessAccess.binderAlive() -> "unavailable"
+            MiFitnessAccess.granted() -> "granted"
+            else -> "denied"
+        }
+
+        @JavascriptInterface
+        fun shizukuRequest() {
+            if (disposed) return
+            ui.post { MiFitnessAccess.requestPermission(REQ_SHIZUKU) }
+        }
+
+        @JavascriptInterface
+        fun readMiFitness() {
+            if (disposed) return
+            ui.post { MiFitnessAccess.connect(context.applicationContext) { ready ->
+                if (disposed) return@connect
+                if (!ready) {
+                    emitKeyFiles(null, "no_access")
+                    return@connect
+                }
+                thread(name = "mifitness-read") {
+                    val files = MiFitnessAccess.readKeyContexts()
+                    emitKeyFiles(files, if (files.isEmpty()) "none" else null)
+                }
+            } }
+        }
+
+        private fun emitKeyFiles(files: List<Pair<String, String>>?, error: String?) {
+            val json = JSONObject()
+            if (files.isNullOrEmpty()) {
+                json.put("error", error ?: "none")
+            } else {
+                val list = JSONArray()
+                for ((name, text) in files) {
+                    list.put(JSONObject().put("name", name).put("text", text))
+                }
+                json.put("files", list)
+            }
+            ui.post {
+                if (!ended && port === this) {
+                    browser?.evaluateJavascript(
+                        "window.bandKeyFiles(" + JSONObject.quote(json.toString()) + ")", null
+                    )
+                }
+            }
+        }
 
         private val sender = Executors.newSingleThreadExecutor()
         private var active: BluetoothSocket? = null
@@ -473,6 +547,17 @@ internal class BandSerialSession(
                 } finally {
                     ui.removeCallbacks(timeout)
                 }
+            }
+        }
+    }
+
+    /** Notifies the page that the Shizuku permission dialog was answered. */
+    fun onShizukuPermission(granted: Boolean) {
+        ui.post {
+            if (!ended) {
+                browser?.evaluateJavascript(
+                    "window.bandShizuku(" + JSONObject.quote(if (granted) "granted" else "denied") + ")", null
+                )
             }
         }
     }

@@ -4,7 +4,7 @@ import { XiaomiDevice, STORAGE_RESERVE } from './src/device';
 import { StreamLink } from './src/protocol/stream-link';
 import { parseAuthKey } from './src/core/auth';
 import { parseFile } from './src/core/files';
-import { type PairingCandidate, describeKey, keysFromPickedFiles, pickBestKey, sourceLabel } from './src/pairing/pairing-helper';
+import { type PairingCandidate, describeKey, keysFromPickedFiles, keysFromTextFiles, pickBestKey, sourceLabel } from './src/pairing/pairing-helper';
 
 declare const BandPort: {
   autoFinished(): void;
@@ -20,6 +20,9 @@ declare const BandPort: {
   reuse(): boolean;
   write(data: string): void;
   close(): void;
+  shizukuState?(): string;
+  shizukuRequest?(): void;
+  readMiFitness?(): void;
 };
 const packageId = 'ru.meshup.meshup_app';
 const field = (name:string) => document.getElementById(name) as HTMLInputElement;
@@ -375,11 +378,12 @@ field('start').hidden = !BandPort.hasPackage();
 refreshSaved();
 
 // ---------------------------- pairing helper (offline) ----------------------------
-// Reads the auth key and Device ID from a user-picked copy of the Mi Fitness data:
-// a zip of its folder or its text logs. Everything stays on the device.
+// Reads the auth key and Device ID from Mi Fitness data: a user-picked copy (zip/logs)
+// or, through Shizuku, straight from the phone's Mi Fitness folder. Nothing leaves the device.
 const pairingButton = document.getElementById('pairing') as HTMLButtonElement|null;
 const pairingFile = document.getElementById('pairing-file') as HTMLInputElement|null;
 const pairingList = document.getElementById('pairing-list') as HTMLElement|null;
+const pairingDevice = document.getElementById('pairing-device') as HTMLButtonElement|null;
 
 function usePairing(candidate: PairingCandidate) {
   field('pair').value = candidate.key;
@@ -388,26 +392,13 @@ function usePairing(candidate: PairingCandidate) {
     'Нашёл ' + describeKey(candidate) + ' ' + sourceLabel(candidate) + '. Проверь и нажми «Установить МЭШап».';
 }
 
-async function readPairingFiles(list: FileList): Promise<{name:string;bytes:Uint8Array}[]> {
-  const out: {name:string;bytes:Uint8Array}[] = [];
-  for (const file of Array.from(list)) {
-    if (file.size > 32 * 1024 * 1024) continue;
-    out.push({name:file.name || 'file',bytes:new Uint8Array(await file.arrayBuffer())});
-  }
-  return out;
-}
-
-async function onPairingPicked() {
-  const input = pairingFile;
-  if (!input?.files?.length || !pairingList) return;
-  const files = await readPairingFiles(input.files);
-  input.value = '';
+function showPairing(found: PairingCandidate[]) {
+  if (!pairingList) return;
   pairingList.replaceChildren();
   pairingList.hidden = true;
-  const found = keysFromPickedFiles(files);
   if (!found.length) {
     field('credential-status').textContent =
-      'В выбранных файлах нет ключа сопряжения. Нужен архив папки Mi Fitness (Zip) или её журнал с encryptKey, did и phoneId.';
+      'В этих данных нет ключа сопряжения. Нужен архив папки Mi Fitness (Zip) или её журнал с encryptKey, did и phoneId.';
     return;
   }
   if (found.length === 1) {
@@ -428,11 +419,80 @@ async function onPairingPicked() {
   }
 }
 
+async function readPairingFiles(list: FileList): Promise<{name:string;bytes:Uint8Array}[]> {
+  const out: {name:string;bytes:Uint8Array}[] = [];
+  for (const file of Array.from(list)) {
+    if (file.size > 32 * 1024 * 1024) continue;
+    out.push({name:file.name || 'file',bytes:new Uint8Array(await file.arrayBuffer())});
+  }
+  return out;
+}
+
+async function onPairingPicked() {
+  const input = pairingFile;
+  if (!input?.files?.length) return;
+  const files = await readPairingFiles(input.files);
+  input.value = '';
+  showPairing(keysFromPickedFiles(files));
+}
+
+function readFromDevice() {
+  if (typeof BandPort.readMiFitness !== 'function') return;
+  field('credential-status').textContent = 'Читаю данные Mi Fitness через Shizuku…';
+  BandPort.readMiFitness();
+}
+
 if (pairingButton && pairingFile && typeof pairingButton.addEventListener === 'function') {
   pairingButton.addEventListener('click', () => { pairingFile.value = ''; pairingFile.click(); });
   if (typeof pairingFile.addEventListener === 'function') {
     pairingFile.addEventListener('change', () => { void onPairingPicked(); });
   }
 }
+
+if (pairingDevice && typeof pairingDevice.addEventListener === 'function') {
+  pairingDevice.addEventListener('click', () => {
+    if (typeof BandPort.shizukuState !== 'function') {
+      field('credential-status').textContent = 'Чтение через Shizuku доступно только в приложении на Android.';
+      return;
+    }
+    const state = BandPort.shizukuState();
+    if (state === 'unavailable') {
+      field('credential-status').textContent =
+        'Shizuku не запущен. Запусти Shizuku (через ADB или беспроводную отладку) и повтори.';
+      return;
+    }
+    if (state === 'denied') {
+      BandPort.shizukuRequest?.();
+      field('credential-status').textContent = 'Подтверди запрос доступа для МЭШап в Shizuku.';
+      return;
+    }
+    readFromDevice();
+  });
+}
+
+Object.assign(window, {
+  bandKeyFiles(payload: string) {
+    let data: unknown;
+    try { data = JSON.parse(payload); } catch { return; }
+    if (!data || typeof data !== 'object') return;
+    const error = (data as {error?: unknown}).error;
+    if (typeof error === 'string') {
+      field('credential-status').textContent = error === 'no_access'
+        ? 'Нет доступа Shizuku. Разреши его в Shizuku и повтори.'
+        : 'В данных Mi Fitness на телефоне не нашёл ключ сопряжения.';
+      return;
+    }
+    const raw = (data as {files?: unknown}).files;
+    const items = Array.isArray(raw) ? raw.map((f) => ({
+      name: String((f as {name?: unknown})?.name ?? 'Mi Fitness'),
+      text: String((f as {text?: unknown})?.text ?? ''),
+    })) : [];
+    showPairing(keysFromTextFiles(items));
+  },
+  bandShizuku(state: string) {
+    if (state === 'granted') readFromDevice();
+    else if (state === 'denied') field('credential-status').textContent = 'Доступ Shizuku не выдан.';
+  },
+});
 
 status(syncing ? 'Выбери сохранённые данные или введи ключ. Расписание и ДЗ за 7 дней будут отправлены на выбранный браслет.' : 'Bluetooth можно проверить без ключа. Для установки и управления понадобятся данные сопряжения.');

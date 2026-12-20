@@ -45,6 +45,10 @@ def patch_gradle() -> None:
             dep_lines.append('    implementation("androidx.core:core-ktx:1.13.1")')
         if "xms-wearable-lib_1.4_release.aar" not in text:
             dep_lines.append('    implementation(files("libs/xms-wearable-lib_1.4_release.aar"))')
+        if "dev.rikka.shizuku:api" not in text:
+            dep_lines.append('    implementation("dev.rikka.shizuku:api:13.1.5")')
+        if "dev.rikka.shizuku:provider" not in text:
+            dep_lines.append('    implementation("dev.rikka.shizuku:provider:13.1.5")')
         if dep_lines:
             text = text.rstrip() + "\n\ndependencies {\n" + "\n".join(dep_lines) + "\n}\n"
     else:
@@ -61,6 +65,10 @@ def patch_gradle() -> None:
             dep_lines.append("    implementation 'androidx.core:core-ktx:1.13.1'")
         if "xms-wearable-lib_1.4_release.aar" not in text:
             dep_lines.append("    implementation files('libs/xms-wearable-lib_1.4_release.aar')")
+        if "dev.rikka.shizuku:api" not in text:
+            dep_lines.append("    implementation 'dev.rikka.shizuku:api:13.1.5'")
+        if "dev.rikka.shizuku:provider" not in text:
+            dep_lines.append("    implementation 'dev.rikka.shizuku:provider:13.1.5'")
         if dep_lines:
             text = text.rstrip() + "\n\ndependencies {\n" + "\n".join(dep_lines) + "\n}\n"
 
@@ -75,6 +83,24 @@ def patch_gradle() -> None:
         text, n = re.subn(r"(?m)^android\s*\{", block, text, count=1)
         if n != 1:
             raise ValueError("Android Gradle plugin block not found")
+    if "buildFeatures" not in text:
+        text = text.replace(
+            "// MEShUp: fast release",
+            "// MEShUp: fast release\n    buildFeatures { aidl = true }"
+            if target.suffix == ".kts" else
+            "// MEShUp: fast release\n    buildFeatures { aidl true }",
+            1,
+        )
+    if "proguard-meshup.pro" not in text:
+        text = text.replace(
+            "// MEShUp: fast release",
+            "// MEShUp: fast release\n    buildTypes.getByName(\"release\") { "
+            "proguardFiles(getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-meshup.pro\") }"
+            if target.suffix == ".kts" else
+            "// MEShUp: fast release\n    buildTypes.getByName(\"release\") { "
+            "proguardFiles getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-meshup.pro\" }",
+            1,
+        )
     # Local development APK: a separate applicationId keeps it side by side with
     # the installed release app (no data loss, no signature clash).
     suffix = _dev_id_suffix()
@@ -204,6 +230,19 @@ def patch_manifest() -> None:
 """
         text = text.replace("</application>", provider + "    </application>", 1)
 
+    # Shizuku provider: reads Mi Fitness data with the shell (ADB) identity the user granted.
+    if "rikka.shizuku.ShizukuProvider" not in text:
+        shizuku = (
+            "        <provider\n"
+            '            android:name="rikka.shizuku.ShizukuProvider"\n'
+            '            android:authorities="${applicationId}.shizuku"\n'
+            '            android:multiprocess="false"\n'
+            '            android:enabled="true"\n'
+            '            android:exported="true"\n'
+            '            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />\n'
+        )
+        text = text.replace("</application>", shizuku + "    </application>", 1)
+
     # Register local event notification BroadcastReceiver
     if ".NotificationReceiver" not in text:
         receiver_xml = (
@@ -250,7 +289,7 @@ def patch_manifest() -> None:
 def install_kotlin_sources() -> None:
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "ru" / "meshup" / "meshup_app"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
-    for kt_file in ("MainActivity.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "WatchAutoJob.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt"):
+    for kt_file in ("MainActivity.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "WatchAutoJob.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt", "MiFitnessAccess.kt", "ShizukuShellService.kt"):
         dst = kotlin_dir / kt_file
         shutil.copy2(OVERLAY_DIR / kt_file, dst)
         print("Installed", dst.relative_to(ROOT))
@@ -278,6 +317,16 @@ def install_watch_libs() -> None:
         print("Installed", dst.relative_to(ROOT))
 
 
+def install_aidl() -> None:
+    """AIDL for the Shizuku user service that reads Mi Fitness data as shell."""
+    src = OVERLAY_DIR / "aidl"
+    if not src.exists():
+        return
+    dst = ANDROID_DIR / "app" / "src" / "main" / "aidl"
+    shutil.copytree(src, dst, dirs_exist_ok=True)
+    print("Installed", dst.relative_to(ROOT))
+
+
 def install_resources() -> None:
     res_src = OVERLAY_DIR / "res"
     res_dst = ANDROID_DIR / "app" / "src" / "main" / "res"
@@ -299,7 +348,11 @@ def main() -> None:
     patch_manifest()
     install_kotlin_sources()
     install_watch_libs()
+    install_aidl()
     install_resources()
+    proguard = OVERLAY_DIR / "proguard-meshup.pro"
+    if proguard.exists():
+        shutil.copyfile(proguard, ANDROID_DIR / "app" / "proguard-meshup.pro")
     assets = ANDROID_DIR / "app/src/main/assets/band"
     assets.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / "band-installer/installer.html", assets / "installer.html")

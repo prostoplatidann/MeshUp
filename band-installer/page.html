@@ -25,6 +25,7 @@ button:disabled{opacity:.55}progress{width:100%;accent-color:var(--accent)}small
 </div>
 <button id="pairing" class="secondary" data-module="pairing-helper">Выбрать файл Mi Fitness</button>
 <input id="pairing-file" type="file" multiple hidden>
+<button id="pairing-device" class="secondary">Прочитать Mi Fitness на телефоне</button>
 <div id="pairing-list" hidden></div>
 <label>Ключ сопряжения<input id="pair" type="password" autocomplete="off" spellcheck="false" maxlength="96"></label>
 <label>Device ID · оставь пустым, если его нет<input id="device" type="password" autocomplete="off" spellcheck="false" maxlength="128"></label>
@@ -43,6 +44,7 @@ button:disabled{opacity:.55}progress{width:100%;accent-color:var(--accent)}small
 <details><summary>Что проверить перед установкой</summary>
 <p>Оставь браслет рядом. Если Bluetooth Classic не открывается, закрой Mi Fitness и нажми «Проверить Bluetooth без ключа». После успешной проверки открытое соединение остаётся доступным 20 секунд.</p>
 <p>Если у тебя уже есть файл с данными сопряжения, нажми «Выбрать файл Mi Fitness». МЭШап читает выбранный файл на телефоне.</p>
+<p>«Прочитать Mi Fitness на телефоне» работает через Shizuku: приложение получает доступ к папке Mi Fitness в Android/data, которую обычному приложению читать нельзя. Ключ и Device ID читаются на телефоне и не отправляются в сеть.</p>
 <p>Чтобы запросить копию данных Mi Fitness, открой в браузере <strong>account.xiaomi.com</strong>, войди в аккаунт Xiaomi и выбери «Конфиденциальность → Управление данными → Mi Fitness → Скачать». Подтверди электронную почту по подсказкам Xiaomi. Это экспорт данных аккаунта. Xiaomi не подтверждает, что в нём есть ключ сопряжения и Device ID браслета.</p>
 <p>Обновление поверх прежней версии требует того же сертификата. Список приложений браслета не подтверждает сертификат установленной версии. Удаление выполняется только по твоему подтверждению.</p>
 </details>
