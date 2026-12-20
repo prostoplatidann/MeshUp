@@ -29,6 +29,8 @@ import 'schedule_screen.dart';
 import 'school_screen.dart';
 import 'settings_v15_pages.dart';
 import 'watch_sync_page.dart';
+import 'home_widgets_page.dart';
+import '../../core/services/home_widgets.dart';
 
 part 'profile_controls.dart';
 part 'settings/account.dart';
@@ -527,6 +529,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ? '${_roleLabel()} · ${child!.schoolShortName}'
                 : 'Данные ученика, школа, кружки и подгруппы',
             onTap: () => _open(context, AccountDetailsPage(ctrl: ctrl)),
+          ),
+        if (HomeWidgets.supported)
+          _MenuTile(
+            icon: Icons.widgets_outlined,
+            iconColor: cs.primary,
+            title: 'Виджеты Android',
+            keywords: 'главный экран расписание оценки график подпись',
+            subtitle: 'Расписание, оценки и график среднего балла',
+            onTap: () => _open(context, HomeWidgetsPage(ctrl: ctrl)),
           ),
         _MenuTile(
           icon: Icons.watch_rounded,

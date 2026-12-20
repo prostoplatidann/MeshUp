@@ -11,7 +11,7 @@ let sends=0;
 const link={sendCommand:async bytes=>{
   const c=decodeCommand(bytes);
   assert.equal(c.type,20);
-  if(c.subtype===4) link.onCommand(encodeCommand({type:20,subtype:6,rpk:{rpkDel:app}}));
+  assert.ok(c.subtype === 7 || c.subtype === 8);
   if(c.subtype===8){
     sends++;
     assert.equal(new TextDecoder().decode(c.rpk.message.content),payload);
@@ -27,12 +27,11 @@ let writes=0;
 assert.equal(await device.deliverSchedule(app,payload,()=>writes++),true);
 assert.equal(writes,1);
 assert.equal(sends,2);
-for (const disconnectAt of [4,8]) {
+for (const disconnectAt of [7,8]) {
   const commands=[];
   link.sendCommand=async bytes=>{
     const c=decodeCommand(bytes);
     commands.push(c.subtype);
-    if(c.subtype===4) link.onCommand(encodeCommand({type:20,subtype:6,rpk:{rpkDel:app}}));
     if(c.subtype===disconnectAt) link.onClose();
   };
   device.connected=true;

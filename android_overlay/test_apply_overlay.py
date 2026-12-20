@@ -49,7 +49,7 @@ class OverlayInstallTest(unittest.TestCase):
                 overlay.install_kotlin_sources()
                 overlay.install_watch_libs()
             kt_dir = android / 'app' / 'src' / 'main' / 'kotlin' / 'ru' / 'meshup' / 'meshup_app'
-            for name in ('MainActivity.kt', 'NotificationReceiver.kt', 'WatchSyncBridge.kt', 'BandPairingVault.kt', 'WatchAutoJob.kt'):
+            for name in ('MainActivity.kt', 'NotificationReceiver.kt', 'WatchSyncBridge.kt', 'BandPairingVault.kt', 'WatchAutoJob.kt', 'HomeWidgets.kt'):
                 target = kt_dir / name
                 self.assertTrue(target.exists(), name)
                 self.assertGreater(target.stat().st_size, 100)
@@ -104,5 +104,8 @@ class OverlayInstallTest(unittest.TestCase):
             self.assertIn('android.permission.ACCESS_NETWORK_STATE', second)
             self.assertIn('android.permission.BLUETOOTH_CONNECT', second)
             self.assertEqual(second.count('android.permission.BLUETOOTH_CONNECT'), 1)
+            for widget in ("ScheduleWidget", "MarksWidget", "GraphWidget"):
+                self.assertEqual(second.count(f'android:name=".{widget}"'), 1)
+            self.assertEqual(second.count('android.appwidget.action.APPWIDGET_UPDATE'), 3)
             self.assertIn('android:allowBackup="false"', second)
             self.assertIn('МЭШап', second)

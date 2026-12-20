@@ -281,6 +281,22 @@ def patch_manifest() -> None:
         )
         text = text.replace("<queries>", f"<queries>\n{https_intent}", 1)
 
+    for widget, title in (
+        ("ScheduleWidget", "МЭШап · Расписание"),
+        ("MarksWidget", "МЭШап · Оценки"),
+        ("GraphWidget", "МЭШап · График"),
+    ):
+        if f'android:name=".{widget}"' not in text:
+            receiver = (
+                f'        <receiver android:name=".{widget}" android:label="{title}" android:exported="false">\n'
+                '            <intent-filter>\n'
+                '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n'
+                '            </intent-filter>\n'
+                '            <meta-data android:name="android.appwidget.provider" '
+                'android:resource="@xml/meshup_home_widget_info" />\n'
+                '        </receiver>\n'
+            )
+            text = text.replace("    </application>", f"{receiver}    </application>", 1)
     manifest_path.write_text(text, encoding="utf-8")
     ET.fromstring(text)
     print("Patched AndroidManifest.xml (security, biometrics & notifications)")
@@ -289,7 +305,7 @@ def patch_manifest() -> None:
 def install_kotlin_sources() -> None:
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "ru" / "meshup" / "meshup_app"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
-    for kt_file in ("MainActivity.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "WatchAutoJob.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt", "MiFitnessAccess.kt", "ShizukuShellService.kt"):
+    for kt_file in ("MainActivity.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "WatchAutoJob.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt", "MiFitnessAccess.kt", "ShizukuShellService.kt", "HomeWidgets.kt"):
         dst = kotlin_dir / kt_file
         shutil.copy2(OVERLAY_DIR / kt_file, dst)
         print("Installed", dst.relative_to(ROOT))

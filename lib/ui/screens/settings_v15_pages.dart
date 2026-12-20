@@ -13,6 +13,7 @@ import '../widgets/subject_norm_editor.dart';
 import '../widgets/pinned_materials_widgets.dart';
 import '../studio/studio_pick.dart';
 import 'school_screen.dart';
+import 'native_sections.dart';
 import 'frame_rules_editor.dart';
 
 part 'settings/blocks.dart';

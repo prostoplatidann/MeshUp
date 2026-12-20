@@ -271,6 +271,7 @@ void main() {
               'id': 8,
               'name': 'Кот',
               'points': 15,
+              'image': {'url': '/static/cat.png'},
               'balance': 444,
               'rewardType': 'GIFT',
               'status': 'ACTIVE'
@@ -285,6 +286,10 @@ void main() {
             {
               'name': 'Кот',
               'purchasedAt': '2026-11-01',
+              'imageUrl': 'https://other.example/cat.png',
+              'reward': {
+                'imageUrl': 'https://school.mos.ru/static/sent.png?sig=example'
+              },
               'from': {'firstName': 'secret'}
             }
           ]
@@ -298,10 +303,15 @@ void main() {
         .single;
     expect(g.value, 15);
     expect(g.reference, '8');
+    expect(g.imageUrl, 'https://school.mos.ru/static/cat.png');
+    expect(SectionRecord.fromJson(g.toJson()).imageUrl, g.imageUrl);
     final h = (await api.fetchNativeFeed(session, student, MeshFeed.sentGifts,
             date: day))
         .single;
+    expect(h.imageUrl, 'https://school.mos.ru/static/sent.png?sig=example');
+    expect(h.toJson(), isNot(contains('imageUrl')));
     expect(jsonEncode(h.toJson()), isNot(contains('secret')));
+    expect(SectionRecord.giftImage('//other.example/cat.png'), isEmpty);
     expect(paths.length, 5);
   });
   test(
@@ -404,7 +414,7 @@ void main() {
   });
   testWidgets('partial resources failure is not a false empty state',
       (t) async {
-    const empty = 'Этих данных, кажется, нет даже в официальном клиенте МЭШ';
+    const empty = 'Пособия и учебники: записей пока нет';
     final c = _Feeds()..fail.add(MeshFeed.planResources);
     await t.pumpWidget(MaterialApp(home: SubjectProgramsScreen(c)));
     await t.pumpAndSettle();

@@ -579,291 +579,346 @@ class _GameState extends State<GamificationScreen> with WidgetsBindingObserver {
                                                     color: cs.onSurfaceVariant))),
                                       ]),
                                   ]))),
-                  ] else if (tab == _GameTab.history) ...[
-                    Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(13),
-                        decoration: BoxDecoration(
-                            color: cs.tertiary.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                                color: cs.tertiary.withValues(alpha: 0.28))),
-                        child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(Icons.card_giftcard_rounded,
-                                  size: 19, color: cs.tertiary),
-                              const SizedBox(width: 10),
-                              Expanded(
+            ] else if (tab == _GameTab.history) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: cs.tertiary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: cs.tertiary.withValues(alpha: 0.28),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.card_giftcard_rounded,
+                      size: 19,
+                      color: cs.tertiary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Отправленные подарки',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Здесь только записи из истории МЭШ.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.35,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              for (final r in rows)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: cs.outlineVariant.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      _GiftArtwork(r, size: 48),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              r.title,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              MeshDateUtils.formatRuDate(r.day),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ] else if (gift == null) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: cs.outlineVariant.withValues(alpha: 0.55),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.redeem_rounded, size: 19, color: cs.secondary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '1. Выберите подарок',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Звёзды не списываются при выборе.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.35,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              for (final g in rows)
+                Builder(
+                  builder: (_) {
+                    final enabled =
+                        !loading &&
+                        balance != null &&
+                        g.value != null &&
+                        balance >= g.value! &&
+                        !errors.containsKey(MeshFeed.gameProfile) &&
+                        !errors.containsKey(MeshFeed.prizes);
+                    final cost =
+                        '${g.value?.toInt() ?? '—'} ★${balance != null && g.value != null && balance < g.value! ? ' · не хватает ${g.value!.toInt() - balance} ★' : ''}';
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Material(
+                        color: cs.surfaceContainerLow,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(
+                            color: cs.outlineVariant.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: enabled ? () => selectGift(g.reference) : null,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                _GiftArtwork(g, size: 76),
+                                const SizedBox(width: 11),
+                                Expanded(
                                   child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                    const Text('Отправленные подарки',
-                                        style: TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w700)),
-                                    const SizedBox(height: 3),
-                                    Text('Здесь только записи из истории МЭШ.',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            height: 1.35,
-                                            color: cs.onSurfaceVariant)),
-                                  ])),
-                            ])),
-                    for (final r in rows)
-                      Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                              color: cs.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                  color: cs.outlineVariant
-                                      .withValues(alpha: 0.55))),
-                          child: Row(children: [
-                            Container(
-                                width: 34,
-                                height: 34,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                    color: cs.tertiary.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(11)),
-                                child: Icon(Icons.card_giftcard_rounded,
-                                    size: 18, color: cs.tertiary)),
-                            const SizedBox(width: 11),
-                            Expanded(
-                                child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                  Text(r.title,
-                                      style: const TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700)),
-                                  const SizedBox(height: 2),
-                                  Text(MeshDateUtils.formatRuDate(r.day),
-                                      style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: cs.onSurfaceVariant)),
-                                ])),
-                          ])),
-                  ] else if (gift == null) ...[
-                    Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(13),
-                        decoration: BoxDecoration(
-                            color: cs.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                                color: cs.outlineVariant
-                                    .withValues(alpha: 0.55))),
-                        child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(Icons.redeem_rounded,
-                                  size: 19, color: cs.secondary),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                  child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                    const Text('1. Выберите подарок',
+                                      Text(
+                                        g.title,
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.25,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        cost,
                                         style: TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w700)),
-                                    const SizedBox(height: 3),
-                                    Text('Звёзды не списываются при выборе.',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            height: 1.35,
-                                            color: cs.onSurfaceVariant)),
-                                  ])),
-                            ])),
-                    for (final g in rows)
-                      Builder(builder: (_) {
-                        final enabled = !loading &&
-                            balance != null &&
-                            g.value != null &&
-                            balance >= g.value! &&
-                            !errors.containsKey(MeshFeed.gameProfile) &&
-                            !errors.containsKey(MeshFeed.prizes);
-                        final cost =
-                            '${g.value?.toInt() ?? '—'} ★${balance != null && g.value != null && balance < g.value! ? ' · не хватает ${g.value!.toInt() - balance} ★' : ''}';
-                        return Opacity(
-                            opacity: enabled ? 1 : 0.55,
-                            child: Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: Material(
-                                    color: cs.surfaceContainerLow,
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                        side: BorderSide(
-                                            color: cs.outlineVariant
-                                                .withValues(alpha: 0.55))),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: InkWell(
-                                        onTap: enabled
-                                            ? () => selectGift(g.reference)
-                                            : null,
-                                        child: Padding(
-                                            padding: const EdgeInsets.all(12),
-                                            child: Row(children: [
-                                              Container(
-                                                  width: 36,
-                                                  height: 36,
-                                                  alignment: Alignment.center,
-                                                  decoration: BoxDecoration(
-                                                      color: cs.secondary
-                                                          .withValues(
-                                                              alpha: 0.14),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              11)),
-                                                  child: Icon(
-                                                      Icons.redeem_rounded,
-                                                      size: 19,
-                                                      color: cs.secondary)),
-                                              const SizedBox(width: 11),
-                                              Expanded(
-                                                  child: Column(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .start,
-                                                      children: [
-                                                    Text(g.title,
-                                                        style: const TextStyle(
-                                                            fontSize: 14,
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                            height: 1.25)),
-                                                    const SizedBox(height: 3),
-                                                    Text(cost,
-                                                        style: TextStyle(
-                                                            fontSize: 12,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                            color: cs
-                                                                .onSurfaceVariant)),
-                                                  ])),
-                                              Icon(
-                                                  enabled
-                                                      ? Icons
-                                                          .chevron_right_rounded
-                                                      : Icons.lock_outline_rounded,
-                                                  size: 18,
-                                                  color: cs.onSurfaceVariant),
-                                            ]))))));
-                      }),
-                  ] else ...[
-                    Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-                        decoration: BoxDecoration(
-                            color: cs.secondary.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                                color: cs.secondary.withValues(alpha: 0.3))),
-                        child: Row(children: [
-                          Container(
-                              width: 36,
-                              height: 36,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                  color: cs.secondary.withValues(alpha: 0.16),
-                                  borderRadius: BorderRadius.circular(11)),
-                              child: Icon(Icons.redeem_rounded,
-                                  size: 19, color: cs.secondary)),
-                          const SizedBox(width: 11),
-                          Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                Text(gift.title,
-                                    style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        height: 1.25)),
-                                const SizedBox(height: 3),
-                                Text('${gift.value?.toInt()} ★',
-                                    style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: cs.secondary)),
-                              ])),
-                          TextButton(
-                              onPressed: () => setState(resetGift),
-                              child: const Text('Изменить')),
-                        ])),
-                    Padding(
-                        padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
-                        child: Row(children: [
-                          Icon(Icons.person_search_rounded,
-                              size: 18, color: cs.onSurfaceVariant),
-                          const SizedBox(width: 8),
-                          const Text('2. Выберите одноклассника',
-                              style: TextStyle(
-                                  fontSize: 13.5, fontWeight: FontWeight.w700)),
-                        ])),
-                    if (loadingPeers)
-                      Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: ClipRRect(
-                              borderRadius: BorderRadius.circular(999),
-                              child: LinearProgressIndicator(
-                                  minHeight: 3,
-                                  backgroundColor: cs.surfaceContainerLow,
-                                  color: cs.primary)))
-                    else if (recipientError != null)
-                      Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                              color: cs.error.withValues(alpha: 0.10),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                  color: cs.error.withValues(alpha: 0.30))),
-                          child: Row(children: [
-                            Icon(Icons.cloud_off_rounded,
-                                size: 18, color: cs.error),
-                            const SizedBox(width: 10),
-                            Expanded(
-                                child: Text(recipientError!,
-                                    style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.3))),
-                            IconButton(
-                                tooltip: 'Повторить',
-                                icon: const Icon(Icons.refresh_rounded),
-                                onPressed: () => selectGift(giftId)),
-                          ]))
-                    else if (peers.isEmpty)
-                      Container(
-                          padding: const EdgeInsets.all(13),
-                          decoration: BoxDecoration(
-                              color: cs.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                  color: cs.outlineVariant
-                                      .withValues(alpha: 0.55))),
-                          child: Text(
-                              'В классе нет доступных получателей подарков',
-                              style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: cs.onSurfaceVariant)))
-                    else
-                      SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(46),
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14))),
-                              icon: const Icon(Icons.person_outline_rounded,
-                                  size: 18),
-                              label: Text(peer?.name ?? 'Выбрать получателя'),
-                              onPressed: chooseRecipient)),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  enabled
+                                      ? Icons.chevron_right_rounded
+                                      : Icons.lock_outline_rounded,
+                                  size: 18,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+            ] else ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+                decoration: BoxDecoration(
+                  color: cs.secondary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: cs.secondary.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    _GiftArtwork(gift, size: 76),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            gift.title,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              height: 1.25,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${gift.value?.toInt()} ★',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: cs.secondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(resetGift),
+                      child: const Text('Изменить'),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.person_search_rounded,
+                      size: 18,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    const Text(
+                      '2. Выберите одноклассника',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (loadingPeers)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      minHeight: 3,
+                      backgroundColor: cs.surfaceContainerLow,
+                      color: cs.primary,
+                    ),
+                  ),
+                )
+              else if (recipientError != null)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: cs.error.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: cs.error.withValues(alpha: 0.30)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.cloud_off_rounded, size: 18, color: cs.error),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          recipientError!,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Повторить',
+                        icon: const Icon(Icons.refresh_rounded),
+                        onPressed: () => selectGift(giftId),
+                      ),
+                    ],
+                  ),
+                )
+              else if (peers.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(13),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: cs.outlineVariant.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Text(
+                    'В классе нет доступных получателей подарков',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              else
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(46),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.person_outline_rounded, size: 18),
+                    label: Text(peer?.name ?? 'Выбрать получателя'),
+                    onPressed: chooseRecipient,
+                  ),
+                ),
                     if (peer != null) ...[
                       const SizedBox(height: 10),
                       Container(
@@ -976,5 +1031,40 @@ class _GameState extends State<GamificationScreen> with WidgetsBindingObserver {
                             ? 'Перейти к подтверждению в магазине МЭШ'
                             : 'Открыть этот раздел в МЭШ'),
                 ])));
+  }
+}
+
+class _GiftArtwork extends StatelessWidget {
+  final SectionRecord gift;
+  final double size;
+
+  const _GiftArtwork(this.gift, {required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final url = SectionRecord.giftImage(gift.imageUrl);
+    final fallback = Center(
+      child: Icon(Icons.redeem_rounded, color: colors.onSurfaceVariant),
+    );
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: url.isEmpty
+          ? fallback
+          : Image.network(
+              url,
+              fit: BoxFit.contain,
+              cacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
+                  .round(),
+              semanticLabel: gift.title,
+              errorBuilder: (_, __, ___) => fallback,
+            ),
+    );
   }
 }

@@ -119,6 +119,7 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         diagnostics = NativeDiagnostics.Binding(flutterEngine.dartExecutor.binaryMessenger)
         ApkUpdater(this).register(flutterEngine)
+        HomeWidgetBridge(this).register(flutterEngine)
         WatchInstaller(this).register(flutterEngine)
         WatchAutoJob.register(this, flutterEngine)
         NotificationReceiver.ensureChannel(applicationContext)

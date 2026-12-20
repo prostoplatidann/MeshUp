@@ -76,19 +76,23 @@ String nativeDate(dynamic value) {
 /// of classmates, request headers, or signed launch URLs with credentials.
 class SectionRecord {
   final String title, group, year, day, until, kind, description, reference;
+  final String imageUrl;
   final Map<String, String> facts, links;
   final double? value;
-  const SectionRecord(this.title,
-      {this.reference = '',
-      this.group = '',
-      this.year = '',
-      this.day = '',
-      this.until = '',
-      this.kind = '',
-      this.description = '',
-      this.facts = const {},
-      this.links = const {},
-      this.value});
+  const SectionRecord(
+    this.title, {
+    this.reference = '',
+    this.group = '',
+    this.year = '',
+    this.day = '',
+    this.until = '',
+    this.kind = '',
+    this.description = '',
+    this.imageUrl = '',
+    this.facts = const {},
+    this.links = const {},
+    this.value,
+  });
   String get academicYear =>
       year.isNotEmpty ? year : MeshDateUtils.academicYearForIso(day);
   static bool validLink(String url) {
@@ -99,37 +103,63 @@ class SectionRecord {
         uri.userInfo.isEmpty;
   }
 
+  static String giftImage(dynamic value) {
+    if (value is! String ||
+        !value.startsWith('/') && !value.startsWith('https://'))
+      return '';
+    final uri = Uri.tryParse(value);
+    if (uri == null) return '';
+    final resolved = Uri.https('school.mos.ru').resolveUri(uri);
+    if (resolved.scheme != 'https' ||
+        resolved.authority.contains('@') ||
+        resolved.port != 443 ||
+        !const {'school.mos.ru', 'uchebnik.mos.ru'}.contains(resolved.host) ||
+        resolved.path.isEmpty ||
+        resolved.hasFragment)
+      return '';
+    return resolved.toString();
+  }
+
+  static String _cacheableGiftImage(dynamic value) {
+    final url = giftImage(value);
+    return url.isNotEmpty && !Uri.parse(url).hasQuery ? url : '';
+  }
+
   Map<String, dynamic> toJson() => {
-        'title': title,
-        if (reference.isNotEmpty) 'reference': reference,
-        'group': group,
-        'year': year,
-        'day': day,
-        'until': until,
-        'kind': kind,
-        'description': description,
-        'facts': facts,
-        'value': value,
-        'links': {
-          for (final e in links.entries)
-            if (validLink(e.value) &&
-                !Uri.parse(e.value).hasQuery &&
-                !Uri.parse(e.value).hasFragment)
-              e.key: e.value
-        }
-      };
-  factory SectionRecord.fromJson(Map j) =>
-      SectionRecord(displayValue(j['title']),
-          reference: displayValue(j['reference']),
-          group: displayValue(j['group']),
-          year: displayValue(j['year']),
-          day: nativeDate(j['day']),
-          until: nativeDate(j['until']),
-          kind: displayValue(j['kind']),
-          description: displayValue(j['description']),
-          value: (j['value'] as num?)?.toDouble(),
-          facts: Map<String, String>.from(j['facts'] ?? {}),
-          links: Map<String, String>.from(j['links'] ?? {}));
+    'title': title,
+    if (reference.isNotEmpty) 'reference': reference,
+    if (_cacheableGiftImage(imageUrl) case final url when url.isNotEmpty)
+      'imageUrl': url,
+    'group': group,
+    'year': year,
+    'day': day,
+    'until': until,
+    'kind': kind,
+    'description': description,
+    'facts': facts,
+    'value': value,
+    'links': {
+      for (final e in links.entries)
+        if (validLink(e.value) &&
+            !Uri.parse(e.value).hasQuery &&
+            !Uri.parse(e.value).hasFragment)
+          e.key: e.value,
+    },
+  };
+  factory SectionRecord.fromJson(Map j) => SectionRecord(
+    displayValue(j['title']),
+    reference: displayValue(j['reference']),
+    imageUrl: _cacheableGiftImage(j['imageUrl']),
+    group: displayValue(j['group']),
+    year: displayValue(j['year']),
+    day: nativeDate(j['day']),
+    until: nativeDate(j['until']),
+    kind: displayValue(j['kind']),
+    description: displayValue(j['description']),
+    value: (j['value'] as num?)?.toDouble(),
+    facts: Map<String, String>.from(j['facts'] ?? {}),
+    links: Map<String, String>.from(j['links'] ?? {}),
+  );
 }
 
 /// A reward type (e.g. «Призёр») is not an achievement description. Join

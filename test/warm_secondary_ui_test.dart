@@ -97,12 +97,13 @@ Map<MeshFeed, SectionSnapshot> _ratingData() {
       MeshDateUtils.toIsoDate(now.subtract(Duration(days: ago)));
   return {
     MeshFeed.ranking: _snap(const [
+      SectionRecord('Место в классе', value: 3),
+    ]),
+    MeshFeed.subjectRanks: _snap(const [
       SectionRecord('Физика', value: 2),
       SectionRecord('Очень длинное название предмета',
           value: 12, facts: {'Средний балл': '4.2'}),
-      SectionRecord('Класс', value: 3),
     ]),
-    MeshFeed.subjectRanks: _snap(const []),
     MeshFeed.rankHistory: _snap([
       SectionRecord('Место', day: day(6), value: 4),
       SectionRecord('Место', day: day(3), value: 2),
@@ -140,10 +141,15 @@ void main() {
     ]) {
       await _pump(t, FinalMarksScreen(_Feeds(_finalMarksData())),
           preset: c.$1, width: c.$2, scale: c.$3);
-      expect(find.textContaining('Средний балл аттестата:'), findsOneWidget);
-      expect(find.text('5: 2'), findsOneWidget);
-      expect(find.text('4: 1'), findsOneWidget);
-      expect(find.text('зачёт: 1'), findsOneWidget);
+      expect(find.text('Средний балл по годовым оценкам'), findsOneWidget);
+      expect(find.text('4.67'), findsOneWidget);
+      expect(find.text('Распределение годовых оценок'), findsOneWidget);
+      expect(
+        t.widgetList<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+            .map((indicator) => indicator.value),
+        [1.0, 0.5, 0.0, 0.0, 0.0],
+      );
+      expect(find.text('зачёт'), findsWidgets);
       expect(find.text('Предмет'), findsOneWidget);
       expect(find.text('Алгебра'), findsOneWidget);
       expect(t.takeException(), isNull);

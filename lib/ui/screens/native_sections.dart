@@ -34,6 +34,9 @@ String sectionError(Object e) {
 }
 
 String _sourceName(MeshFeed feed) => switch (feed) {
+      MeshFeed.ranking => 'Место в классе',
+      MeshFeed.subjectRanks => 'Места по предметам',
+      MeshFeed.rankHistory => 'История рейтинга',
       MeshFeed.books => 'Книжный фонд',
       MeshFeed.planResources => 'Ресурсы программы',
       MeshFeed.tests => 'График контрольных',
@@ -41,7 +44,7 @@ String _sourceName(MeshFeed feed) => switch (feed) {
       MeshFeed.exams => 'Государственные экзамены',
       MeshFeed.diagnostics => 'Диагностики',
       MeshFeed.debts => 'Задолженности',
-      _ => ''
+      _ => '',
     };
 
 Future<void> openNativeSection(
@@ -446,6 +449,10 @@ class _SectionState extends State<_SectionScreen> {
         feeds.contains(MeshFeed.events))
       rows.sort(
           (a, b) => tab == 1 ? b.day.compareTo(a.day) : a.day.compareTo(b.day));
+    final rankSubjects = tile == SchoolTileId.classRating && tab == 0
+        ? rows.where((row) =>
+            snapshot(MeshFeed.subjectRanks)?.records.contains(row) ?? false).toList()
+        : const <SectionRecord>[];
     final calendar = tile == SchoolTileId.yearCalendar && tab == 0;
     final pager =
         feeds.length == 1 && feeds.first == MeshFeed.news && !ctrl.isDemo;
@@ -455,7 +462,7 @@ class _SectionState extends State<_SectionScreen> {
       for (final f in errors.keys)
         if (snapshot(f) != null) snapshot(f)!.savedAt
     ]..sort();
-    final emptyBooks = feeds.contains(MeshFeed.books) &&
+    final emptyBooks = tile == SchoolTileId.bookFund &&
         errors.isEmpty &&
         feeds.every((f) => snapshot(f) != null);
     final isExamTab = (tile == SchoolTileId.testAndExams ||
@@ -558,15 +565,21 @@ class _SectionState extends State<_SectionScreen> {
                                     context, ctrl,
                                     exam: true,
                                     initialDate: DateTime.now())))),
-                  if (!calendar && !feeds.contains(MeshFeed.rankHistory))
+                  if (!calendar &&
+                      !feeds.contains(MeshFeed.rankHistory) &&
+                      (tile != SchoolTileId.classRating ||
+                          (snapshot(MeshFeed.subjectRanks)?.records.isNotEmpty ??
+                              false)))
                     Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: TextField(
                             controller: search,
                             onChanged: (s) => setState(() => query = s),
-                            decoration: const InputDecoration(
-                                labelText: 'Поиск в разделе',
-                                prefixIcon: Icon(Icons.search_rounded),
+                            decoration: InputDecoration(
+                                labelText: tile == SchoolTileId.classRating
+                                    ? 'Найти предмет'
+                                    : 'Поиск в разделе',
+                                prefixIcon: const Icon(Icons.search_rounded),
                                 isDense: true))),
                   Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     if (tile == SchoolTileId.classRating)
@@ -720,9 +733,23 @@ class _SectionState extends State<_SectionScreen> {
                     _YearView(rows)
                   else if (tile == SchoolTileId.finalMarks && rows.isNotEmpty)
                     _FinalTable(rows)
-                  else if (tile == SchoolTileId.classRating && rows.isNotEmpty)
-                    (tab == 1 ? _RankHistory(rows, date) : ClassRankTiles(rows))
-                  else
+                  else if (tile == SchoolTileId.classRating &&
+                      tab == 1 &&
+                      (rows.isNotEmpty || (!busy && errors.isEmpty)))
+                    _RankHistory(rows, date)
+                  else if (tile == SchoolTileId.classRating && tab == 0) ...[
+                    if (snapshot(MeshFeed.ranking)?.records.firstOrNull
+                        case final summary?)
+                      ClassRankSummary(summary),
+                    if (rankSubjects.isNotEmpty) ...[
+                      Padding(
+                          padding: const EdgeInsets.only(top: 18, bottom: 8),
+                          child: Text('Места по предметам',
+                              style: Theme.of(context).textTheme.titleMedium)),
+                      ClassRankTiles(rankSubjects, compact: true),
+                    ] else if (query.trim().isNotEmpty)
+                      const ListTile(title: Text('Предметы не найдены')),
+                  ] else
                     for (final r in rows)
                       _RecordCard(r,
                           icon: widget.icon,
@@ -734,6 +761,8 @@ class _SectionState extends State<_SectionScreen> {
                               : null),
                   if (!busy &&
                       rows.isEmpty &&
+                      (tile != SchoolTileId.classRating ||
+                          (tab == 0 && query.trim().isEmpty)) &&
                       errors.isEmpty &&
                       feeds.every((f) => snapshot(f) != null))
                     Container(
@@ -764,7 +793,7 @@ class _SectionState extends State<_SectionScreen> {
                               query.isNotEmpty || group.isNotEmpty
                                   ? 'Ничего не найдено'
                                   : emptyBooks
-                                      ? 'Этих данных, кажется, нет даже в официальном клиенте МЭШ'
+                                      ? 'В МЭШ пока нет записей о выданных книгах'
                                       : '${widget.tabs[tab].label}: записей пока нет',
                               textAlign: TextAlign.center,
                               style: const TextStyle(

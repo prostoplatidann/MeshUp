@@ -10,6 +10,7 @@ import 'ui/studio/tab_destinations.dart';
 import 'ui/studio/studio_surface.dart';
 import 'package:flutter/services.dart';
 import 'core/services/app_diagnostics.dart';
+import 'core/services/home_widgets.dart';
 import 'core/theme/mesh_theme.dart';
 import 'state/app_controller.dart';
 import 'ui/screens/app_lock_screen.dart';
@@ -78,15 +79,19 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _ctrl.addListener(_publishWidgets);
     _ctrl.init();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _ctrl.removeListener(_publishWidgets);
     _ctrl.dispose();
     super.dispose();
   }
+
+  void _publishWidgets() => unawaited(HomeWidgets.publish(_ctrl));
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -98,6 +103,7 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
       _ctrl.handleLifecyclePaused();
     } else if (state == AppLifecycleState.resumed) {
       _ctrl.handleLifecycleResumed();
+      _publishWidgets();
     }
   }
 

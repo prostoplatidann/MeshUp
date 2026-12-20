@@ -494,13 +494,7 @@ export class XiaomiDevice {
       if (!this.connected) throw Error('Disconnected');
     };
     checkConnection();
-    const ready = this.waitFor(c => matches(c,'need_schedule') ||
-      (c.type === RPK && c.subtype === 6 && c.rpk?.rpkDel?.id === id), 'app', 1600).catch(() => null);
-    await connected();
-    checkConnection();
-    await this.launchApp(target, '/pages/list');
-    await ready;
-    checkConnection();
+    // A schedule transfer must not switch the watch to the schedule screen.
     await connected();
     for (let attempt=0; attempt<2; attempt++) {
       checkConnection();
