@@ -2,6 +2,7 @@ part of '../olympiad_models.dart';
 
 class PortfolioOlympiadEvent {
   final String id;
+  final bool importedWebScore;
   final String name;
   final String description;
   final int? sourceId;
@@ -31,6 +32,7 @@ class PortfolioOlympiadEvent {
 
   const PortfolioOlympiadEvent({
     required this.id,
+    this.importedWebScore = false,
     required this.name,
     this.description = '',
     this.sourceId,
@@ -58,6 +60,17 @@ class PortfolioOlympiadEvent {
     this.subjects = const [],
     this.fileReferences = const [],
   });
+
+  bool get isWebResult => importedWebScore || id.startsWith('mesh-web:');
+
+  bool matchesWebResult(PortfolioOlympiadEvent other) {
+    if (id == other.id) return true;
+    if (contestId.isNotEmpty && contestId == other.contestId) return true;
+    String title(String value) => value.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+    return effectiveDateIso.isNotEmpty &&
+        effectiveDateIso == other.effectiveDateIso &&
+        title(name) == title(other.name);
+  }
 
   String get effectiveDateRaw {
     if (participatedFrom.isNotEmpty) return participatedFrom;
@@ -175,6 +188,7 @@ class PortfolioOlympiadEvent {
       participatedTo: OlympiadParsing.cleanStr(json['participatedTo']),
       score: numScore,
       maxScore: OlympiadParsing.tryDouble(json['maxScore']),
+      importedWebScore: json['importedWebScore'] == true,
       resultText: resText,
       contestId: OlympiadParsing.cleanStr(json['contestId']),
       resultId: OlympiadParsing.cleanStr(json['resultId']),
@@ -209,6 +223,7 @@ class PortfolioOlympiadEvent {
         'participatedTo': participatedTo,
         if (score != null) 'score': score,
         if (maxScore != null) 'maxScore': maxScore,
+        if (importedWebScore) 'importedWebScore': true,
         'resultText': resultText,
         'contestId': contestId,
         'resultId': resultId,

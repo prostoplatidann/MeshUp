@@ -18,8 +18,10 @@ void main() {
         await rootBundle.loadString('assets/olympiads/organizers.json')) as Map;
     final all = (doc['entries'] as List).map(Organizer.parse).nonNulls.toList();
     expect(doc['registry'], 'https://rsr-olymp.ru/');
-    expect(all.length, 61);
+    expect(all.length, 65);
     final ids = {for (final s in all) s.id: s};
+    expect(ids['rsosh-2026-3']!.profileLevels['инфохимия'], 'III');
+    expect(ids['kenguru']!.profileLevels, isEmpty);
     expect(ids.keys.where((s) => s.startsWith('rsosh-2026-')).length, 60);
     expect(
         ids['rsosh-2026-21']!.sites.single, ids['rsosh-2026-22']!.sites.single);

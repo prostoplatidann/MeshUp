@@ -1,3 +1,4 @@
+import '../../core/services/olympiad_web_results.dart';
 import 'browser_file_policy.dart';
 import '../../core/services/mesh_api_client.dart';
 import 'package:flutter/material.dart';
@@ -96,6 +97,7 @@ Future<void> openMeshSectionUrl(
   AppController ctrl, {
   required String title,
   required String url,
+  Future<int> Function(List<PortfolioOlympiadEvent>)? onOlympiadResults,
 }) async {
   final safe = OlympiadParsing.sanitizeHttpUrl(url);
   if (safe.isEmpty) return;
@@ -117,11 +119,13 @@ Future<void> openMeshSectionUrl(
     cookieHeader: session.cookieHeader,
   );
   if (!context.mounted) return;
-  if (ctrl.settings.openCdzInApp && MeshApiClient.isTrustedMeshUri(Uri.parse(safe))) {
+  if ((ctrl.settings.openCdzInApp || onOlympiadResults != null) &&
+      MeshApiClient.isTrustedMeshUri(Uri.parse(safe))) {
     await Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => CdzBrowserPage(title: title, initialUrl: safe),
+        builder: (_) => CdzBrowserPage(
+          title: title, initialUrl: safe, onOlympiadResults: onOlympiadResults),
       ),
     );
   } else {
@@ -135,11 +139,13 @@ class NativeWebFallbackFooter extends StatelessWidget {
   final String url;
   final String label;
   final Future<void> Function()? onReturn;
+  final Future<int> Function(List<PortfolioOlympiadEvent>)? onOlympiadResults;
   const NativeWebFallbackFooter(
       {super.key,
       required this.ctrl,
       required this.url,
       this.onReturn,
+      this.onOlympiadResults,
       this.label = 'Не хватает данных? Открыть страницу в МЭШ'});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -156,7 +162,8 @@ class NativeWebFallbackFooter extends StatelessWidget {
                     Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               onPressed: () async {
-                await openMeshSectionUrl(context, ctrl, title: 'Веб-версия МЭШ', url: url);
+                await openMeshSectionUrl(context, ctrl, title: 'Веб-версия МЭШ', url: url,
+                    onOlympiadResults: onOlympiadResults);
                 if (context.mounted) await onReturn?.call();
               },
               icon: const Icon(Icons.open_in_browser, size: 17),
@@ -213,12 +220,14 @@ class WebFallbackSwitch extends StatelessWidget {
 class CdzBrowserPage extends StatefulWidget {
   final String title;
   final String initialUrl;
+  final Future<int> Function(List<PortfolioOlympiadEvent>)? onOlympiadResults;
 
 
   const CdzBrowserPage({
     super.key,
     required this.title,
     required this.initialUrl,
+    this.onOlympiadResults,
   });
 
   @override
@@ -230,6 +239,7 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
   int _progress = 0;
   String _currentUrl = '';
   bool _closing = false;
+  Future<void>? _importing;
 
   @override
   void initState() {
@@ -262,7 +272,10 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
             }
           },
           onPageFinished: (url) {
-            if (mounted && !_closing) setState(() => _currentUrl = url);
+            if (mounted && !_closing) {
+              setState(() => _currentUrl = url);
+              _importOlympiadResults();
+            }
           },
         ),
       );
@@ -270,10 +283,87 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
     if (uri != null && MeshApiClient.isTrustedMeshUri(uri)) loadWithoutFileAccess(_controller,uri);
   }
 
+  Future<void> _importOlympiadResults({bool showStatus = false}) {
+    if (widget.onOlympiadResults == null) return Future.value();
+    return _importing ??= _readOlympiadResults(showStatus)
+        .whenComplete(() => _importing = null);
+  }
+
+  Future<void> _readOlympiadResults(bool showStatus) async {
+    try {
+      final current = Uri.tryParse(await _controller.currentUrl() ?? '');
+      if (current == null ||
+          current.scheme != 'https' ||
+          current.origin != 'https://school.mos.ru' ||
+          !(current.path == '/contests' || current.path.startsWith('/contests/'))) {
+        return;
+      }
+      final raw = await _controller.runJavaScriptReturningResult(r'''
+        (() => {
+          const rows = new Map();
+          const stage = /(?:школьный|муниципальный|региональный|заключительный|городской|отборочный|пригласительный)\s+этап/i;
+          const result = /балл|диплом|похвальная грамота|результат\s*:/i;
+          const root = document.querySelector('main') || document.body;
+          const add = (node, title, url) => {
+            const text = node.innerText?.trim();
+            if (text && text.length <= 1200 && result.test(text)) {
+              rows.set(url || title + text, {title, url, text});
+              return true;
+            }
+            return false;
+          };
+          for (const link of root.querySelectorAll('a[href]')) {
+            if (!/^\/contests\/.+\/result\/?$/.test(link.pathname)) continue;
+            for (let node = link; node && node !== root; node = node.parentElement) {
+              if ([...node.querySelectorAll('a[href]')].some(other =>
+                  other.href !== link.href && /\/result\/?$/.test(other.pathname))) break;
+              const heading = node.querySelector('h2,h3,h4,[role=heading]');
+              const title = heading?.innerText || (stage.test(link.innerText) ? link.innerText : '');
+              if ((title || stage.test(node.innerText || '')) && add(node, title, link.href)) break;
+            }
+          }
+          for (const heading of root.querySelectorAll('h2,h3,h4,[role=heading]')) {
+            if (!stage.test(heading.innerText || '')) continue;
+            for (let node = heading.parentElement; node && node !== root; node = node.parentElement) {
+              if (node.querySelectorAll('h2,h3,h4,[role=heading]').length > 1) break;
+              if (node.querySelector('a[href$="/result"]')) break;
+              if (add(node, heading.innerText, '')) break;
+            }
+          }
+          for (const node of root.querySelectorAll('tr,[role=row],article,li')) {
+            if (node.querySelector('tr,[role=row],article,li')) continue;
+            const title = node.querySelector('h2,h3,h4,[role=heading]')?.innerText || '';
+            if (stage.test(node.innerText || '')) add(node, title, '');
+          }
+          return JSON.stringify([...rows.values()].slice(0, 500));
+        })()
+      ''');
+    if (!mounted || await _controller.currentUrl() != current.toString()) return;
+    final results = parseMeshWebResults(raw, current);
+    final imported = results.isEmpty ? 0 : await widget.onOlympiadResults!(results);
+    if (mounted && showStatus) {
+      showAppSnackBar(context, SnackBar(content: Text(results.isEmpty
+          ? 'На этой странице пока не видны баллы или дипломы. Открой раздел со своими результатами.'
+          : 'Результаты на странице: ${results.length}. Добавлено или обновлено: $imported.')));
+    }
+    } catch (_) {
+      if (mounted && showStatus) {
+        showAppSnackBar(context, const SnackBar(
+          content: Text('Не удалось прочитать результаты со страницы МЭШ.'),
+        ));
+      }
+    }
+  }
+
   Future<void> _safeClose() async {
     if (_closing || !mounted) return;
     final route = ModalRoute.of(context);
     setState(() => _closing = true);
+    try {
+      await _importOlympiadResults().timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // A stalled page must not prevent closing the browser.
+    }
     await WidgetsBinding.instance.endOfFrame;
     if (mounted && route != null && route.isActive && route.isCurrent) {
       Navigator.of(context).pop();
@@ -316,6 +406,12 @@ class _CdzBrowserPageState extends State<CdzBrowserPage> {
             ],
           ),
           actions: [
+            if (widget.onOlympiadResults != null)
+              IconButton(
+                icon: const Icon(Icons.download_rounded),
+                tooltip: 'Забрать результаты со страницы',
+                onPressed: _closing ? null : () => _importOlympiadResults(showStatus: true),
+              ),
             IconButton(
               icon: const Icon(Icons.refresh_rounded),
               tooltip: 'Обновить',

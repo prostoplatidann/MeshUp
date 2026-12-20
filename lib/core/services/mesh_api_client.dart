@@ -2136,6 +2136,46 @@ class MeshApiClient {
     return (items: const <OlympiadContestItem>[], total: 0, ok: false);
   }
 
+  Future<List<OlympiadContestItem>> _fetchPersonalContests(
+    AuthSession session,
+    DateTime now,
+  ) async {
+    final uri = Uri.parse('$_contestsBase/contests/overview');
+    final contests = <String, OlympiadContestItem>{};
+    final year = now.month >= 9 ? now.year : now.year - 1;
+    const pageSize = 10;
+    for (var page = 0; page < 4; page++) {
+      try {
+        final response = await _postContestsJson(uri, session, {
+          'page': {'number': page, 'size': pageSize},
+          'searchString': '',
+          'sort': {'fieldName': 'startAt', 'order': 'DESC'},
+          'subjectIds': [],
+          'stageCodes': [],
+          'parallelIds': [],
+          'years': [year],
+          'includeCurrent': true,
+          'includeFuture': true,
+          'includeCompleted': true,
+          'showParticipantContests': true,
+        });
+        final parsed = OlympiadContestItem.parseOverviewPayload(response);
+        final before = contests.length;
+        for (final item in parsed.items.where((item) => item.isMeshContest)) {
+          contests[item.contestId] = item;
+        }
+        if (contests.length == before ||
+            parsed.items.length < pageSize ||
+            contests.length >= parsed.total) {
+          break;
+        }
+      } catch (_) {
+        break;
+      }
+    }
+    return contests.values.toList();
+  }
+
   /// Loads student's olympiad participation history (with multi-tour scores) and awards
   /// from `studentportfolioweb`.
   Future<
@@ -2506,6 +2546,9 @@ class MeshApiClient {
   }) async {
     final prev = previous ?? const OlympiadsSnapshot();
 
+    final now = DateTime.now();
+    List<OlympiadContestItem> personal = const [];
+
     late OlympiadDictionaries dicts;
     late List<OlympiadRegulatoryDoc> docs;
     late ({List<OlympiadContestItem> items, int total, bool ok}) overview;
@@ -2517,6 +2560,10 @@ class MeshApiClient {
     late List<OlympiadContestItem> calItems;
 
     await Future.wait<void>([
+      if (personGuid == session.personGuid && isValidPersonUuid(personGuid))
+        () async {
+          personal = await _fetchPersonalContests(session, now);
+        }(),
       () async {
         dicts = await fetchOlympiadDictionaries(session);
       }(),
@@ -2554,8 +2601,15 @@ class MeshApiClient {
       );
     }
 
-    final effectivePortfolioEvents =
-        portfolio.ok ? portfolio.events : prev.portfolioEvents;
+    final effectivePortfolioEvents = portfolio.ok
+        ? [
+            ...portfolio.events,
+            for (final event in prev.portfolioEvents)
+              if (event.isWebResult &&
+                  !portfolio.events.any((item) => item.matchesWebResult(event)))
+                event,
+          ]
+        : prev.portfolioEvents;
     final effectivePortfolioRewards =
         portfolio.ok ? portfolio.rewards : prev.portfolioRewards;
     // Look past the ten newest entries without downloading the whole archive.
@@ -2604,24 +2658,54 @@ class MeshApiClient {
           c.copyWith(isMyContest: true),
     ];
 
-    final nextDetails = Map<String, OlympiadContestDetail>.from(prev.cachedDetails);
-    if (overview.ok || dicts.subjects.isNotEmpty) {
-      final toEnrich = scoreRefreshQueue(OlympiadsSnapshot(
-        myContests: myList, catalogContests: effectiveCatalog,
-        portfolioEvents: effectivePortfolioEvents, dictionaries: mergedDicts,
-        cachedDetails: nextDetails), DateTime.now());
-      if (toEnrich.isNotEmpty) {
+    final nextDetails =
+        Map<String, OlympiadContestDetail>.from(prev.cachedDetails);
+    final personalCandidates = personal.where((item) {
+      final result = nextDetails[item.contestId]?.result;
+      final end = OlympiadParsing.tryParseTimestamp(
+        item.finishAt.isEmpty ? item.startAt : item.finishAt,
+      );
+      return (end == null || !end.isAfter(now)) &&
+          !(result?.finalResult == true && result?.score?.mark != null);
+    }).toList()
+      ..sort((a, b) {
+        final ageOrder = (nextDetails[a.contestId]?.loadedAtMs ?? 0)
+            .compareTo(nextDetails[b.contestId]?.loadedAtMs ?? 0);
+        return ageOrder != 0 ? ageOrder : b.startAt.compareTo(a.startAt);
+      });
+    if (overview.ok || dicts.subjects.isNotEmpty || personal.isNotEmpty) {
+      final candidates = {
+        for (final item in effectiveCatalog) item.contestId: item,
+        for (final item in personal) item.contestId: item,
+      };
+      final toEnrich = <String>{
+        for (final item in personalCandidates.take(12)) item.contestId,
+        ...scoreRefreshQueue(
+          OlympiadsSnapshot(
+            myContests: myList,
+            catalogContests: effectiveCatalog,
+            portfolioEvents: effectivePortfolioEvents,
+            dictionaries: mergedDicts,
+            cachedDetails: nextDetails,
+          ),
+          now,
+        ),
+      }.take(12).toList();
+      const batchSize = 4;
+      for (var start = 0; start < toEnrich.length; start += batchSize) {
         await Future.wait<void>(
-          toEnrich.map((cid) async {
+          toEnrich.skip(start).take(batchSize).map((cid) async {
             try {
               final detail = await fetchContestDetail(session, cid);
               if (detail.resultUnavailable && nextDetails[cid]?.result != null) {
                 return;
               }
               nextDetails[cid] = detail;
-              if ((detail.result != null || detail.participant?.didParticipate == true) &&
+              if ((detail.result != null ||
+                      detail.participant?.passingState.toUpperCase() ==
+                          'FINISHED_TEST') &&
                   !myList.any((c) => c.contestId == cid)) {
-                final item = effectiveCatalog.where((c) => c.contestId == cid).firstOrNull;
+                final item = candidates[cid];
                 if (item != null) myList.add(item.copyWith(isMyContest: true));
               }
             } catch (_) {}

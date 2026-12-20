@@ -989,6 +989,51 @@ class AppController extends ChangeNotifier {
     await saveTrackedOlympiad(source[idx].copyWith(completed: completed));
   }
 
+  Future<int> Function(List<PortfolioOlympiadEvent>)
+      olympiadWebImportForCurrentProfile() {
+    final session = _session;
+    final guid = _effectiveGuid;
+    final epoch = _nativeEpoch;
+    return (events) async {
+      if (session == null || session.isDemo || guid.isEmpty ||
+          _session?.token != session.token || guid != _effectiveGuid ||
+          epoch != _nativeEpoch) return 0;
+      final merged = [..._olympiads.portfolioEvents];
+      var changed = 0;
+      for (final event in events) {
+        final index = merged.indexWhere((item) => item.matchesWebResult(event));
+        if (index < 0) {
+          merged.add(event);
+        } else {
+          final current = merged[index];
+          if (!current.isWebResult &&
+              (current.effectiveScore != null || event.effectiveScore == null)) continue;
+          if (current.isWebResult && current.name == event.name &&
+              current.score == event.score && current.maxScore == event.maxScore &&
+              current.resultText == event.resultText && current.resultUrl == event.resultUrl &&
+              current.startDate == event.startDate) continue;
+          if (!current.id.startsWith('mesh-web:')) {
+            final enriched = current.toJson()
+              ..['score'] = event.score
+              ..['maxScore'] = event.maxScore ?? current.maxScore
+              ..['importedWebScore'] = true;
+            merged[index] = PortfolioOlympiadEvent.fromJson(enriched);
+            changed++;
+            continue;
+          }
+          merged[index] = event;
+        }
+        changed++;
+      }
+      if (changed > 0) {
+        _olympiads = _olympiads.copyWith(portfolioEvents: merged);
+        notifyListeners();
+        await _persistCache();
+      }
+      return changed;
+    };
+  }
+
   Future<void> refreshOlympiads({bool silent = false}) async {
     final s = _session;
     if (s == null || !s.isAuthenticated) return;
@@ -1016,7 +1061,20 @@ class AppController extends ChangeNotifier {
       if (epoch != _nativeEpoch || _session?.token != s.token) return;
       final changes = scoreChanges(_olympiads, fresh, _settings.olympiadScoreAlerts,
           trackedOlympiads.map((t)=>t.meshContestId).whereType<String>().toSet());
-      _olympiads = fresh;
+      final merged = [...fresh.portfolioEvents];
+      for (final event in _olympiads.portfolioEvents.where((e) => e.isWebResult)) {
+        final index = merged.indexWhere((item) => item.matchesWebResult(event));
+        if (index < 0) {
+          merged.add(event);
+        } else if (merged[index].effectiveScore == null && event.effectiveScore != null) {
+          final native = merged[index];
+          merged[index] = PortfolioOlympiadEvent.fromJson(native.toJson()
+            ..['score'] = event.effectiveScore
+            ..['maxScore'] = event.effectiveMaxScore ?? native.maxScore
+            ..['importedWebScore'] = true);
+        }
+      }
+      _olympiads = fresh.copyWith(portfolioEvents: merged);
       if (changes > 0 && _osNotificationsGranted && _settings.notificationsEnabled) {
         unawaited(NativeBridge.showTestNotification(
           title: 'МЭШап · Олимпиады',
