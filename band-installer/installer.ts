@@ -391,7 +391,7 @@ function usePairing(candidate: PairingCandidate) {
 async function readPairingFiles(list: FileList): Promise<{name:string;bytes:Uint8Array}[]> {
   const out: {name:string;bytes:Uint8Array}[] = [];
   for (const file of Array.from(list)) {
-    if (file.size > 8 * 1024 * 1024) continue;
+    if (file.size > 32 * 1024 * 1024) continue;
     out.push({name:file.name || 'file',bytes:new Uint8Array(await file.arrayBuffer())});
   }
   return out;

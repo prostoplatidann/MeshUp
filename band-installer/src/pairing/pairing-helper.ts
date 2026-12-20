@@ -25,6 +25,9 @@ export interface PairingCandidate {
 
 const HEX32 = /^[0-9a-f]{32}$/;
 
+/** Mi Fitness keeps rotated logs slightly above 8 MiB, so allow a wide read. */
+const MAX_TEXT_BYTES = 32 * 1024 * 1024;
+
 function cleanKey(value: string): string | undefined {
   const key = value.trim().toLowerCase().replace(/^0x/, '');
   return HEX32.test(key) ? key : undefined;
@@ -112,13 +115,17 @@ export function keysFromPickedFiles(files: PickedFile[]): PairingCandidate[] {
   }
 
   for (const file of files) {
-    if (isZip(file.bytes) || !/\.(log|json|txt)$/i.test(file.name)) continue;
+    if (isZip(file.bytes)) continue;
+    // Mi Fitness rotates its logs as `XiaomiFit.main.log.bak.1`, so match the content
+    // rather than the extension; a binary file simply will not decode to these markers.
+    if (file.bytes.length > MAX_TEXT_BYTES) continue;
     try {
-      for (const k of keysFromLogText(new TextDecoder().decode(file.bytes), basename(file.name))) {
-        out.push(k);
-      }
+      const text = new TextDecoder().decode(file.bytes);
+      if (!text.includes('encryptKey') && !text.includes('encrypt_key') &&
+          !text.includes('authKey') && !text.includes('auth_key')) continue;
+      for (const k of keysFromLogText(text, basename(file.name))) out.push(k);
     } catch {
-      // Binary file with a .json suffix: ignore.
+      // Binary file: ignore.
     }
   }
 

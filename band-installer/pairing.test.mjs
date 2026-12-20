@@ -13,7 +13,7 @@ const key = '30e664dda0ed00e24e8c40b7e911c446';
 const log = JSON.stringify({deviceInfo:{device:{did, model:'miwear.watch.o66gl', name:'Xiaomi Smart Band 10',
   detail:{encryptKey:key, phoneId:'f367f'}}}}, null, 1);
 
-const fromLog = keysFromLogText(log, 'XiaomiFit.device.log');
+const fromLog = keysFromLogText(log, 'XiaomiFit.main.log.bak.1');
 assert.equal(fromLog.length, 1);
 assert.deepEqual(
   {key:fromLog[0].key, did:fromLog[0].did, phoneId:fromLog[0].phoneId, model:fromLog[0].model, source:fromLog[0].source},
@@ -39,6 +39,11 @@ const mixed = keysFromPickedFiles([
   {name:'note.json', bytes:new TextEncoder().encode(log)},
 ]);
 assert.equal(mixed.length, 2);
+// Mi Fitness rotates logs as `.log.bak.N`; the file is matched by content, not extension.
+const rotated = keysFromPickedFiles([{name:'XiaomiFit.main.log.bak.1', bytes:new TextEncoder().encode(log)}]);
+assert.deepEqual(rotated.map((k) => [k.did, k.key, k.source]), [[did, key, 'log']]);
+const arbitrary = keysFromPickedFiles([{name:'weird.bin', bytes:new TextEncoder().encode(log)}]);
+assert.equal(arbitrary.length, 1);
 assert.deepEqual(keysFromPickedFiles([{name:'x.bin', bytes:new Uint8Array([1,2,3])}]), []);
 assert.deepEqual(keysFromLogText('nothing here'), []);
 
