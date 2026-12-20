@@ -131,7 +131,8 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
               ],
               const SizedBox(height: 14),
               ApkUpdateButton(
-                  key: ValueKey(release.apkDownloadUrl), release: release),
+                  key: ValueKey((release.apkDownloadUrl, release.sha256Checksum)),
+                  release: release),
             ],
           ),
         ),

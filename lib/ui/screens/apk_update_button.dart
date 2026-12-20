@@ -1,11 +1,18 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/services/apk_delta.dart';
+import '../../core/services/apk_download.dart';
 import '../../core/services/app_updater_service.dart';
 
-bool validApkUrl(Uri uri, {bool redirect = false}) {
+bool validApkUrl(Uri uri, {bool redirect = false}) =>
+    _validUpdateUrl(uri, redirect: redirect);
+
+bool _validUpdateUrl(Uri uri, {bool redirect = false, String? patchName}) {
   if (uri.scheme != 'https' || uri.userInfo.isNotEmpty || uri.port != 443)
     return false;
   if (redirect &&
@@ -17,7 +24,9 @@ bool validApkUrl(Uri uri, {bool redirect = false}) {
   return uri.host == 'github.com' &&
       uri.path.startsWith(
           '/${AppUpdaterService.publicGitHubRepo}/releases/download/') &&
-      uri.path.toLowerCase().endsWith('.apk');
+      (patchName == null
+          ? uri.path.toLowerCase().endsWith('.apk')
+          : uri.pathSegments.isNotEmpty && uri.pathSegments.last == patchName);
 }
 
 class ApkUpdateButton extends StatefulWidget {
@@ -30,11 +39,11 @@ class ApkUpdateButton extends StatefulWidget {
 class _ApkUpdateButtonState extends State<ApkUpdateButton>
     with WidgetsBindingObserver {
   static const channel = MethodChannel('meshup/apk');
-  static const timeout = Duration(seconds: 30);
   HttpClient? client;
   bool downloaded = false;
   bool busy = false, waiting = false, cancel = false;
   String? message;
+  String _transport = 'other';
   int count = 0, total = -1;
   @override
   void initState() {
@@ -65,10 +74,9 @@ class _ApkUpdateButtonState extends State<ApkUpdateButton>
       count = 0;
       total = -1;
     });
-    File? partial;
     try {
       final sha = widget.release.sha256Checksum;
-      var url = Uri.parse(widget.release.apkDownloadUrl);
+      final url = Uri.parse(widget.release.apkDownloadUrl);
       if (sha == null ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(sha) ||
           !validApkUrl(url)) {
@@ -77,57 +85,9 @@ class _ApkUpdateButtonState extends State<ApkUpdateButton>
       }
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/updates/$sha.apk');
-      if (!await file.exists()) {
-        await file.parent.create(recursive: true);
-        if (!mounted) return;
-        final http = HttpClient()..connectionTimeout = timeout;
-        setState(() {
-          client = http;
-          message = 'Подключение к GitHub…';
-        });
-        HttpClientResponse response;
-        for (int hop = 0;; hop++) {
-          if (hop > 4 || !validApkUrl(url, redirect: hop > 0))
-            throw const FormatException('Ссылка загрузки не прошла проверку.');
-          final request = await http.getUrl(url).timeout(timeout);
-          request.followRedirects = false;
-          response = await request.close().timeout(timeout);
-          if (!response.isRedirect) break;
-          final next = response.headers.value(HttpHeaders.locationHeader);
-          if (next == null) throw const FormatException('Нет ссылки на файл.');
-          url = url.resolve(next);
-          await response.drain<void>().timeout(timeout);
-        }
-        if (response.statusCode != 200)
-          throw const FormatException(
-              'GitHub не отдал файл. Повтори попытку позже.');
-        const limit = 300 * 1024 * 1024;
-        total = response.contentLength;
-        if (total > limit) throw const FormatException('APK слишком большой.');
-        partial =
-            File('${file.path}.${DateTime.now().microsecondsSinceEpoch}.part');
-        final sink = partial.openWrite();
-        final clock = Stopwatch()..start();
-        try {
-          await sink.addStream(response.timeout(timeout).map((chunk) {
-            count += chunk.length;
-            if (count > limit)
-              throw const FormatException('APK слишком большой.');
-            if (mounted && clock.elapsedMilliseconds >= 100) {
-              setState(() {
-                message = 'Загрузка обновления';
-              });
-              clock.reset();
-            }
-            return chunk;
-          }));
-        } finally {
-          await sink.close();
-        }
-        if (cancel || !mounted) return;
-        if (count == 0 || (total >= 0 && count != total))
-          throw const FormatException('Загрузка прервалась.');
-        await partial.rename(file.path);
+      if (!await file.exists() && mounted && !await _tryDelta(file, sha)) {
+        if (!mounted || cancel) return;
+        await _download(file, url, expectedBytes: widget.release.apkBytes);
       }
       if (!mounted || cancel) return;
       setState(() {
@@ -164,19 +124,198 @@ class _ApkUpdateButtonState extends State<ApkUpdateButton>
       message = 'Не удалось сохранить APK. Проверь свободное место.';
     } catch (_) {
       message =
-          'Не удалось скачать обновление. Проверь соединение и повтори попытку.';
+          'Не удалось скачать обновление. Проверь соединение и повтори попытку, чтобы продолжить.';
     } finally {
       client?.close(force: true);
       client = null;
-      try {
-        await partial?.delete();
-      } on FileSystemException {/* Already renamed. */}
       if (mounted)
         setState(() {
           busy = false;
-          if (cancel) message = 'Загрузка отменена.';
+          if (cancel) message = 'Загрузка остановлена. Её можно продолжить.';
         });
     }
+  }
+
+  Future<bool> _tryDelta(File apk, String sha) async {
+    final release = widget.release;
+    final apkBytes = release.apkBytes;
+    if (release.deltaAssets.isEmpty || apkBytes == null) return false;
+    try {
+      final info = await channel.invokeMapMethod<String, Object?>('deltaInfo');
+      final freeBytes = info?['freeBytes'];
+      final baseSha = info?['sha'];
+      if (freeBytes is! int || baseSha is! String || !mounted || cancel)
+        return false;
+      final transport = info?['transport'];
+      if (transport is String &&
+          const {'wifi', 'cellular', 'ethernet'}.contains(transport)) {
+        _transport = transport;
+      }
+
+      final candidates = release.deltaAssets
+          .where((patch) =>
+              patch.baseSha == baseSha &&
+              patch.targetSha == sha &&
+              _validUpdateUrl(patch.url,
+                  patchName: patch.url.pathSegments.last))
+          .toList()
+        ..sort((a, b) => a.bytes.compareTo(b.bytes));
+      if (candidates.isEmpty) return false;
+      final patch = candidates.first;
+      final patchFile = File('${apk.parent.path}/${patch.sha}.patch.gz');
+      final link = info?['networkKbps'];
+      final defaultRate = link is int && link > 0
+          ? math.min(link * 125.0, 12500000.0)
+          : 12500000.0;
+      final rate = await _recentRate() ?? defaultRate;
+      final observed = info?['applyMs'];
+      if (!preferApkDelta(
+        apkBytes: apkBytes,
+        apkCached: await _partialBytes(apk, apkBytes),
+        patchBytes: patch.bytes,
+        patchCached: await patchFile.exists()
+            ? patch.bytes
+            : await _partialBytes(patchFile, patch.bytes),
+        freeBytes: freeBytes,
+        lowMemory: info?['lowMemory'] != false,
+        bytesPerSecond: rate,
+        applyMs: observed is int && observed > 0 ? observed : 2000,
+      )) return false;
+      if (!mounted || cancel) return false;
+      await _download(patchFile, patch.url,
+          expectedBytes: patch.bytes, patchName: patch.url.pathSegments.last);
+      if (!mounted || cancel) return false;
+      setState(() => message = 'Собираем обновление из изменений…');
+      try {
+        return await channel.invokeMethod<bool>('applyDelta', {
+              'oldSha': patch.baseSha,
+              'sha': sha,
+              'size': apkBytes,
+              'patchSha': patch.sha,
+              'patchSize': patch.bytes,
+            }) ==
+            true;
+      } finally {
+        try {
+          await patchFile.delete();
+        } on FileSystemException {
+          // The native updater may have already removed the patch.
+        }
+      }
+    } catch (_) {
+      // The full APK is available when a patch cannot be used.
+      return false;
+    }
+  }
+
+  Future<int> _partialBytes(File target, int expectedBytes) async {
+    final partial = File('${target.path}.part');
+    final bytes = await partial.exists() ? await partial.length() : 0;
+    return bytes < expectedBytes ? bytes : 0;
+  }
+
+  Future<double?> _recentRate() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final sample = prefs.getString('apkDownloadRate.$_transport') ??
+          prefs.getString('apkDownloadRate.other');
+      final values = sample?.split(':');
+      if (values == null || values.length != 2) return null;
+      final time = int.tryParse(values[0]);
+      final rate = double.tryParse(values[1]);
+      if (time == null || rate == null || !rate.isFinite || rate <= 0)
+        return null;
+      final age =
+          DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(time));
+      return age.isNegative || age > const Duration(hours: 24) ? null : rate;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _download(
+    File file,
+    Uri url, {
+    int? expectedBytes,
+    String? patchName,
+  }) async {
+    if (await file.exists() || !mounted || cancel) return;
+    final http = HttpClient()
+      ..connectionTimeout = apkDownloadTimeout
+      ..autoUncompress = false;
+    setState(() {
+      count = 0;
+      total = -1;
+      client = http;
+      message = 'Подключение к GitHub…';
+    });
+    final displayClock = Stopwatch()..start();
+    final transferClock = Stopwatch();
+    int? initialBytes;
+    try {
+      await downloadApk(
+        file,
+        expectedBytes: expectedBytes,
+        request: (offset) => _requestApk(http, url, offset, patchName),
+        onProgress: (received, size) {
+          final firstUpdate = initialBytes == null;
+          if (firstUpdate) {
+            initialBytes = received;
+            transferClock.start();
+          }
+          count = received;
+          total = size;
+          if (mounted &&
+              (firstUpdate || displayClock.elapsedMilliseconds >= 100)) {
+            setState(() {
+              message = patchName == null
+                  ? 'Загрузка обновления'
+                  : 'Загружаем изменения';
+            });
+            displayClock.reset();
+          }
+        },
+      );
+      transferClock.stop();
+      final receivedBytes = count - (initialBytes ?? count);
+      final milliseconds = transferClock.elapsedMilliseconds;
+      if (receivedBytes >= 1024 * 1024 && milliseconds >= 250) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          final rate = receivedBytes * 1000 / milliseconds;
+          final time = DateTime.now().millisecondsSinceEpoch;
+          await prefs.setString('apkDownloadRate.$_transport', '$time:$rate');
+        } catch (_) {
+          // Download success does not depend on saving a speed sample.
+        }
+      }
+    } finally {
+      http.close(force: true);
+      if (mounted) setState(() => client = null);
+    }
+  }
+
+  Future<HttpClientResponse> _requestApk(
+    HttpClient http,
+    Uri url,
+    int offset,
+    String? patchName,
+  ) async {
+    for (var hop = 0; hop <= 4; hop++) {
+      if (!_validUpdateUrl(url, redirect: hop > 0, patchName: patchName)) break;
+      final request = await http.getUrl(url).timeout(apkDownloadTimeout);
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+      if (offset > 0)
+        request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-');
+      final response = await request.close().timeout(apkDownloadTimeout);
+      if (!response.isRedirect) return response;
+      final next = response.headers.value(HttpHeaders.locationHeader);
+      if (next == null) throw const FormatException('Нет ссылки на файл.');
+      url = url.resolve(next);
+      await response.drain<void>().timeout(apkDownloadTimeout);
+    }
+    throw const FormatException('Ссылка загрузки не прошла проверку.');
   }
 
   @override

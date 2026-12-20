@@ -298,6 +298,7 @@ def install_kotlin_sources() -> None:
     policy_dir = java_dir / "ru" / "meshup" / "meshup_app"
     policy_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(OVERLAY_DIR / "PinPenalty.java", policy_dir / "PinPenalty.java")
+    shutil.copytree(OVERLAY_DIR / "archive_patcher" / "src", java_dir, dirs_exist_ok=True)
     if java_dir.exists():
         for p in java_dir.rglob("MainActivity.java"):
             p.unlink()
@@ -356,6 +357,9 @@ def main() -> None:
     assets = ANDROID_DIR / "app/src/main/assets/band"
     assets.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / "band-installer/installer.html", assets / "installer.html")
+    licenses = assets.parent / "licenses"
+    licenses.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(OVERLAY_DIR / "archive_patcher" / "LICENSE", licenses / "archive-patcher.txt")
     print("MEShUp Android overlay applied successfully.")
 
 
