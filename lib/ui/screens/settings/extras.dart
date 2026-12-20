@@ -31,55 +31,25 @@ class OptionalMeshExtrasPage extends StatelessWidget {
               if (activeCount > 0)
                 TextButton(
                   onPressed: ctrl.disableAllOptionalMeshFeatures,
-                  child: const Text('Выкл. всё'),
+                  child: const Text('Скрыть все'),
                 ),
             ],
           ),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
             children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: cs.primary.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                        child: Icon(
-                          Icons.tune_rounded,
-                          color: cs.primary,
-                          size: 19,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Все второстепенные функции МЭШ (рейтинг, портфолио, геймификация, книжный фонд, '
-                          'новости и др.) по умолчанию выключены, чтобы не захламлять дневник. '
-                          'Включайте только то, что нужно лично вам.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            height: 1.4,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                child: Text(
+                  'Открой раздел прямо здесь. Чтобы закрепить ярлык, выбери вкладку рядом с названием.',
+                  style: TextStyle(color: cs.onSurfaceVariant),
                 ),
               ),
-              const SizedBox(height: 10),
               Card(
                 clipBehavior: Clip.antiAlias,
                 child: WebFallbackSwitch(ctrl: ctrl),
               ),
-              const _SectionCap('ГДЕ ПОКАЗЫВАТЬ ЯРЛЫКИ'),
+              const _SectionCap('РАЗДЕЛЫ И ЯРЛЫКИ'),
               Card(
                 clipBehavior: Clip.antiAlias,
                 child: Column(
@@ -95,8 +65,10 @@ class OptionalMeshExtrasPage extends StatelessWidget {
                       _ExtraShortcutRow(
                         tile: extras[i],
                         location: shortcutLocation(s, extras[i]),
-                        onTap: () => chooseShortcutPlacement(
-                            context, ctrl, extras[i]),
+                        onOpen: () =>
+                            openNativeSection(context, ctrl, extras[i]),
+                        onEdit: () =>
+                            chooseShortcutPlacement(context, ctrl, extras[i]),
                       ),
                     ],
                   ],
@@ -106,8 +78,7 @@ class OptionalMeshExtrasPage extends StatelessWidget {
               Card(
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: () =>
-                      showSchoolTilesCustomizerSheet(context, ctrl),
+                  onTap: () => showSchoolTilesCustomizerSheet(context, ctrl),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
                     child: Row(
@@ -172,93 +143,46 @@ class OptionalMeshExtrasPage extends StatelessWidget {
 class _ExtraShortcutRow extends StatelessWidget {
   final SchoolTileId tile;
   final String location;
-  final VoidCallback onTap;
+  final VoidCallback onOpen, onEdit;
 
   const _ExtraShortcutRow({
     required this.tile,
     required this.location,
-    required this.onTap,
+    required this.onOpen,
+    required this.onEdit,
   });
 
   IconData get _icon => switch (tile) {
-        SchoolTileId.classRating => Icons.leaderboard_outlined,
-        SchoolTileId.finalMarks => Icons.verified_outlined,
-        SchoolTileId.testAndExams => Icons.assignment_outlined,
-        SchoolTileId.projectWorks => Icons.science_outlined,
-        SchoolTileId.academicDebts => Icons.assignment_late_outlined,
-        SchoolTileId.subjectPrograms => Icons.menu_book_outlined,
-        SchoolTileId.bookFund => Icons.library_books_outlined,
-        SchoolTileId.studentPortfolio => Icons.folder_shared_outlined,
-        SchoolTileId.gamification => Icons.emoji_events_outlined,
-        SchoolTileId.schoolNews => Icons.campaign_outlined,
-        SchoolTileId.schoolEvents => Icons.event_outlined,
-        SchoolTileId.yearCalendar => Icons.calendar_month_outlined,
-        SchoolTileId.meshHelp => Icons.help_outline_rounded,
-        _ => Icons.extension_outlined,
-      };
+    SchoolTileId.classRating => Icons.leaderboard_outlined,
+    SchoolTileId.finalMarks => Icons.verified_outlined,
+    SchoolTileId.testAndExams => Icons.assignment_outlined,
+    SchoolTileId.projectWorks => Icons.science_outlined,
+    SchoolTileId.academicDebts => Icons.assignment_late_outlined,
+    SchoolTileId.subjectPrograms => Icons.menu_book_outlined,
+    SchoolTileId.bookFund => Icons.library_books_outlined,
+    SchoolTileId.studentPortfolio => Icons.folder_shared_outlined,
+    SchoolTileId.gamification => Icons.emoji_events_outlined,
+    SchoolTileId.schoolNews => Icons.campaign_outlined,
+    SchoolTileId.schoolEvents => Icons.event_outlined,
+    SchoolTileId.yearCalendar => Icons.calendar_month_outlined,
+    SchoolTileId.meshHelp => Icons.help_outline_rounded,
+    _ => Icons.extension_outlined,
+  };
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final hidden = location == 'Скрыто';
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: hidden
-                    ? cs.surfaceContainerHigh
-                    : cs.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: Icon(
-                _icon,
-                size: 19,
-                color: hidden ? cs.onSurfaceVariant : cs.primary,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tile.title,
-                    softWrap: true,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurface,
-                      height: 1.25,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    location,
-                    softWrap: true,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: hidden ? FontWeight.w500 : FontWeight.w600,
-                      color: cs.onSurfaceVariant,
-                      height: 1.3,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            Icon(
-              Icons.edit_location_alt_outlined,
-              size: 19,
-              color: cs.onSurfaceVariant,
-            ),
-          ],
-        ),
+    final placement = hidden ? 'Ярлык скрыт' : 'Ярлык: $location';
+    return ListTile(
+      leading: Icon(_icon, color: hidden ? cs.onSurfaceVariant : cs.primary),
+      title: Text(tile.title),
+      subtitle: Text('${tile.subtitle}\n$placement'),
+      onTap: onOpen,
+      trailing: IconButton(
+        tooltip: 'Размещение ярлыка «${tile.title}»',
+        onPressed: onEdit,
+        icon: const Icon(Icons.edit_location_alt_outlined),
       ),
     );
   }

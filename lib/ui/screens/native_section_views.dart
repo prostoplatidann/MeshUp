@@ -266,151 +266,196 @@ class _FinalTable extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final cols = {for (final r in rows) ...r.facts.keys}.toList()
       ..remove('Год');
-    cols.add('Год');
-    final marks =
-        rows.map((r) => r.facts['Год'] ?? '').where((s) => s.isNotEmpty);
+    if (rows.any((r) => r.facts.containsKey('Год'))) cols.add('Год');
+    final marks = rows
+        .map((r) => r.facts['Год'] ?? '')
+        .where((s) => s.isNotEmpty);
     final nums = marks
         .map(int.tryParse)
         .whereType<int>()
-        .where((n) => n >= 2 && n <= 5)
+        .where((n) => n >= 1 && n <= 5)
         .toList();
-    final stages =
-        rows.map((r) => r.kind).where((s) => s.isNotEmpty).toSet().join(' · ');
+    final stages = rows
+        .map((r) => r.kind)
+        .where((s) => s.isNotEmpty)
+        .toSet()
+        .join(' · ');
     final avg = nums.isEmpty
         ? null
         : nums.reduce((a, b) => a + b) / nums.length;
-    int countOf(String n) => marks
-        .where((v) => n == 'зачёт'
-            ? v.toLowerCase().replaceAll('ё', 'е').contains('зач')
-            : v == n)
-        .length;
-    Color tone(String n) => switch (n) {
-          '5' => MeshTheme.markFive,
-          '4' => cs.primary,
-          '3' => MeshTheme.markThree,
-          '2' => MeshTheme.markTwo,
-          _ => cs.secondary
-        };
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Container(
+    final counts = <String, int>{
+      for (final n in ['5', '4', '3', '2', '1'])
+        n: nums.where((mark) => mark.toString() == n).length,
+    };
+    final maxCount = counts.values.fold(1, (a, b) => a > b ? a : b);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
           width: double.infinity,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    cs.secondary.withValues(alpha: 0.20),
-                    cs.surfaceContainerLow
-                  ]),
-              border: Border.all(
-                  color: cs.secondary.withValues(alpha: 0.35))),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (stages.isNotEmpty)
-              Padding(
+            borderRadius: BorderRadius.circular(20),
+            color: cs.surfaceContainerLow,
+            border: Border.all(color: cs.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (stages.isNotEmpty)
+                Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(stages,
-                      style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.4,
-                          color: cs.onSurfaceVariant))),
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              if (avg != null) ...[
-                Text(avg.toStringAsFixed(2),
-                    style: const TextStyle(
+                  child: Text(
+                    stages,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (avg != null) ...[
+                    Text(
+                      avg.toStringAsFixed(2),
+                      style: const TextStyle(
                         fontSize: 34,
                         fontWeight: FontWeight.w800,
-                        height: 1.0)),
-                const SizedBox(width: 10),
-                Expanded(
-                    child: Padding(
+                        height: 1.0,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Padding(
                         padding: const EdgeInsets.only(bottom: 3),
                         child: Text(
-                            'Средний балл аттестата: ${avg.toStringAsFixed(2)}',
-                            style: TextStyle(
-                                fontSize: 12.5,
-                                height: 1.3,
-                                color: cs.onSurfaceVariant)))),
-              ] else
-                const Expanded(
-                    child: Text('Годовые оценки ещё не выставлены',
+                          'Средний балл по годовым оценкам',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.3,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ] else
+                    const Expanded(
+                      child: Text(
+                        'Нет числовых годовых оценок',
                         style: TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w700))),
-            ]),
-            const SizedBox(height: 12),
-            Wrap(spacing: 7, runSpacing: 7, children: [
-              ...['5', '4', '3', '2', 'зачёт'].map((n) {
-                final colors = MeshTheme.tagColors(tone(n), cs.surfaceContainerLow);
-                return Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                        color: colors.background,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                            color: tone(n).withValues(alpha: 0.38))),
-                    child: Text('$n: ${countOf(n)}',
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: colors.foreground)));
-              }),
-            ]),
-          ])),
-      const SizedBox(height: 12),
-      Container(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              if (nums.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'Распределение годовых оценок',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                for (final entry in counts.entries)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Semantics(
+                      label: 'Оценка ${entry.key}, предметов: ${entry.value}',
+                      excludeSemantics: true,
+                      child: Row(
+                        children: [
+                          Text(entry.key),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: LinearProgressIndicator(
+                              value: entry.value / maxCount,
+                              minHeight: 10,
+                              borderRadius: BorderRadius.circular(3),
+                              color: cs.primary,
+                              backgroundColor: cs.surfaceContainerHighest,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text('${entry.value}'),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
           decoration: BoxDecoration(
-              color: cs.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                  color: cs.outlineVariant.withValues(alpha: 0.6))),
+            color: cs.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6)),
+          ),
           clipBehavior: Clip.antiAlias,
           child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            scrollDirection: Axis.horizontal,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Container(
-                    color: cs.surfaceContainerHigh.withValues(alpha: 0.7),
-                    child: Row(children: [
+                  color: cs.surfaceContainerHigh.withValues(alpha: 0.7),
+                  child: Row(
+                    children: [
                       _FinalCell(
-                          width: 176,
-                          header: true,
-                          text: 'Предмет',
-                          color: cs.onSurfaceVariant),
+                        width: 176,
+                        header: true,
+                        text: 'Предмет',
+                        color: cs.onSurfaceVariant,
+                      ),
                       for (final c in cols)
                         _FinalCell(
-                            width: 82,
-                            header: true,
-                            text: c,
-                            color: cs.onSurfaceVariant),
-                    ])),
+                          width: 82,
+                          header: true,
+                          text: c,
+                          color: cs.onSurfaceVariant,
+                        ),
+                    ],
+                  ),
+                ),
                 for (final (i, r) in rows.indexed)
                   Container(
-                      color: i.isOdd
-                          ? cs.surfaceContainerHigh.withValues(alpha: 0.28)
-                          : null,
-                      child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _FinalCell(
-                                width: 176,
-                                text: r.title,
-                                bold: true,
-                                color: cs.onSurface),
-                            for (final c in cols)
-                              _FinalCell(
-                                  width: 82,
-                                  text: (r.facts[c] ?? '').isEmpty
-                                      ? '—'
-                                      : r.facts[c]!,
-                                  color: (r.facts[c] ?? '').isEmpty
-                                      ? cs.onSurfaceVariant
-                                      : cs.onSurface,
-                                  bold: c == 'Год'),
-                          ])),
-              ]))),
-    ]);
+                    color: i.isOdd
+                        ? cs.surfaceContainerHigh.withValues(alpha: 0.28)
+                        : null,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _FinalCell(
+                          width: 176,
+                          text: r.title,
+                          bold: true,
+                          color: cs.onSurface,
+                        ),
+                        for (final c in cols)
+                          _FinalCell(
+                            width: 82,
+                            text: (r.facts[c] ?? '').isEmpty
+                                ? '—'
+                                : r.facts[c]!,
+                            color: (r.facts[c] ?? '').isEmpty
+                                ? cs.onSurfaceVariant
+                                : cs.onSurface,
+                            bold: c == 'Год',
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 

@@ -233,6 +233,23 @@ class _SectionReader {
     ].where((p) => p.name.isNotEmpty).toList();
   }
 
+  String _giftImage(Map row) {
+    final image = row['image'];
+    final reward = row['reward'];
+    for (final candidate in [
+      row['imageUrl'],
+      image,
+      if (image is Map) image['url'],
+      if (image is Map) image['src'],
+      row['pictureUrl'],
+      row['iconUrl'],
+    ]) {
+      final url = SectionRecord.giftImage(candidate);
+      if (url.isNotEmpty) return url;
+    }
+    return reward is Map ? _giftImage(reward) : '';
+  }
+
   Future<List<SectionRecord>> load(MeshFeed feed, int groupId) async {
     const rank = '/api/ej/rating/v1/rank';
     final personQ = {'personId': person};
@@ -875,6 +892,7 @@ class _SectionReader {
           return [
             for (final r in rowsOf(history['content']))
               SectionRecord(displayValue(r['name']),
+                  imageUrl: _giftImage(r),
                   day: nativeDate(r['purchasedAt']))
           ];
         }
@@ -924,6 +942,7 @@ class _SectionReader {
                 r['balance'] != 0)
               SectionRecord(displayValue(r['name']),
                   reference: displayValue(r['id']),
+                  imageUrl: _giftImage(r),
                   value: (r['points'] as num).toDouble())
             else if (works)
               SectionRecord(displayValue(r['name']),

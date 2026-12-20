@@ -804,9 +804,9 @@ class AppSettings {
 
   bool isMeshExtraEnabled(String id) => enabledMeshExtras.contains(id);
 
-  int get enabledOptionalMeshCount =>
-      enabledMeshExtras.length +
-      schoolTiles.where((t) => t.isOptionalMeshExtra).length;
+  int get enabledOptionalMeshCount => SchoolTileId.values
+      .where((tile) => tile.isOptionalMeshExtra && placementsOf(tile).isNotEmpty)
+      .length;
 
   int? attestationOverrideFor(String subjectName) {
     final key = PinnedMaterial.normalizeSubjectKey(subjectName);
