@@ -8,26 +8,24 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
 import android.bluetooth.BluetoothSocketException
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.DocumentsContract
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import rikka.shizuku.Shizuku
@@ -38,9 +36,6 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
-
-/** Request code for the offline pairing file picker. */
-private const val REQ_KEY_FILES = 19
 
 /** Request code for the Shizuku permission dialog. */
 private const val REQ_SHIZUKU = 20
@@ -121,12 +116,6 @@ class BandSerialActivity : Activity() {
         WatchAutoJob.manualClosed()
         super.onDestroy()
     }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (session?.onActivityResult(requestCode, resultCode, data) == true) return
-        super.onActivityResult(requestCode, resultCode, data)
-    }
 }
 
 /** Main-thread owner of one offline installer and one selected Bluetooth device. */
@@ -138,7 +127,6 @@ internal class BandSerialSession(
     private val ui = Handler(Looper.getMainLooper())
     private var browser: WebView? = null
     private var port: BandPort? = null
-    private var fileChooser: ValueCallback<Array<Uri>>? = null
 
     private var ended = false
 
@@ -184,59 +172,23 @@ internal class BandSerialSession(
                 )
             }
 
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url.toString()
+                val isShizukuHelp = url == "https://shizuku.rikka.app/download/" ||
+                    url == "https://shizuku.rikka.app/guide/setup/"
+                val activity = context as? Activity
+                if (activity != null && request.isForMainFrame && request.hasGesture() && isShizukuHelp) {
+                    try {
+                        activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(activity, "Не удалось открыть ссылку Shizuku", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                return true
+            }
+
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                 WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-        }
-        view.webChromeClient = object : WebChromeClient() {
-            @Suppress("DEPRECATION")
-            override fun onShowFileChooser(
-                webView: WebView,
-                callback: ValueCallback<Array<Uri>>,
-                params: WebChromeClient.FileChooserParams
-            ): Boolean {
-                fileChooser?.onReceiveValue(null)
-                fileChooser = callback
-                val host = context as? Activity
-                if (host == null) {
-                    fileChooser = null
-                    return false
-                }
-                return try {
-                    host.startActivityForResult(
-                        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                putExtra(
-                                    DocumentsContract.EXTRA_INITIAL_URI,
-                                    DocumentsContract.buildDocumentUri(
-                                        "com.android.externalstorage.documents",
-                                        "primary:${Environment.DIRECTORY_DOWNLOADS}"
-                                    )
-                                )
-                            }
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "*/*"
-                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                            putExtra(
-                                Intent.EXTRA_MIME_TYPES,
-                                arrayOf(
-                                    "application/zip",
-                                    "application/x-zip-compressed",
-                                    "application/octet-stream",
-                                    "text/plain",
-                                    "application/json",
-                                    "application/vnd.sqlite3"
-                                )
-                            )
-                        },
-                        REQ_KEY_FILES
-                    )
-                    true
-                } catch (_: Exception) {
-                    fileChooser = null
-                    false
-                }
-            }
         }
         view.addJavascriptInterface(bridge, "BandPort")
         view.loadDataWithBaseURL("https://localhost/", page, "text/html", "UTF-8", null)
@@ -562,28 +514,9 @@ internal class BandSerialSession(
         }
     }
 
-    /** Routes the pairing file picker result back to the waiting WebView. */
-    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode != REQ_KEY_FILES) return false
-        val callback = fileChooser ?: return true
-        fileChooser = null
-        callback.onReceiveValue(
-            if (resultCode == Activity.RESULT_OK) collectUris(data) else emptyArray()
-        )
-        return true
-    }
-
-    private fun collectUris(data: Intent?): Array<Uri> {
-        val clip = data?.clipData
-        if (clip != null) return Array(clip.itemCount) { clip.getItemAt(it).uri }
-        return data?.data?.let { arrayOf(it) } ?: emptyArray()
-    }
-
     fun dispose() {
         if (ended) return
         ended = true
-        fileChooser?.onReceiveValue(null)
-        fileChooser = null
         port?.dispose()
         port = null
         ui.removeCallbacksAndMessages(null)

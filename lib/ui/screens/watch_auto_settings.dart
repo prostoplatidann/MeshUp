@@ -29,6 +29,7 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
   String? _error;
   String _result = '';
   int _lastAt = 0;
+  DateTime? _checkedAt;
 
   @override
   void initState() {
@@ -48,7 +49,7 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
     if (state == AppLifecycleState.resumed) _sync();
   }
 
-  Future<void> _sync([int? minutes]) async {
+  Future<void> _sync([int? minutes, bool manual = false]) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
@@ -66,10 +67,12 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
       _loaded = true;
       _result = status['lastResult'] as String? ?? '';
       _lastAt = status['lastAt'] as int? ?? 0;
+      if (manual) _checkedAt = DateTime.now();
       _error = (minutes ?? 0) > 0 && !_enabled
           ? 'Не удалось включить обновление. Проверь Bluetooth и сохрани ключ по инструкции ниже.'
           : null;
     } catch (_) {
+      if (manual) _checkedAt = null;
       _error = 'Не удалось проверить настройки. Попробуй ещё раз.';
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -104,6 +107,7 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
   @override
   Widget build(BuildContext context) {
     final last = _lastStatus(context);
+    final checkedAt = _checkedAt;
     return Card(
         child: Padding(
             padding: const EdgeInsets.all(16),
@@ -154,10 +158,12 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
                 if (_loaded && !_ready)
                   const Text(
                       'Нужен сохранённый ключ ровно одного сопряжённого Smart Band 10. Нажми «Отправить напрямую по Bluetooth», выбери браслет, введи ключ и отметь «Запомнить».'),
-                if (last.isNotEmpty)
+                if (_loaded)
                   Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(last)),
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                        last.isEmpty ? 'Фоновых отправок пока не было' : last),
+                  ),
                 const SizedBox(height: 8),
                 const Text(
                     'Если МЭШап закрыт и работа в фоне запрещена, обновление может не сработать. Открой настройки Android → Батарея и разреши работу в фоне без ограничений. Android может задержать запуск. При передаче на браслете может открыться МЭШап.'),
@@ -167,7 +173,7 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
                       onPressed: _settings,
                       child: const Text('Настройки Android')),
                   OutlinedButton.icon(
-                      onPressed: _busy ? null : () => _sync(),
+                      onPressed: _busy ? null : () => _sync(null, true),
                       icon: _busy
                           ? const SizedBox(
                               width: 16,
@@ -177,6 +183,14 @@ class _WatchAutoSettingsState extends State<WatchAutoSettings>
                           : const Icon(Icons.refresh_rounded, size: 18),
                       label: Text(_busy ? 'Проверяем…' : 'Проверить статус')),
                 ]),
+                if (checkedAt != null && _error == null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'Проверено в ${TimeOfDay.fromDateTime(checkedAt).format(context)}. '
+                      '${_ready ? 'Данные сопряжения готовы.' : 'Требуется настройка сопряжения.'}',
+                    ),
+                  ),
               ],
             )));
   }

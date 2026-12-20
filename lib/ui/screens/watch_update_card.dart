@@ -22,7 +22,8 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
   // This catalog artifact's certificate was checked against the public APK.
   static const _rpkWithVerifiedReleaseCertificate =
       '24862753f02a3d28cd9b2fcebfed847dff52ea5363dd74d3017fc4eec390a8d6';
-  late bool beta = widget.initialBeta || const bool.fromEnvironment('MESHUP_DEV_WATCH');
+  late bool beta =
+      widget.initialBeta || const bool.fromEnvironment('MESHUP_DEV_WATCH');
   WatchRelease? release;
   Uint8List? bytes;
   bool busy = false;
@@ -58,18 +59,22 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
     try {
       final item = beta
           ? await WatchRelease.latest(request, true)
-              .timeout(const Duration(seconds: 5)).catchError((_) => null)
+              .timeout(const Duration(seconds: 5))
+              .catchError((_) => null)
           : await WatchRelease.latest(request, false);
       if (!mounted) return;
       if (beta && (item == null || item.code <= 10)) {
-        const hash = '2d1035906d84beb844e7794beb5e5c10385344ba332f106fe309e5f586c3fe78';
+        const hash =
+            '2d1035906d84beb844e7794beb5e5c10385344ba332f106fe309e5f586c3fe78';
         final data = await rootBundle.load('assets/watch/band10.rpk');
         final file = Uint8List.sublistView(data);
-        if (sha256.convert(file).toString() != hash) throw const FormatException();
+        if (sha256.convert(file).toString() != hash)
+          throw const FormatException();
         if (!mounted) return;
         release = WatchRelease('0.6.2', 10, hash, file.length, true);
         bytes = file;
-        status = 'Тестовая версия для браслета. Время окончания, отметки ДЗ и карточка задания без повторов в списке.';
+        status =
+            'Тестовая версия для браслета. Время окончания, отметки ДЗ и карточка задания без повторов в списке.';
         return;
       }
       if (item == null) {
@@ -175,6 +180,30 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
         title: const Text('Справка по установке'),
         children: [
           const Text(
+            'Если используешь Shizuku, установи его на телефон и запусти. '
+            'На Android 11 и новее включи беспроводную отладку в параметрах '
+            'разработчика, выполни сопряжение по коду в Shizuku и нажми «Запустить». '
+            'После перезагрузки телефона запусти Shizuku снова. '
+            'Затем открой установщик и подтверди запрос Shizuku после нажатия '
+            '«Прочитать Mi Fitness на телефоне».',
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                onPressed: () =>
+                    _openHelp('https://shizuku.rikka.app/download/'),
+                icon: const Icon(Icons.download_outlined),
+                label: const Text('Скачать Shizuku'),
+              ),
+              TextButton(
+                onPressed: () =>
+                    _openHelp('https://shizuku.rikka.app/guide/setup/'),
+                child: const Text('Инструкция Shizuku'),
+              ),
+            ],
+          ),
+          const Text(
             'Для проверки связи и наличия приложения открой '
             '«Проверить или удалить МЭШап на браслете». '
             'Проверка и удаление требуют подключения по Bluetooth Classic. '
@@ -188,7 +217,7 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
           const SizedBox(height: 8),
           const Text(
             'В установщике сначала нажми «Проверить Bluetooth без ключа». '
-            'Если проверка прошла, введи известный тебе ключ сопряжения. '
+            'Если проверка прошла, используй сохранённые данные или введи известный тебе ключ сопряжения. '
             'Device ID можно оставить пустым, если он не требуется. '
             'Галочка «Запомнить» сохраняет данные для выбранного браслета '
             'в защищённом хранилище Android.',

@@ -23,8 +23,17 @@ button:disabled{opacity:.55}progress{width:100%;accent-color:var(--accent)}small
 <button id="load" class="secondary">Использовать сохранённые данные</button>
 <button id="forget" class="secondary">Забыть сохранённые данные</button>
 </div>
-<button id="pairing" class="secondary" data-module="pairing-helper">Выбрать файл Mi Fitness</button>
-<input id="pairing-file" type="file" multiple hidden>
+<details>
+<summary>Установка и настройка Shizuku</summary>
+<ol>
+<li><a href="https://shizuku.rikka.app/download/">Скачать Shizuku</a> и установить на телефон.</li>
+<li>На Android 11 и новее подключи телефон к Wi-Fi. В параметрах разработчика включи «Отладка по USB» и «Беспроводная отладка».</li>
+<li>В Shizuku выбери «Сопряжение». В настройках «Беспроводной отладки» выбери сопряжение по коду и введи код в уведомлении Shizuku.</li>
+<li>Вернись в Shizuku, нажми «Запустить». После перезагрузки телефона запусти Shizuku снова.</li>
+<li>Вернись в МЭШап, нажми «Прочитать Mi Fitness на телефоне» и подтверди запрос Shizuku.</li>
+</ol>
+<p>На Android 10 и ниже для запуска без root нужен компьютер. См. <a href="https://shizuku.rikka.app/guide/setup/">официальную инструкцию Shizuku</a>.</p>
+</details>
 <button id="pairing-device" class="secondary">Прочитать Mi Fitness на телефоне</button>
 <div id="pairing-list" hidden></div>
 <label>Ключ сопряжения<input id="pair" type="password" autocomplete="off" spellcheck="false" maxlength="96"></label>
@@ -43,9 +52,6 @@ button:disabled{opacity:.55}progress{width:100%;accent-color:var(--accent)}small
 </div>
 <details><summary>Что проверить перед установкой</summary>
 <p>Оставь браслет рядом. Если Bluetooth Classic не открывается, закрой Mi Fitness и нажми «Проверить Bluetooth без ключа». После успешной проверки открытое соединение остаётся доступным 20 секунд.</p>
-<p>Если у тебя уже есть файл с данными сопряжения, нажми «Выбрать файл Mi Fitness». МЭШап читает выбранный файл на телефоне.</p>
-<p>«Прочитать Mi Fitness на телефоне» работает через Shizuku: приложение получает доступ к папке Mi Fitness в Android/data, которую обычному приложению читать нельзя. Ключ и Device ID читаются на телефоне и не отправляются в сеть.</p>
-<p>Чтобы запросить копию данных Mi Fitness, открой в браузере <strong>account.xiaomi.com</strong>, войди в аккаунт Xiaomi и выбери «Конфиденциальность → Управление данными → Mi Fitness → Скачать». Подтверди электронную почту по подсказкам Xiaomi. Это экспорт данных аккаунта. Xiaomi не подтверждает, что в нём есть ключ сопряжения и Device ID браслета.</p>
 <p>Обновление поверх прежней версии требует того же сертификата. Список приложений браслета не подтверждает сертификат установленной версии. Удаление выполняется только по твоему подтверждению.</p>
 </details>
 <details><summary>miband-hack · AGPL-3.0-or-later</summary><p>Офлайн-адаптация ptrinh/miband-hack для Android. Исходный код и сборка доступны в github.com/prostoplatidann/MeshUp в папке band-installer по тегу v1.10.0-beta.7.</p><pre>__LICENSES__</pre></details>

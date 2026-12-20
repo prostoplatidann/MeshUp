@@ -4,7 +4,7 @@ import { XiaomiDevice, STORAGE_RESERVE } from './src/device';
 import { StreamLink } from './src/protocol/stream-link';
 import { parseAuthKey } from './src/core/auth';
 import { parseFile } from './src/core/files';
-import { type PairingCandidate, describeKey, keysFromPickedFiles, keysFromTextFiles, pickBestKey, sourceLabel } from './src/pairing/pairing-helper';
+import { type PairingCandidate, describeKey, keysFromTextFiles, pickBestKey, sourceLabel } from './src/pairing/pairing-helper';
 
 declare const BandPort: {
   autoFinished(): void;
@@ -380,8 +380,6 @@ refreshSaved();
 // ---------------------------- pairing helper (offline) ----------------------------
 // Reads the auth key and Device ID from Mi Fitness data: a user-picked copy (zip/logs)
 // or, through Shizuku, straight from the phone's Mi Fitness folder. Nothing leaves the device.
-const pairingButton = document.getElementById('pairing') as HTMLButtonElement|null;
-const pairingFile = document.getElementById('pairing-file') as HTMLInputElement|null;
 const pairingList = document.getElementById('pairing-list') as HTMLElement|null;
 const pairingDevice = document.getElementById('pairing-device') as HTMLButtonElement|null;
 
@@ -419,34 +417,10 @@ function showPairing(found: PairingCandidate[]) {
   }
 }
 
-async function readPairingFiles(list: FileList): Promise<{name:string;bytes:Uint8Array}[]> {
-  const out: {name:string;bytes:Uint8Array}[] = [];
-  for (const file of Array.from(list)) {
-    if (file.size > 32 * 1024 * 1024) continue;
-    out.push({name:file.name || 'file',bytes:new Uint8Array(await file.arrayBuffer())});
-  }
-  return out;
-}
-
-async function onPairingPicked() {
-  const input = pairingFile;
-  if (!input?.files?.length) return;
-  const files = await readPairingFiles(input.files);
-  input.value = '';
-  showPairing(keysFromPickedFiles(files));
-}
-
 function readFromDevice() {
   if (typeof BandPort.readMiFitness !== 'function') return;
   field('credential-status').textContent = 'Читаю данные Mi Fitness через Shizuku…';
   BandPort.readMiFitness();
-}
-
-if (pairingButton && pairingFile && typeof pairingButton.addEventListener === 'function') {
-  pairingButton.addEventListener('click', () => { pairingFile.value = ''; pairingFile.click(); });
-  if (typeof pairingFile.addEventListener === 'function') {
-    pairingFile.addEventListener('change', () => { void onPairingPicked(); });
-  }
 }
 
 if (pairingDevice && typeof pairingDevice.addEventListener === 'function') {

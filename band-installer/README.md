@@ -11,6 +11,6 @@ node build.mjs
 
 The host supplies a user-selected paired SPP port and a user-approved RPK. See ../android_overlay/BandSerialActivity.kt for the BandPort contract. The overlay copies installer.html into Android assets. The device must be paired and support SPP. The UI only offers MeshUp RPK installation. It never requests firmware changes. Hardware testing is pending.
 
-`src/pairing/pairing-helper.ts` fills the «Получить ключ и девайс айди» button: it reads the auth key and Device ID from a user-picked zip of the Mi Fitness folder (`src/pairing/mifitness-files.ts`, the YYCache `VirtualDevice_registerList/manifest.sqlite` and its NSKeyedArchiver bplist) or from Mi Fitness text logs. The page stays offline (`blockNetworkLoads`); the file is chosen through the native picker (`onShowFileChooser`) and parsed on the device. Run `node pairing.test.mjs` after changing it.
+The Android installer includes Shizuku setup instructions. Documentation links open in the system browser. The installer WebView stays offline.
 
 Run `node smoke.mjs path/to/band10.rpk` to check offline startup and disconnection handling.

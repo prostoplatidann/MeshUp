@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../state/app_controller.dart';
 import '../../core/theme/mesh_theme.dart';
@@ -41,8 +42,8 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
     setState(() => _refreshing = true);
     try {
       final res = await widget.ctrl.watchSyncStatus().timeout(
-        const Duration(seconds: 20),
-      );
+            const Duration(seconds: 20),
+          );
       if (!mounted) return;
       setState(() {
         _loaded = true;
@@ -85,7 +86,8 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
     });
     await _refreshStatus();
     if (!mounted) return;
-    showAppSnackBar(context,
+    showAppSnackBar(
+      context,
       SnackBar(
         content: Text(
           _feedback ?? (ok ? 'Готово' : 'Ошибка отправки'),
@@ -153,9 +155,19 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Обновить статус',
-            onPressed: _busy || _refreshing ? null : _refreshStatus,
-            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Проверить связь через Mi Fitness',
+            onPressed: _busy || _refreshing
+                ? null
+                : () async {
+                    await _refreshStatus();
+                    if (context.mounted) showAppMessage(context, _status.title);
+                  },
+            icon: _refreshing
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
@@ -188,359 +200,407 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),
             children: [
-              OutlinedButton.icon(
-                icon: const Icon(Icons.bluetooth),
-                label: Text(_busy ? 'Готовим расписание…' : 'Отправить напрямую по Bluetooth'),
-                onPressed: _busy ? null : () async {
-                  setState(() => _busy = true);
-                  try {
-                    final schedule = await widget.ctrl.prepareWatchSchedule();
-                    if (!mounted || !context.mounted) return;
-                    if (schedule == null) {
-                      showAppMessage(context, 'Нет занятий за 7 дней или МЭШ недоступна. Данные браслета сохранены.');
-                      return;
-                    }
-                    final payload = jsonEncode(schedule);
-                    if (utf8.encode(payload).length > 64000) {
-                      showAppMessage(context, 'Расписание слишком большое для Bluetooth. Попробуй через Mi Fitness.');
-                      return;
-                    }
-                    await const MethodChannel('meshup/watch-install')
-                        .invokeMethod<void>('manage', {'schedule': payload});
-                  } catch (_) {
-                    if (context.mounted) showAppMessage(context, 'Не удалось открыть Bluetooth на Android.');
-                  } finally {
-                    if (mounted) setState(() => _busy = false);
-                  }
-                },
+              ExpansionTile(
+                key: const PageStorageKey('watch-installation'),
+                initiallyExpanded: true,
+                leading: const Icon(Icons.watch_rounded),
+                title: const Text('Установка на браслет'),
+                children: [
+                  WatchUpdateCard(
+                    initialBeta: widget.ctrl.settings.updateChannel == 'beta',
+                  ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      try {
+                        if (await launchUrl(
+                          Uri.https('github.com', '/ptrinh/miband-hack'),
+                          mode: LaunchMode.externalApplication,
+                        )) return;
+                      } catch (_) {
+                        // Allow the user to open the address manually.
+                      }
+                      if (context.mounted) {
+                        showAppMessage(
+                            context, 'github.com/ptrinh/miband-hack');
+                      }
+                    },
+                    icon: const Icon(Icons.open_in_new),
+                    label: const Text('Исходный проект ptrinh/miband-hack'),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
-              const WatchAutoSettings(),
-              const SizedBox(height: 12),
-              WatchUpdateCard(initialBeta: widget.ctrl.settings.updateChannel == 'beta'),
-              const SizedBox(height: 12),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+              ExpansionTile(
+                key: const PageStorageKey('watch-schedule'),
+                leading: const Icon(Icons.calendar_month_rounded),
+                title: const Text('Обновление расписания'),
+                childrenPadding: const EdgeInsets.only(top: 8),
+                expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const WatchAutoSettings(),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.bluetooth),
+                    label: Text(_busy
+                        ? 'Готовим расписание…'
+                        : 'Отправить напрямую по Bluetooth'),
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            setState(() => _busy = true);
+                            try {
+                              final schedule =
+                                  await widget.ctrl.prepareWatchSchedule();
+                              if (!mounted || !context.mounted) return;
+                              if (schedule == null) {
+                                showAppMessage(context,
+                                    'Нет занятий за 7 дней или МЭШ недоступна. Данные браслета сохранены.');
+                                return;
+                              }
+                              final payload = jsonEncode(schedule);
+                              if (utf8.encode(payload).length > 64000) {
+                                showAppMessage(context,
+                                    'Расписание слишком большое для Bluetooth. Попробуй через Mi Fitness.');
+                                return;
+                              }
+                              await const MethodChannel('meshup/watch-install')
+                                  .invokeMethod<void>(
+                                      'manage', {'schedule': payload});
+                            } catch (_) {
+                              if (context.mounted)
+                                showAppMessage(context,
+                                    'Не удалось открыть Bluetooth на Android.');
+                            } finally {
+                              if (mounted) setState(() => _busy = false);
+                            }
+                          },
+                  ),
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.watch_rounded, color: cs.primary),
-                          const SizedBox(width: 10),
-                          const Expanded(
+                          Row(
+                            children: [
+                              Icon(Icons.watch_rounded, color: cs.primary),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Text(
+                                  'Расписание на Xiaomi Smart Band 10',
+                                  style: TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'МЭШап передаёт ближайшие 7 дней расписания, оценки и '
+                            'домашние задания в приложение «МЭШап Браслет» (rpk 0.5.0+). '
+                            'Перед отправкой телефон загрузит все семь дней из МЭШ. Для прямой передачи Mi Fitness не требуется.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.4,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                             child: Text(
-                              'Расписание на Xiaomi Smart Band 10',
+                              'В кэше дневника за 7 дней: $lessonCount '
+                              '${_lessonsWord(lessonCount)}',
                               style: TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: cs.onSurface,
                               ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'МЭШап передаёт ближайшие 7 дней расписания, оценки и '
-                        'домашние задания в приложение «МЭШап Браслет» (rpk 0.5.0+). '
-                        'Перед отправкой телефон загрузит все семь дней из МЭШ. Для прямой передачи Mi Fitness не требуется.',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _busy || _refreshing ? null : _send,
+                    icon: _busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send_rounded),
+                    label: Text(
+                      _busy
+                          ? 'Отправляем на браслет…'
+                          : 'Отправить через Mi Fitness',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                  if (_feedback != null) ...[
+                    const SizedBox(height: 10),
+                    Card(
+                      color: _feedbackOk
+                          ? cs.primaryContainer.withValues(alpha: 0.55)
+                          : cs.errorContainer.withValues(alpha: 0.55),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              _feedbackOk
+                                  ? Icons.check_circle_outline_rounded
+                                  : Icons.error_outline_rounded,
+                              size: 20,
+                              color: _feedbackOk ? cs.primary : cs.error,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _feedback!,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  height: 1.35,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_loaded && _status.hasBridgeError) ...[
+                    const SizedBox(height: 12),
+                    Card(
+                      color: cs.errorContainer.withValues(alpha: 0.55),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.info_outline_rounded,
+                                size: 20, color: cs.error),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _status.title,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  height: 1.35,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  if (!_loaded)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Center(
+                        child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                    ),
+                  if (_loaded) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                      child: Text(
+                        'ПОДКЛЮЧЕНИЕ ЧЕРЕЗ MI FITNESS',
                         style: TextStyle(
-                          fontSize: 13,
-                          height: 1.4,
+                          fontSize: 11.5,
+                          letterSpacing: 0.7,
+                          fontWeight: FontWeight.w800,
                           color: cs.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
+                    ),
+                    Card(
+                      child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
+                          horizontal: 14,
                           vertical: 10,
                         ),
-                        decoration: BoxDecoration(
-                          color: cs.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          'В кэше дневника за 7 дней: $lessonCount '
-                          '${_lessonsWord(lessonCount)}',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurface,
-                          ),
+                        child: Column(
+                          children: [
+                            _statusRow(
+                              context,
+                              'Итог',
+                              _status.title,
+                              valueColor: overallColor,
+                            ),
+                            Divider(height: 1, color: cs.outlineVariant),
+                            _statusRow(
+                              context,
+                              'Служба Xiaomi Wearable',
+                              available ? 'доступна' : 'недоступна',
+                              valueColor: available ? cs.primary : cs.error,
+                            ),
+                            Divider(height: 1, color: cs.outlineVariant),
+                            _statusRow(
+                              context,
+                              'Браслет',
+                              connected
+                                  ? (_status.device.isNotEmpty
+                                      ? _status.device
+                                      : 'найден')
+                                  : 'не найден',
+                              valueColor:
+                                  connected ? cs.primary : cs.onSurfaceVariant,
+                            ),
+                            Divider(height: 1, color: cs.outlineVariant),
+                            _statusRow(
+                              context,
+                              'Доступ к устройству',
+                              permission ? 'разрешён' : 'не подтверждён',
+                              valueColor:
+                                  permission ? cs.primary : cs.onSurfaceVariant,
+                            ),
+                            Divider(height: 1, color: cs.outlineVariant),
+                            _statusRow(
+                              context,
+                              'Канал связи',
+                              listener
+                                  ? 'подключён'
+                                  : (available && connected ? 'ожидает' : '—'),
+                              valueColor:
+                                  listener ? cs.primary : cs.onSurfaceVariant,
+                            ),
+                            Divider(height: 1, color: cs.outlineVariant),
+                            _statusRow(
+                              context,
+                              'Данные для браслета',
+                              hasPayload
+                                  ? 'сохранены (${_formatBytes(_status.payloadBytes)})'
+                                  : 'ещё не сохранены',
+                            ),
+                            Divider(height: 1, color: cs.outlineVariant),
+                            _statusRow(
+                              context,
+                              'Обновлены на телефоне',
+                              _formatTs(_status.payloadUpdatedAtMs),
+                            ),
+                            Divider(height: 1, color: cs.outlineVariant),
+                            _statusRow(
+                              context,
+                              'Последняя отправка',
+                              _formatTs(_status.lastSentAtMs),
+                            ),
+                            Divider(height: 1, color: cs.outlineVariant),
+                            _statusRow(
+                              context,
+                              'Последнее действие',
+                              showResult ? lastResultLabel : '—',
+                            ),
+                            Divider(height: 1, color: cs.outlineVariant),
+                            _statusRow(
+                              context,
+                              'Последнее подтверждение браслета',
+                              _formatTs(_status.lastAckAtMs),
+                            ),
+                            if (lastError.isNotEmpty) ...[
+                              Divider(height: 1, color: cs.outlineVariant),
+                              _statusRow(
+                                context,
+                                'Последняя ошибка',
+                                lastError,
+                                valueColor: cs.error,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: _busy || _refreshing ? null : _send,
-                icon: _busy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.send_rounded),
-                label: Text(
-                  _busy
-                      ? 'Отправляем на браслет…'
-                      : 'Отправить через Mi Fitness',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-              if (_feedback != null) ...[
-                const SizedBox(height: 10),
-                Card(
-                  color: _feedbackOk
-                      ? cs.primaryContainer.withValues(alpha: 0.55)
-                      : cs.errorContainer.withValues(alpha: 0.55),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          _feedbackOk
-                              ? Icons.check_circle_outline_rounded
-                              : Icons.error_outline_rounded,
-                          size: 20,
-                          color: _feedbackOk ? cs.primary : cs.error,
+                    ),
+                    const SizedBox(height: 10),
+                    Card(
+                      color: cs.surfaceContainerHigh.withValues(alpha: 0.6),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.help_outline_rounded,
+                                size: 18, color: cs.onSurfaceVariant),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _status.detail,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  height: 1.4,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _feedback!,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              height: 1.35,
-                              fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Если не отправляется',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: cs.onSurface,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-              if (_loaded && _status.hasBridgeError) ...[
-                const SizedBox(height: 12),
-                Card(
-                  color: cs.errorContainer.withValues(alpha: 0.55),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.info_outline_rounded,
-                            size: 20, color: cs.error),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _status.title,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              height: 1.35,
-                              fontWeight: FontWeight.w600,
+                          const SizedBox(height: 6),
+                          Text(
+                            '1. Проверь, что браслет подключён в Mi Fitness. Если '
+                            'он отключён, открой Mi Fitness и на вкладке '
+                            '«Устройство» нажми «Подключить».\n'
+                            '2. Разреши МЭШапу доступ к устройству, если Mi Fitness '
+                            'покажет запрос. Затем повтори отправку.\n'
+                            '3. Для обмена расписанием нужны релизный APK МЭШапа и '
+                            'RPK «МЭШап Браслет» 0.5.0+ с одним сертификатом. '
+                            'Если Xiaomi Wearable сообщает об ошибке подписи, '
+                            'проверь, какие сборки установлены на телефоне и браслете.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              height: 1.45,
+                              color: cs.onSurfaceVariant,
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              if (!_loaded)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(
-                    child: SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                ),
-              if (_loaded) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-                child: Text(
-                  'ПОДКЛЮЧЕНИЕ ЧЕРЕЗ MI FITNESS',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    letterSpacing: 0.7,
-                    fontWeight: FontWeight.w800,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  child: Column(
-                    children: [
-                      _statusRow(
-                        context,
-                        'Итог',
-                        _status.title,
-                        valueColor: overallColor,
-                      ),
-                      Divider(height: 1, color: cs.outlineVariant),
-                      _statusRow(
-                        context,
-                        'Служба Xiaomi Wearable',
-                        available ? 'доступна' : 'недоступна',
-                        valueColor: available ? cs.primary : cs.error,
-                      ),
-                      Divider(height: 1, color: cs.outlineVariant),
-                      _statusRow(
-                        context,
-                        'Браслет',
-                        connected
-                            ? (_status.device.isNotEmpty
-                                ? _status.device
-                                : 'найден')
-                            : 'не найден',
-                        valueColor: connected ? cs.primary : cs.onSurfaceVariant,
-                      ),
-                      Divider(height: 1, color: cs.outlineVariant),
-                      _statusRow(
-                        context,
-                        'Доступ к устройству',
-                        permission
-                            ? 'разрешён'
-                            : 'не подтверждён',
-                        valueColor: permission ? cs.primary : cs.onSurfaceVariant,
-                      ),
-                      Divider(height: 1, color: cs.outlineVariant),
-                      _statusRow(
-                        context,
-                        'Канал связи',
-                        listener
-                            ? 'подключён'
-                            : (available && connected ? 'ожидает' : '—'),
-                        valueColor: listener ? cs.primary : cs.onSurfaceVariant,
-                      ),
-                      Divider(height: 1, color: cs.outlineVariant),
-                      _statusRow(
-                        context,
-                        'Данные для браслета',
-                        hasPayload
-                            ? 'сохранены (${_formatBytes(_status.payloadBytes)})'
-                            : 'ещё не сохранены',
-                      ),
-                      Divider(height: 1, color: cs.outlineVariant),
-                      _statusRow(
-                        context,
-                        'Обновлены на телефоне',
-                        _formatTs(_status.payloadUpdatedAtMs),
-                      ),
-                      Divider(height: 1, color: cs.outlineVariant),
-                      _statusRow(
-                        context,
-                        'Последняя отправка',
-                        _formatTs(_status.lastSentAtMs),
-                      ),
-                      Divider(height: 1, color: cs.outlineVariant),
-                      _statusRow(
-                        context,
-                          'Последнее действие',
-                          showResult ? lastResultLabel : '—',
-                        ),
-                        Divider(height: 1, color: cs.outlineVariant),
-                        _statusRow(
-                          context,
-                          'Последнее подтверждение браслета',
-                          _formatTs(_status.lastAckAtMs),
-                      ),
-                      if (lastError.isNotEmpty) ...[
-                        Divider(height: 1, color: cs.outlineVariant),
-                        _statusRow(
-                          context,
-                          'Последняя ошибка',
-                          lastError,
-                          valueColor: cs.error,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Card(
-                color: cs.surfaceContainerHigh.withValues(alpha: 0.6),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.help_outline_rounded,
-                          size: 18, color: cs.onSurfaceVariant),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _status.detail,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            height: 1.4,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              ],
-              const SizedBox(height: 14),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Если не отправляется',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: cs.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '1. Проверь, что браслет подключён в Mi Fitness. Если '
-                        'он отключён, открой Mi Fitness и на вкладке '
-                        '«Устройство» нажми «Подключить».\n'
-                        '2. Разреши МЭШапу доступ к устройству, если Mi Fitness '
-                        'покажет запрос. Затем повтори отправку.\n'
-                        '3. Для обмена расписанием нужны релизный APK МЭШапа и '
-                        'RPK «МЭШап Браслет» 0.5.0+ с одним сертификатом. '
-                        'Если Xiaomi Wearable сообщает об ошибке подписи, '
-                        'проверь, какие сборки установлены на телефоне и браслете.',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.45,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                ],
               ),
             ],
           );
