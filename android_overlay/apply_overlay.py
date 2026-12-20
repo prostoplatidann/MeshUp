@@ -174,6 +174,7 @@ def patch_manifest() -> None:
     # Required permissions (internet, biometric unlock, local event notifications)
     for perm in (
         "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.REQUEST_INSTALL_PACKAGES",
         "android.permission.USE_BIOMETRIC",
         "android.permission.POST_NOTIFICATIONS",
@@ -184,6 +185,8 @@ def patch_manifest() -> None:
 
     if 'android:name="android.permission.BLUETOOTH"' not in text:
         text = text.replace("<application", '<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>\n    <application', 1)
+    if ".WatchAutoJob" not in text:
+        text = text.replace("</application>", '<service android:name="ru.meshup.meshup_app.WatchAutoJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>\n    </application>', 1)
     if ".BandSerialActivity" not in text:
         text = text.replace("</application>", '<activity android:name="ru.meshup.meshup_app.BandSerialActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize"/>\n    </application>', 1)
 
@@ -247,7 +250,7 @@ def patch_manifest() -> None:
 def install_kotlin_sources() -> None:
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "ru" / "meshup" / "meshup_app"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
-    for kt_file in ("MainActivity.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt"):
+    for kt_file in ("MainActivity.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "WatchAutoJob.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt"):
         dst = kotlin_dir / kt_file
         shutil.copy2(OVERLAY_DIR / kt_file, dst)
         print("Installed", dst.relative_to(ROOT))

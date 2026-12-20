@@ -8,6 +8,8 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
 import android.bluetooth.BluetoothSocketException
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -32,12 +34,11 @@ import kotlin.concurrent.thread
 
 /** Private, offline installer. The only reachable peripheral is selected in native UI. */
 class BandSerialActivity : Activity() {
-    private val ui = Handler(Looper.getMainLooper())
-    private var browser: WebView? = null
-    private var port: BandPort? = null
+    private var session: BandSerialSession? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WatchAutoJob.manualOpened()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 31 &&
             checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
@@ -88,13 +89,49 @@ class BandSerialActivity : Activity() {
             .setOnCancelListener { finish() }.show()
     }
 
+    private fun showInstaller(device: BluetoothDevice) {
+        val next = BandSerialSession(this, intent)
+        session = next
+        setContentView(next.start(device))
+    }
+
+    override fun onDestroy() {
+        session?.dispose()
+        session = null
+        WatchAutoJob.manualClosed()
+        super.onDestroy()
+    }
+}
+
+/** Main-thread owner of one offline installer and one selected Bluetooth device. */
+internal class BandSerialSession(
+    private val context: Context,
+    private val intent: Intent,
+    private val onFinished: ((String) -> Unit)? = null
+) {
+    private val ui = Handler(Looper.getMainLooper())
+    private var browser: WebView? = null
+    private var port: BandPort? = null
+
+    private var ended = false
+
+    fun start(device: BluetoothDevice): WebView {
+        check(!ended && browser == null)
+        return try {
+            createView(device)
+        } catch (error: Throwable) {
+            dispose()
+            throw error
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
-    private fun showInstaller(device: BluetoothDevice) {
-        val page = assets.open("band/installer.html").bufferedReader().use { it.readText() }
+    private fun createView(device: BluetoothDevice): WebView {
+        val page = context.assets.open("band/installer.html").bufferedReader().use { it.readText() }
         val bridge = BandPort(device)
         port = bridge
-        val view = WebView(this)
+        val view = WebView(context)
         browser = view
         view.settings.apply {
             blockNetworkLoads = true
@@ -109,18 +146,29 @@ class BandSerialActivity : Activity() {
         }
         if (Build.VERSION.SDK_INT >= 26) view.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         view.webViewClient = object : WebViewClient() {
+            private var launched = false
+
+            override fun onPageFinished(view: WebView, url: String) {
+                if (ended || launched || onFinished == null || browser !== view) return
+                launched = true
+                view.evaluateJavascript(
+                    "if (typeof window.meshupAutoSync === 'function') window.meshupAutoSync(); else BandPort.autoFinished();",
+                    null
+                )
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                 WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
         }
         view.addJavascriptInterface(bridge, "BandPort")
-        setContentView(view)
         view.loadDataWithBaseURL("https://localhost/", page, "text/html", "UTF-8", null)
+        return view
     }
 
     private inner class BandPort(private val device: BluetoothDevice) {
         @SuppressLint("MissingPermission")
-        private val pairingVault = BandPairingVault(applicationContext, device.address)
+        private val pairingVault = BandPairingVault(context.applicationContext, device.address)
 
         @JavascriptInterface @Synchronized
         fun hasSaved(): Boolean = !disposed && pairingVault.hasSaved()
@@ -143,6 +191,40 @@ class BandSerialActivity : Activity() {
         private var disposed = false
         private var pending = 0
 
+        private var outcome = "error"
+
+        @JavascriptInterface @Synchronized
+        fun autoFinished() {
+            val callback = onFinished ?: return
+            val result = outcome
+            ui.post {
+                if (!ended && port === this) {
+                    this@BandSerialSession.dispose()
+                    callback(result)
+                }
+            }
+        }
+
+        @JavascriptInterface @Synchronized
+        fun syncEvent(event: String) {
+            if (disposed) return
+            if (event == "ack") outcome = "ack"
+            else if (outcome != "ack" && event in listOf("written", "unconfirmed", "timeout")) {
+                outcome = "unconfirmed"
+            }
+            NativeDiagnostics.record(when (event) {
+                "written" -> NativeDiagnostic.WATCH_SYNC_DIRECT_WRITTEN
+                "unconfirmed" -> NativeDiagnostic.WATCH_SYNC_DIRECT_UNCONFIRMED
+                "send" -> NativeDiagnostic.WATCH_SYNC_DIRECT_SEND
+                "ack" -> NativeDiagnostic.WATCH_SYNC_DIRECT_ACK
+                "timeout" -> NativeDiagnostic.WATCH_SYNC_DIRECT_TIMEOUT
+                else -> NativeDiagnostic.WATCH_SYNC_DIRECT_ERROR
+            })
+        }
+
+        @JavascriptInterface
+        fun schedule(): String = intent.getStringExtra("schedule").orEmpty()
+
         @JavascriptInterface
         fun hasPackage(): Boolean = intent.hasExtra("sha")
 
@@ -155,7 +237,7 @@ class BandSerialActivity : Activity() {
 
         private fun event(type: String, data: String = "") {
             ui.post {
-                if (!isFinishing && !isDestroyed) {
+                if (!ended && port === this) {
                     browser?.evaluateJavascript("window.bandEvent('$type',${JSONObject.quote(data)})", null)
                 }
             }
@@ -165,7 +247,7 @@ class BandSerialActivity : Activity() {
         fun file(): String = runCatching {
             val hash = requireNotNull(intent.getStringExtra("sha"))
             require(hash.matches(Regex("[a-f0-9]{64}")))
-            val apk = File(cacheDir, "watch/$hash.rpk")
+            val apk = File(context.cacheDir, "watch/$hash.rpk")
             require(apk.length() in 100L..4194304L)
             val bytes = apk.readBytes()
             require(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } == hash)
@@ -228,7 +310,7 @@ class BandSerialActivity : Activity() {
             }
             var leDevice = false
             val socket = runCatching {
-                val adapter = getSystemService(BluetoothManager::class.java)?.adapter
+                val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
                 if (adapter?.isEnabled != true) {
                     stop(null, "Включи Bluetooth в настройках телефона.", NativeDiagnostic.WATCH_BLUETOOTH_CONNECT_ERROR)
                     return
@@ -307,7 +389,7 @@ class BandSerialActivity : Activity() {
                 errorCode != BluetoothSocketException.SOCKET_CONNECTION_FAILURE
             ) return false
             return runCatching {
-                getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true &&
+                context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true &&
                     device.bondState == BluetoothDevice.BOND_BONDED
             }.getOrDefault(false)
         }
@@ -341,7 +423,9 @@ class BandSerialActivity : Activity() {
         }
     }
 
-    override fun onDestroy() {
+    fun dispose() {
+        if (ended) return
+        ended = true
         port?.dispose()
         port = null
         ui.removeCallbacksAndMessages(null)
@@ -352,6 +436,5 @@ class BandSerialActivity : Activity() {
             destroy()
         }
         browser = null
-        super.onDestroy()
     }
 }

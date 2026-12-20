@@ -31,6 +31,22 @@ class GitHubReleaseInfo {
     this.isPrerelease = false,
   });
 
+  /// Settings show the checksum separately from the selectable notes.
+  String get displayNotes => const LineSplitter()
+      .convert(releaseNotes)
+      .map((line) => line
+          .replaceFirst(RegExp(r'^\s*#{1,6}\s+'), '')
+          .replaceFirst(RegExp(r'^\s*[-*+]\s+'), '• ')
+          .replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]+\)'), (m) => m[1]!)
+          .replaceAllMapped(RegExp(r'(`+|\*\*|__|~~|\*)(.+?)\1'), (m) => m[2]!)
+          .trimRight())
+      .where((line) => !RegExp(
+            r'^\s*(?:Контрольная сумма\s+)?SHA-?256:\s*[a-f0-9]{64}$',
+            caseSensitive: false,
+          ).hasMatch(line))
+      .join('\n')
+      .trim();
+
   /// Ready-to-use parser for `GET https://api.github.com/repos/{owner}/{repo}/releases/latest`.
   factory GitHubReleaseInfo.fromGitHubJson(Map<String, dynamic> json) {
     final tag = (json['tag_name'] ?? '').toString().trim();
@@ -95,8 +111,8 @@ class AppUpdaterService {
       : _client = httpClient,
         _repository = repository ?? publicGitHubRepo;
 
-  static const String currentVersion = '1.10.0-beta.7';
-  static const int currentBuildNumber = 26;
+  static const String currentVersion = '1.10.0-beta.8';
+  static const int currentBuildNumber = 30;
 
   /// Public releases repository (`owner/repo`). Anonymous API access works
   /// only because the repository is public.

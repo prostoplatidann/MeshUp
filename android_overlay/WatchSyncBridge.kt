@@ -101,6 +101,7 @@ class WatchSyncBridge(context: Context) {
                     }
                 }
                 "schedule_ack" -> {
+                    NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_ACK)
                     prefs.edit()
                         .putLong(KEY_LAST_ACK_AT, System.currentTimeMillis())
                         .putString(KEY_LAST_RESULT, "ack")
@@ -197,6 +198,7 @@ class WatchSyncBridge(context: Context) {
         if (raw != null && raw.isNotBlank()) {
             val saved = cachePayloadInternal(raw, push = false)
             if (saved["ok"] != true) {
+                NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_INVALID_PAYLOAD)
                 NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_ERROR)
                 callback(saved)
                 return
@@ -204,11 +206,13 @@ class WatchSyncBridge(context: Context) {
         }
         val payload = prefs.getString(KEY_PAYLOAD, null)
         if (payload.isNullOrBlank()) {
+            NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_INVALID_PAYLOAD)
             NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_ERROR)
             callback(failure("Расписание ещё не собрано: откройте дневник и обновитесь"))
             return
         }
         if (nodeApi == null || authApi == null || messageApi == null) {
+            NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_UNAVAILABLE)
             NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_ERROR)
             callback(
                 failure(
@@ -252,6 +256,7 @@ class WatchSyncBridge(context: Context) {
 
         enqueueConnect(launchApp = true, askPermission = true) { nodeId, error ->
             if (nodeId == null) {
+                if (error == signatureMessage()) NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_SIGNATURE)
                 finish(false, error ?: "Не удалось найти браслет")
                 return@enqueueConnect
             }
@@ -358,12 +363,13 @@ class WatchSyncBridge(context: Context) {
                 .addOnSuccessListener { nodes ->
                     try {
                         if (nodes.isNullOrEmpty()) {
+                            NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_NO_DEVICE)
                             currentNodeId = null
                             listenerNodeId = null
                             prefs.edit().remove(KEY_DEVICE).remove(KEY_PERMISSION).apply()
                             done(
                                 null,
-                                "Браслет не найден. Проверьте, что он подключён к телефону в Mi Fitness."
+                                "Mi Fitness не показывает браслет МЭШапу. Попробуй «Отправить напрямую по Bluetooth»."
                             )
                             return@addOnSuccessListener
                         }
@@ -376,6 +382,7 @@ class WatchSyncBridge(context: Context) {
                                     results != null && results.isNotEmpty() && results[0]
                                 prefs.edit().putBoolean(KEY_PERMISSION, granted).apply()
                                 if (!granted) {
+                                    NativeDiagnostics.record(NativeDiagnostic.WATCH_SYNC_PERMISSION)
                                     if (!askPermission) {
                                         done(null, "Нет разрешения на доступ к браслету")
                                         return@addOnSuccessListener

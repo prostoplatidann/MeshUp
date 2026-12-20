@@ -17,7 +17,12 @@ class WatchInstaller(private val activity: Activity) {
         MethodChannel(engine.dartExecutor.binaryMessenger, "meshup/watch-install").setMethodCallHandler { call, result ->
             if (call.method == "manage") {
                 try {
-                    activity.startActivity(Intent(activity, BandSerialActivity::class.java))
+                    val intent = Intent(activity, BandSerialActivity::class.java)
+                    call.argument<String>("schedule")?.let {
+                        require(it.toByteArray().size <= 64000)
+                        intent.putExtra("schedule", it)
+                    }
+                    activity.startActivity(intent)
                     result.success(null)
                 } catch (_: Exception) {
                     result.error("failed", "Installation manager unavailable", null)

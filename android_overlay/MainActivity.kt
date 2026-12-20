@@ -38,6 +38,28 @@ import javax.crypto.spec.PBEKeySpec
 
 class MainActivity : FlutterFragmentActivity() {
     companion object {
+        internal fun watchSession(context: Context): String? =
+            readEntry(context, SESSION_KEY_ALIAS, VAULT_PREFS, VAULT_SESSION_KEY)
+
+        private fun readEntry(applicationContext: Context,
+            keyAlias: String,
+            prefsName: String,
+            entryKey: String
+        ): String? {
+            val prefs = applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+            val stored = prefs.getString(entryKey, null) ?: return null
+            val sep = stored.indexOf(':')
+            if (sep <= 0 || sep >= stored.length - 1) return null
+            val iv = Base64.decode(stored.substring(0, sep), Base64.NO_WRAP)
+            val ciphertext = Base64.decode(stored.substring(sep + 1), Base64.NO_WRAP)
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            val entry = ks.getEntry(keyAlias, null) as? KeyStore.SecretKeyEntry ?: return null
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, entry.secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
+            val plainBytes = cipher.doFinal(ciphertext)
+            return try { String(plainBytes, Charsets.UTF_8) } finally { plainBytes.fill(0) }
+        }
+
         private const val CHANNEL = "ru.meshup/native"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val SESSION_KEY_ALIAS = "ru.meshup.session_master_key.v1"
@@ -98,6 +120,7 @@ class MainActivity : FlutterFragmentActivity() {
         diagnostics = NativeDiagnostics.Binding(flutterEngine.dartExecutor.binaryMessenger)
         ApkUpdater(this).register(flutterEngine)
         WatchInstaller(this).register(flutterEngine)
+        WatchAutoJob.register(this, flutterEngine)
         NotificationReceiver.ensureChannel(applicationContext)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
@@ -106,6 +129,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "saveSecureSession" -> {
                     val payload = call.argument<String>("payload") ?: ""
                     try {
+                        WatchAutoJob.accountChanged(this, payload)
                         if (payload.isBlank()) {
                             deleteEncryptedEntry(VAULT_PREFS, VAULT_SESSION_KEY)
                         } else {
@@ -134,6 +158,7 @@ class MainActivity : FlutterFragmentActivity() {
                 }
 
                 "deleteSecureSession" -> {
+                    WatchAutoJob.disable(this)
                     try {
                         deleteEncryptedEntry(VAULT_PREFS, VAULT_SESSION_KEY)
                         resetKeystoreKey(SESSION_KEY_ALIAS)
@@ -794,24 +819,8 @@ class MainActivity : FlutterFragmentActivity() {
         check(prefs.edit().putString(entryKey, encoded).commit())
     }
 
-    private fun loadEncryptedEntry(
-        keyAlias: String,
-        prefsName: String,
-        entryKey: String
-    ): String? {
-        val prefs = applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-        val stored = prefs.getString(entryKey, null) ?: return null
-        val sep = stored.indexOf(':')
-        if (sep <= 0 || sep >= stored.length - 1) return null
-        val iv = Base64.decode(stored.substring(0, sep), Base64.NO_WRAP)
-        val ciphertext = Base64.decode(stored.substring(sep + 1), Base64.NO_WRAP)
-        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val entry = ks.getEntry(keyAlias, null) as? KeyStore.SecretKeyEntry ?: return null
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, entry.secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
-        val plainBytes = cipher.doFinal(ciphertext)
-        return String(plainBytes, Charsets.UTF_8)
-    }
+    private fun loadEncryptedEntry(keyAlias: String, prefsName: String, entryKey: String) =
+        readEntry(applicationContext, keyAlias, prefsName, entryKey)
 
     private fun deleteEncryptedEntry(prefsName: String, entryKey: String) {
         val prefs = applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)

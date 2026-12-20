@@ -173,22 +173,19 @@ jobs:
         shell: bash
         run: |
           sha=$(awk '{print $1}' release_out/MEShUp-android-release.apk.sha256)
-          {
-            echo "## МЭШап ${REF}"
-            echo ""
-            echo "Подписанный APK для Android (архитектуры **arm64-v8a** и **armeabi-v7a**)."
-            echo "Скачайте \`MEShUp-android-release.apk\` и установите; при необходимости"
-            echo "разрешите установку из неизвестных источников для вашего браузера."
-            echo ""
-            echo "**Автообновление:** приложение само проверяет GitHub Releases"
-            echo "(Профиль → Обновления приложения) и предложит обновление."
-            echo ""
-            echo "Проверка подписи и целостности: подпись APK проверяется в этом же"
-            echo "воркфлоу по \`ANDROID_RELEASE_CERT_SHA256\`, а контрольная сумма —"
-            echo "в теле этого релиза (SHA-256), она же показывается в приложении."
-            echo ""
-            echo "Контрольная сумма SHA-256: \`${sha}\`"
-          } > /tmp/release_body.md
+          awk -v version="${REF#v}" '
+            /^## / {
+              if (found) exit
+              found = ($2 == version)
+              next
+            }
+            found && NF { print; written = 1 }
+            END { if (!written) exit 1 }
+          ' CHANGELOG.md > /tmp/release_body.md || {
+            echo "::error::Missing CHANGELOG.md entry for $REF"
+            exit 1
+          }
+          printf '\nКонтрольная сумма SHA-256: %s\n' "$sha" >> /tmp/release_body.md
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@ceb6a26d4ab1ac6773a072d0c1d6130913baae18 # v3.0.6

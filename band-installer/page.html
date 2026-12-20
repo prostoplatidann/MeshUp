@@ -8,11 +8,14 @@ input,button{box-sizing:border-box;width:100%;border-radius:16px;padding:15px;fo
 input{border:1px solid #85948f}button{background:var(--accent);color:white;border:none;font-weight:bold}
 input[type=checkbox]{width:auto;margin:0 6px 0 0}.secondary{background:transparent;color:inherit;border:1px solid #85948f}
 button:disabled{opacity:.55}progress{width:100%;accent-color:var(--accent)}small{opacity:.8}
+#transfer-note{background:#e2a41f28;border-left:4px solid #bc8615;padding:12px;border-radius:8px;font-size:14px}
 #status{background:#75ba9b2b;padding:16px;border-radius:16px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 </style>
 <small>SMART BAND 10 · БЕТА</small>
-<h1>Установка на браслет</h1>
+<h1 id="heading">Установка на браслет</h1>
+<p id="summary" hidden></p>
 <p id="status" role="status">Запуск установщика…</p>
+<aside id="transfer-note">Если Bluetooth отключился после передачи или не удалось проверить целостность уже отправленных данных, браслет мог их получить. Проверь приложение и расписание на браслете вручную. Если проверка файла не прошла до отправки, скачай его заново.</aside>
 <progress id="progress" max="100" value="0" hidden></progress>
 <button id="probe" class="secondary">Проверить Bluetooth без ключа</button>
 <div id="inputs">
@@ -20,11 +23,13 @@ button:disabled{opacity:.55}progress{width:100%;accent-color:var(--accent)}small
 <button id="load" class="secondary">Использовать сохранённые данные</button>
 <button id="forget" class="secondary">Забыть сохранённые данные</button>
 </div>
+<button class="secondary" data-module="pairing-helper" disabled>Получить ключ и девайс айди</button>
 <label>Ключ сопряжения<input id="pair" type="password" autocomplete="off" spellcheck="false" maxlength="96"></label>
 <label>Device ID · оставь пустым, если его нет<input id="device" type="password" autocomplete="off" spellcheck="false" maxlength="128"></label>
 <label><input id="remember" type="checkbox">Запомнить для этого браслета на телефоне</label>
 <p id="credential-status" role="status"></p>
 </div>
+<button id="sync" hidden>Отправить расписание и ДЗ</button>
 <button id="start">Установить МЭШап</button>
 <button id="inspect" class="secondary">Проверить, установлен ли МЭШап</button>
 <button id="remove" class="secondary">Удалить МЭШап с браслета…</button>

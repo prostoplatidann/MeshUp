@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'core/models/auth_session.dart';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
@@ -13,6 +15,28 @@ import 'state/app_controller.dart';
 import 'ui/screens/app_lock_screen.dart';
 import 'ui/screens/auth_screen.dart';
 import 'ui/screens/home_shell.dart';
+
+// A separate engine runs only the calendar export, never the app UI.
+@pragma('vm:entry-point')
+Future<void> watchBackgroundMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('meshup/watch-job');
+  String? payload;
+  final client = http.Client();
+  try {
+    final raw = await channel.invokeMethod<String>('session');
+    if (raw != null) {
+      final session = AuthSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      final result = await AppController.backgroundWatchSchedule(session, client);
+      if (result != null) payload = jsonEncode(result);
+    }
+  } catch (_) {
+    // Never log a session or diary response.
+  } finally {
+    client.close();
+  }
+  await channel.invokeMethod<void>('complete', payload);
+}
 
 void main() {
   final journal = AppDiagnostics.instance;

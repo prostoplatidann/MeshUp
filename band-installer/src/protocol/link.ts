@@ -2,6 +2,7 @@ import type { AuthSession } from '../core/auth';
 
 /** Framing layer between the device logic and a transport. */
 export interface Link {
+  readonly maxFrame?: number;
   readonly name: string;
   /** The link runs over Bluetooth LE (BLE V1 or V2), as an iPhone's Mi Fitness does. */
   readonly overBle: boolean;

@@ -95,7 +95,7 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                   ),
                 ],
               ),
-              if (release.releaseNotes.trim().isNotEmpty) ...[
+              if (release.displayNotes.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Text(
                   'Что нового',
@@ -116,7 +116,7 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                   ),
                   child: SingleChildScrollView(
                     child: SelectableText(
-                      release.releaseNotes,
+                      release.displayNotes,
                       style: TextStyle(fontSize: 12.5, height: 1.45),
                     ),
                   ),

@@ -2,6 +2,7 @@ import '../core/services/olympiad_sync.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:http/http.dart' as http;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -466,12 +467,121 @@ class AppController extends ChangeNotifier {
       WatchScheduleExporter.build(
         now: now ?? DateTime.now(),
         lessonsForDate: lessonsForDate,
+        homeworks: _homeworks,
       );
+
+  static Future<Map<String, dynamic>?> backgroundWatchSchedule(
+      AuthSession session, http.Client client) async {
+    if (!session.isAuthenticated || session.isDemo || session.studentId <= 0 ||
+        session.personGuid.isEmpty) return null;
+    final ctrl = AppController(api: MeshApiClient(httpClient: client));
+    try {
+      if (await ctrl._storage.accountErasePending()) return null;
+      ctrl._settings = await ctrl._storage.loadSettings();
+      ctrl._session = session;
+      final result = await ctrl.prepareWatchSchedule();
+      // Keep the last complete watch copy if homework retrieval failed.
+      return result?['homeworkPartial'] == true ? null : result;
+    } finally {
+      ctrl.dispose();
+    }
+  }
+
+  // Ask the calendar for the exact interval, independently of diary navigation.
+  Future<Map<String, dynamic>?> prepareWatchSchedule() async {
+    final now = DateTime.now();
+    final s = _session;
+    final epoch = _nativeEpoch;
+    final guid = _effectiveGuid;
+    if (s == null || !s.isAuthenticated) return null;
+    if (s.isDemo) return buildWatchSchedulePayload(now: now);
+    if (guid.isEmpty) return null;
+    final start = MeshDateUtils.dateOnly(now);
+    final student = _effectiveStudentId;
+    final from = MeshDateUtils.toIsoDate(start);
+    final to = MeshDateUtils.toIsoDate(start.add(const Duration(days: 6)));
+    try {
+      final assignments = student <= 0 ? Future<List<HomeworkItem>?>.value(null) :
+          _api.fetchHomeworks(s, studentId: student, from: from, to: to)
+              .timeout(const Duration(seconds: 15))
+              .then<List<HomeworkItem>?>((items) => items, onError: (_) => null);
+      final events = await _api.fetchEvents(
+        s,
+        personGuid: guid,
+        beginDate: from,
+        endDate: to,
+      ).timeout(const Duration(seconds: 25));
+      final fresh = await assignments;
+      if (epoch != _nativeEpoch || guid != _effectiveGuid ||
+          _session?.token != s.token) return null;
+      // An unexpectedly empty calendar must not wipe a populated watch.
+      if (events.isEmpty) return null;
+      final tasks = fresh ?? _homeworks;
+      final byDay = <String, List<LessonItem>>{};
+      for (final e in events) {
+        if (e.date.compareTo(from) < 0 || e.date.compareTo(to) > 0) continue;
+        if (e.isExtraEvent && (!_settings.showMeshExtraEvents ||
+            _settings.hiddenAfterSchoolKeys.contains(e.hideSignature))) continue;
+        byDay.putIfAbsent(e.date, () => []).add(e);
+      }
+      final pending = <LessonItem>[];
+      for (final day in byDay.values) {
+        final texts = WatchScheduleExporter.homeworkForDay(day, tasks);
+        for (final l in day) {
+          if (l.isCanceled || l.scheduleItemId.isEmpty || texts[l]!.isNotEmpty ||
+              !const {'PLAN', 'AE', 'EC'}.contains(l.source)) continue;
+          if (fresh == null || l.homeworkEntryId != null ||
+              l.homeworkEntryStudentId != null || l.hwCountExecute + l.hwCountLearn > 0 ||
+              tasks.any((h) => h.dueDate == l.date &&
+                  ((h.subjectId > 0 && h.subjectId == l.subjectId) ||
+                  h.subjectName.trim().toLowerCase() == l.subjectName.trim().toLowerCase()))) {
+            pending.add(l);
+          }
+        }
+      }
+      final detailTimer = Stopwatch()..start();
+      var partial = fresh == null;
+      for (var i = 0; student > 0 && i < pending.length; i += 3) {
+        if (detailTimer.elapsed >= const Duration(seconds: 9)) {
+          partial = true;
+          break;
+        }
+        if (epoch != _nativeEpoch || _session?.token != s.token) return null;
+        await Future.wait(pending.skip(i).take(3).map((l) async {
+          final rich = await _api.fetchLessonDetails(s, l, studentId: student,
+              personGuid: guid, loadLrs: false)
+              .timeout(const Duration(seconds: 4))
+              .catchError((_) { partial = true; return l; });
+          final day = byDay[l.date]!;
+          if (rich.homeworkText.trim().isEmpty &&
+              (l.homeworkEntryId != null || l.homeworkEntryStudentId != null ||
+               l.hwCountExecute + l.hwCountLearn > 0)) partial = true;
+          day[day.indexOf(l)] = rich;
+        }));
+      }
+      if (epoch != _nativeEpoch || guid != _effectiveGuid ||
+          _session?.token != s.token) return null;
+      final payload = WatchScheduleExporter.build(now: now,
+          lessonsForDate: (date) => byDay[date] ?? const [], homeworks: tasks);
+      if (partial) payload['homeworkPartial'] = true;
+      if ((payload['days'] as List).every((day) => (day['lessons'] as List).isEmpty)) {
+        return null;
+      }
+      return payload;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Silently refreshes the copy kept by the Android interconnect bridge, so
   /// the watch receives the latest data when it asks (`need_schedule`).
   Future<void> syncWatchCache() async {
     if (!isAuthenticated || isDemo) return;
+    final today = MeshDateUtils.dateOnly(DateTime.now());
+    for (var i = 0; i < 7; i++) {
+      final iso = MeshDateUtils.toIsoDate(today.add(Duration(days: i)));
+      if (!_lessonsByDate.containsKey(iso)) return;
+    }
     try {
       await NativeBridge.cacheWatchSchedule(
         jsonEncode(buildWatchSchedulePayload()),
@@ -481,9 +591,11 @@ class AppController extends ChangeNotifier {
 
   /// Builds a fresh payload and pushes it to the watch via Android bridge.
   Future<Map<String, dynamic>> sendWatchSchedule() async {
-    return NativeBridge.sendWatchSchedule(
-      jsonEncode(buildWatchSchedulePayload()),
-    );
+    final payload = await prepareWatchSchedule();
+    if (payload == null) {
+      return {'ok': false, 'message': 'Не удалось загрузить 7 дней. Проверь интернет и вход в МЭШ.'};
+    }
+    return NativeBridge.sendWatchSchedule(jsonEncode(payload));
   }
 
   Future<Map<String, dynamic>> watchSyncStatus() =>
@@ -1781,10 +1893,12 @@ class AppController extends ChangeNotifier {
     return 'Не удалось загрузить расписание. Проверьте интернет и повторите.';
   }
 
-  void _storeWeekEvents(DateTime monday, List<LessonItem> events) {
+  void _storeWeekEvents(DateTime firstDay, List<LessonItem> events) {
+    final range = <String>{};
     final prevByDay = <String, Map<String, LessonItem>>{};
     for (var i = 0; i < 7; i++) {
-      final dIso = MeshDateUtils.toIsoDate(monday.add(Duration(days: i)));
+      final dIso = MeshDateUtils.toIsoDate(firstDay.add(Duration(days: i)));
+      range.add(dIso);
       final existing = _lessonsByDate[dIso];
       if (existing != null && existing.isNotEmpty) {
         prevByDay[dIso] = {for (final l in existing) l.id: l};
@@ -1793,6 +1907,7 @@ class AppController extends ChangeNotifier {
     }
 
     for (final ev in events) {
+      if (!range.contains(ev.date)) continue;
       final prev = prevByDay[ev.date]?[ev.id];
       final merged = (prev != null && prev.detailsLoaded)
           ? ev.copyWith(

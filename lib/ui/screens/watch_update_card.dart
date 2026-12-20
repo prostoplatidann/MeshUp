@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -21,7 +22,7 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
   // This catalog artifact's certificate was checked against the public APK.
   static const _rpkWithVerifiedReleaseCertificate =
       '24862753f02a3d28cd9b2fcebfed847dff52ea5363dd74d3017fc4eec390a8d6';
-  late bool beta = widget.initialBeta;
+  late bool beta = widget.initialBeta || const bool.fromEnvironment('MESHUP_DEV_WATCH');
   WatchRelease? release;
   Uint8List? bytes;
   bool busy = false;
@@ -55,8 +56,22 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
     });
     final request = client = http.Client();
     try {
-      final item = await WatchRelease.latest(request, beta);
+      final item = beta
+          ? await WatchRelease.latest(request, true)
+              .timeout(const Duration(seconds: 5)).catchError((_) => null)
+          : await WatchRelease.latest(request, false);
       if (!mounted) return;
+      if (beta && (item == null || item.code <= 10)) {
+        const hash = '2d1035906d84beb844e7794beb5e5c10385344ba332f106fe309e5f586c3fe78';
+        final data = await rootBundle.load('assets/watch/band10.rpk');
+        final file = Uint8List.sublistView(data);
+        if (sha256.convert(file).toString() != hash) throw const FormatException();
+        if (!mounted) return;
+        release = WatchRelease('0.6.2', 10, hash, file.length, true);
+        bytes = file;
+        status = 'Тестовая версия для браслета. Время окончания, отметки ДЗ и карточка задания без повторов в списке.';
+        return;
+      }
       if (item == null) {
         status = beta
             ? 'Для этой модели пока нет бета-версии.'
@@ -106,8 +121,7 @@ class _WatchUpdateCardState extends State<WatchUpdateCard> {
         'version': item.version
       });
       status = direct
-          ? 'Установщик открыт. После успешной установки подключи браслет '
-              'к Mi Fitness и отправь расписание.'
+          ? 'После установки вернись и нажми «Отправить напрямую по Bluetooth».'
           : 'Файл передан Gadgetbridge. Проверь результат на браслете. Для отправки расписания подключи его обратно к Mi Fitness.';
     } on PlatformException catch (e) {
       needsInstaller = e.code == 'missing';

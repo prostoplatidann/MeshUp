@@ -38,6 +38,7 @@ class WatchScheduleExporter {
   static Map<String, dynamic> build({
     required DateTime now,
     required List<LessonItem> Function(String isoDate) lessonsForDate,
+    Iterable<HomeworkItem> homeworks = const [],
     int days = defaultDays,
   }) {
     final start = MeshDateUtils.dateOnly(now);
@@ -47,9 +48,23 @@ class WatchScheduleExporter {
       final day = start.add(Duration(days: offset));
       final iso = MeshDateUtils.toIsoDate(day);
       final lessons = <Map<String, dynamic>>[];
-      for (final lesson in lessonsForDate(iso)) {
-        final json = _lessonToJson(lesson);
-        if (json != null) lessons.add(json);
+      final seen = <(String, String, String, String, String, int?, String?)>{};
+      final dayLessons = lessonsForDate(iso);
+      final texts =
+          homeworkForDay(dayLessons, homeworks.where((h) => h.dueDate == iso));
+      for (final lesson in dayLessons) {
+        final json = _lessonToJson(lesson, texts[lesson] ?? '');
+        if (json == null) continue;
+        final key = (
+          json['time'] as String,
+          json['endTime'] as String,
+          json['subject'] as String,
+          json['room'] as String,
+          json['teacher'] as String,
+          json['grade'] as int?,
+          json['homework'] as String?,
+        );
+        if (seen.add(key)) lessons.add(json);
       }
       outDays.add({
         'date': iso,
@@ -65,12 +80,88 @@ class WatchScheduleExporter {
     };
   }
 
-  static Map<String, dynamic>? _lessonToJson(LessonItem lesson) {
+  // Some calendars carry only homework identifiers. A subject name alone
+  // cannot distinguish two periods of the same subject on the same day.
+  static Map<LessonItem, String> homeworkForDay(
+      List<LessonItem> lessons, Iterable<HomeworkItem> homeworks) {
+    final parts = {for (final l in lessons) l: <String, String>{}};
+    void add(LessonItem lesson, String text) {
+      final clean = _cleanText(text);
+      if (clean.isNotEmpty) {
+        parts[lesson]!.putIfAbsent(_cleanLine(clean), () => clean);
+      }
+    }
+
+    for (final h in homeworks) {
+      final candidates =
+          lessons.where((l) => !l.isCanceled && l.date == h.dueDate).toList();
+      int score(LessonItem l) {
+        if ((h.homeworkEntryStudentId ?? 0) > 0 &&
+            h.homeworkEntryStudentId == l.homeworkEntryStudentId) return 5;
+        if ((h.homeworkEntryId ?? 0) > 0 &&
+            h.homeworkEntryId == l.homeworkEntryId) return 4;
+        if (l.subjectId > 0 && h.subjectId > 0 && l.subjectId != h.subjectId) {
+          return 0;
+        }
+        if ((h.lessonId ?? 0) > 0 &&
+            (l.sourceId == h.lessonId.toString() ||
+                l.id == h.lessonId.toString() ||
+                l.scheduleItemId == h.lessonId.toString())) return 3;
+        if (h.subjectId > 0 && h.subjectId == l.subjectId) return 2;
+        if (h.subjectName.trim().isNotEmpty &&
+            _cleanLine(h.subjectName).toLowerCase() ==
+                _cleanLine(l.subjectName).toLowerCase()) return 1;
+        return 0;
+      }
+
+      final best =
+          candidates.fold<int>(0, (n, l) => score(l) > n ? score(l) : n);
+      if (best == 0) continue;
+      final matches = candidates.where((l) => score(l) == best).toList();
+      final first = matches.first;
+      if (matches.any((l) =>
+          l.startTime != first.startTime ||
+          l.endTime != first.endTime ||
+          l.subjectName != first.subjectName ||
+          l.room != first.room)) continue;
+      for (final l in matches) {
+        add(l, h.description);
+        if (h.description.trim().isEmpty) {
+          for (final m in h.materials) {
+            add(l, m.title.isEmpty ? 'ЦДЗ в МЭШ' : m.title);
+          }
+          for (final a in h.attachments) {
+            add(l, a.name.isEmpty ? 'Вложение в МЭШ' : a.name);
+          }
+        }
+      }
+    }
+    for (final l in lessons) {
+      final original = _cleanText(l.homeworkText);
+      if (original.isEmpty) continue;
+      final key = _cleanLine(original);
+      final existing = parts[l]!;
+      if (existing.isEmpty || existing.containsKey(key)) {
+        add(l, original);
+      } else {
+        for (final line in original.split('\n')) {
+          if (!existing.values.any((text) =>
+              text.split('\n').any((s) => _cleanLine(s) == _cleanLine(line)))) {
+            add(l, line);
+          }
+        }
+      }
+    }
+    return {for (final e in parts.entries) e.key: e.value.values.join('\n')};
+  }
+
+  static Map<String, dynamic>? _lessonToJson(
+      LessonItem lesson, String homework) {
     final subject = _cleanLine(lesson.subjectName);
     if (subject.isEmpty) return null;
-    final homework = _cleanText(lesson.homeworkText);
     return {
       'time': _cleanTime(lesson.startTime, lesson.endTime),
+      'endTime': _cleanTime(lesson.endTime, ''),
       'subject': subject,
       'room': _cleanLine(lesson.room),
       'teacher': _cleanLine(lesson.teacherName),

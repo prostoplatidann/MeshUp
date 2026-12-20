@@ -22,3 +22,4 @@ __pycache__/
 
 # Локальные зеркала Drive-файлов, не часть репозитория
 google_drive/
+/band-installer/node_modules/

@@ -471,6 +471,47 @@ export class XiaomiDevice {
     await this.send({ type: RPK, subtype: RPK_LAUNCH, rpk: { rpkLaunch: { app: { id: app.id, sha: app.sha }, uri } } });
   }
 
+  async deliverSchedule(target: InstalledApp, payload: string, onWritten: () => void = () => {}): Promise<boolean> {
+    const {id, sha} = target;
+    if (id !== 'ru.meshup.meshup_app' || !sha?.length) throw Error();
+    const app = {id, sha};
+    const schedule = JSON.parse(payload);
+    if (schedule.type !== 'schedule' || !Array.isArray(schedule.days) || !schedule.days.length) throw Error();
+    const content = new TextEncoder().encode(payload);
+    const command = {type:RPK, subtype:8, rpk:{message:{app, content}}};
+    if (encodeCommand(command).length + 64 > (this.link.maxFrame ?? 64512)) throw Error('size');
+    const connected = () => this.send({type:RPK, subtype:7, rpk:{phoneStatus:{app,status:1}}});
+    const matches = (c:Command, type:string) => {
+      const m = c.rpk?.message;
+      if (c.type !== RPK || c.subtype !== 9 || m?.app.id !== id ||
+          !m.app.sha || hex(m.app.sha) !== hex(sha)) return false;
+      try {
+        const data = JSON.parse(new TextDecoder().decode(m.content));
+        return data.type === type && (type !== 'schedule_ack' || data.count === schedule.days.length);
+      } catch { return false; }
+    };
+    const checkConnection = () => {
+      if (!this.connected) throw Error('Disconnected');
+    };
+    checkConnection();
+    const ready = this.waitFor(c => matches(c,'need_schedule') ||
+      (c.type === RPK && c.subtype === 6 && c.rpk?.rpkDel?.id === id), 'app', 1600).catch(() => null);
+    await connected();
+    checkConnection();
+    await this.launchApp(target, '/pages/list');
+    await ready;
+    checkConnection();
+    await connected();
+    for (let attempt=0; attempt<2; attempt++) {
+      checkConnection();
+      const ack = this.waitFor(c => matches(c,'schedule_ack'), 'schedule', 3500).catch(() => null);
+      await this.send(command);
+      if (attempt === 0) onWritten();
+      if (await ack) return true;
+    }
+    return false;
+  }
+
   async deleteApp(app: InstalledApp): Promise<void> {
     this.onLog(`→ deleting app ${app.id}`);
     await this.send({ type: RPK, subtype: RPK_DELETE, rpk: { rpkDel: { id: app.id, sha: app.sha } } });

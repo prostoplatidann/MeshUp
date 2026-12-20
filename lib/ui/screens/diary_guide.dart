@@ -12,6 +12,22 @@ class DiaryGuide {
   static const _key = 'diary.guide.seenVersion';
   static const _version = AppUpdaterService.currentVersion;
 
+  static String currentNotes(String changelog) {
+    final sections = changelog.split(RegExp(r'^##\s+', multiLine: true));
+    for (final section in sections.skip(1)) {
+      final end = section.indexOf('\n');
+      if (end < 0 ||
+          section.substring(0, end).split(RegExp(r'\s')).first != _version)
+        continue;
+      return GitHubReleaseInfo(
+        version: _version,
+        tagName: 'v$_version',
+        releaseNotes: section.substring(end + 1),
+      ).displayNotes;
+    }
+    return '';
+  }
+
   static bool available(AppController ctrl, {bool automatic = false}) =>
       (ctrl.isAuthenticated || ctrl.isDemo) &&
       !ctrl.isAppLocked &&
@@ -33,9 +49,22 @@ class DiaryGuide {
         ModalRoute.of(context)?.isCurrent == false) return;
     final seen = prefs?.get(_key);
     if (automatic && seen == _version) return;
+    String notes = '';
+    if (automatic && seen is String) {
+      try {
+        notes = currentNotes(
+            await DefaultAssetBundle.of(context).loadString('CHANGELOG.md'));
+      } catch (_) {
+        return;
+      }
+      if (notes.isEmpty ||
+          !context.mounted ||
+          !available(ctrl, automatic: true) ||
+          ModalRoute.of(context)?.isCurrent == false) return;
+    }
     await showDialog<void>(
       context: context,
-      builder: (_) => _GuideDialog(ctrl, automatic && seen is String),
+      builder: (_) => _GuideDialog(ctrl, notes),
     );
     if (ctrl.isDemo) return;
     try {
@@ -48,8 +77,8 @@ class DiaryGuide {
 
 class _GuideDialog extends StatefulWidget {
   final AppController ctrl;
-  final bool tipsOnly;
-  const _GuideDialog(this.ctrl, this.tipsOnly);
+  final String notes;
+  const _GuideDialog(this.ctrl, this.notes);
 
   @override
   State<_GuideDialog> createState() => _GuideDialogState();
@@ -60,7 +89,7 @@ class _GuideDialogState extends State<_GuideDialog> {
   late bool compact = initial.compactCards;
   late bool average = initial.showSubjectAverages;
   late LessonMaterialMode materials = initial.materialMode;
-  late bool setup = !widget.tipsOnly;
+  late bool setup = widget.notes.isEmpty;
   late bool touring = setup;
   bool saving = false;
   bool failed = false;
@@ -101,15 +130,10 @@ class _GuideDialogState extends State<_GuideDialog> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Обновления и браслет',
-                      style: TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  const Text(
-                      'Теперь APK можно скачать здесь. В разделе «Браслет Xiaomi» можно установить приложение на Smart Band 10.'),
-                  const SizedBox(height: 12),
-                  const Text(
-                      'В разделе «Оценки и калькулятор» можно настроить фон и контур оценок.'),
+                  if (!setup) Text(widget.notes),
                   if (setup) ...[
+                    const Text(
+                        'В разделе «Оценки и калькулятор» можно настроить фон и контур оценок.'),
                     const Divider(height: 24),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,

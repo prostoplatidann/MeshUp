@@ -72,6 +72,7 @@ void main() {
       final firstLesson = (days.first['lessons'] as List).single as Map;
       expect(firstLesson, {
         'time': '08:30',
+        'endTime': '09:15',
         'subject': 'Геометрия',
         'room': '305',
         'teacher': 'Иванова И. И.',
@@ -129,6 +130,68 @@ void main() {
       );
       final item = ((payload['days'][0] as Map)['lessons'] as List).single;
       expect((item as Map)['grade'], 3);
+    });
+
+    test('Sunday through Saturday, duplicate rows and separate periods', () {
+      final result = WatchScheduleExporter.build(
+        now: DateTime(2026, 12, 20),
+        lessonsForDate: (date) => date == '2026-12-21'
+            ? [
+                lesson(),
+                lesson(end: '09:15:00'),
+                lesson(start: '09:30', end: '10:15')
+              ]
+            : [],
+      );
+      expect(result['days'].last['date'], '2026-12-26');
+      expect(result['days'][0]['lessons'], isEmpty);
+      final monday = result['days'][1]['lessons'] as List;
+      expect(monday.length, 2);
+      expect(monday.last['endTime'], '10:15');
+    });
+
+    test(
+        'matches by date and lesson, omits ambiguous assignments and private links',
+        () {
+      final one = lesson(homework: '');
+      const two = LessonItem(
+          id: '2',
+          subjectName: 'Геометрия',
+          date: '2026-12-16',
+          startTime: '10:00',
+          endTime: '10:45');
+      final tasks = [
+        for (final id in ['a', 'b'])
+          HomeworkItem(
+              id: id,
+              subjectName: 'Геометрия',
+              lessonId: 2,
+              description: 'Задача 12',
+              dueDate: two.date),
+        HomeworkItem(
+            id: 'c',
+            subjectName: 'Геометрия',
+            description: 'Неясно',
+            dueDate: two.date),
+        const HomeworkItem(
+            id: 'd',
+            subjectName: 'Геометрия',
+            lessonId: 1,
+            description: 'Другой день',
+            dueDate: '2026-12-17'),
+        HomeworkItem(
+            id: 'e',
+            subjectName: 'Геометрия',
+            lessonId: 1,
+            description: '',
+            dueDate: two.date,
+            attachments: const [
+              LessonAttachment(id: 'file', name: 'Задачи.pdf', url: 'private')
+            ]),
+      ];
+      final result = WatchScheduleExporter.homeworkForDay([one, two], tasks);
+      expect(result[one], 'Задачи.pdf');
+      expect(result[two], 'Задача 12');
     });
 
     test('skips lessons without a subject name', () {

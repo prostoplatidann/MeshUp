@@ -57,6 +57,18 @@ class AppDiagnostics extends ChangeNotifier {
     'watch.bluetooth.close_error',
     'watch.sync.send',
     'watch.sync.sent',
+    'watch.sync.no_device',
+    'watch.sync.invalid_payload',
+    'watch.sync.unavailable',
+    'watch.sync.permission',
+    'watch.sync.signature',
+    'watch.sync.ack',
+    'watch.sync.direct_send',
+    'watch.sync.direct_timeout',
+    'watch.sync.direct_ack',
+    'watch.sync.direct_error',
+    'watch.sync.direct_written',
+    'watch.sync.direct_unconfirmed',
     'watch.sync.error',
   };
 

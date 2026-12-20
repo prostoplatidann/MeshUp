@@ -7,12 +7,13 @@ const fixture=readFileSync(process.argv[2]).toString('base64');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const pair='00'.repeat(16);
 
-function harness(openEvents) {
+function harness(openEvents, schedule='', initialSaved) {
   const elements={};
   const field=id=>elements[id]??={value:''};
   const calls={opened:0,closing:0,reused:0};
   const timers=new Map();
-  let saved;
+  let saved=initialSaved;
+  let finished=0, saves=0;
   let ready=false;
   let now=0;
   let nextTimer=0;
@@ -28,10 +29,12 @@ function harness(openEvents) {
     clearTimeout(id) { timers.delete(id); },
     console,
     BandPort:{
+      schedule:()=>schedule,
+      autoFinished(){ finished++; },
       hasPackage:()=>true,
       hasSaved:()=>!!saved,
       load:()=>JSON.stringify(saved),
-      save(pair,device){ saved={pair,device}; return true; },
+      save(pair,device){ saves++; saved={pair,device}; return true; },
       forget(){ saved=undefined; return true; },
       file:()=>fixture,
       open(){
@@ -73,7 +76,7 @@ function harness(openEvents) {
     context.bandEvent(type,data);
   }
 
-  return {field,calls,event,advance,saved:()=>saved};
+  return {field,calls,event,advance,saved:()=>saved,auto:context.meshupAutoSync,finished:()=>finished,saves:()=>saves};
 }
 
 const {field,calls,event,saved}=harness([
@@ -204,3 +207,27 @@ assert.equal(retry.field('probe').disabled,false);
 assert.ok(retry.field('status').textContent.includes('Bluetooth Classic открылся'));
 
 console.log('Installer RPK, Bluetooth probe reuse, timeout, retries and credentials OK');
+
+const schedule=JSON.stringify({days:[{weekday:'Вс',date:'2026-12-20',lessons:[]}]});
+for (const missing of [undefined, {pair:123}, {pair:'bad',device:''}]) {
+  const bg=harness([],schedule,missing);
+  await bg.auto();
+  assert.equal(bg.finished(),1);
+  assert.equal(bg.calls.opened,0);
+  assert.equal(bg.saves(),0);
+}
+const bg=harness([['error','Недоступно']],schedule,{pair,device:''});
+assert.equal(bg.calls.opened,0);
+assert.equal(bg.finished(),0);
+bg.field('remember').checked=true;
+const done=bg.auto();
+await tick();
+assert.equal(bg.calls.opened,1);
+assert.equal(bg.finished(),0);
+bg.event('closed');
+await done;
+assert.equal(bg.finished(),1);
+assert.equal(bg.saves(),0);
+assert.match(html,/data-module="pairing-helper" disabled/);
+assert.match(html,/id="transfer-note"/);
+console.log('Explicit background sync, no writes, completion and pairing placeholder OK');

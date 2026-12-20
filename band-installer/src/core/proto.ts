@@ -114,7 +114,12 @@ message WatchfaceInstallStart {
   optional uint32 size = 2;
 }
 
+// wear_thirdparty_app.proto: PhoneAppStatus and MessageContent use BasicInfo fields 1/2.
+message PhoneStatus { required RpkInfoList app = 1; required uint32 status = 2; }
+message AppMessage { required RpkInfoList app = 1; required bytes content = 2; }
 message Rpk {
+  optional PhoneStatus phoneStatus = 8;
+  optional AppMessage message = 9;
   optional RpkList rpkList = 1;
   optional RpkInfo rpkInfo = 2;
   optional RpkInstallStart rpkInstallStart = 3;
@@ -203,6 +208,8 @@ export interface Command {
     activitySyncRequestToday?: { unknown1?: number };
   };
   rpk?: {
+    phoneStatus?: { app: RpkInfoList; status: number };
+    message?: { app: RpkInfoList; content: Uint8Array };
     rpkList?: { rpkInfo?: RpkInfoList[] };
     rpkInfo?: { id?: string; unknown2?: number; size?: number };
     rpkInstallStart?: { cmd?: number };

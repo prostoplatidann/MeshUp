@@ -4,6 +4,7 @@
         <exclude domain="sharedpref" path="meshup_secure_vault.xml" />
         <exclude domain="sharedpref" path="meshup_pin_vault.xml" />
         <exclude domain="sharedpref" path="meshup_band_pairing_vault.xml" />
+        <exclude domain="sharedpref" path="meshup_watch_auto.xml" />
         <exclude domain="sharedpref" path="meshup_scheduled_notifs.xml" />
         <exclude domain="sharedpref" path="FlutterSharedPreferences.xml" />
         <exclude domain="root" path="app_webview" />
@@ -14,6 +15,7 @@
         <exclude domain="sharedpref" path="meshup_secure_vault.xml" />
         <exclude domain="sharedpref" path="meshup_pin_vault.xml" />
         <exclude domain="sharedpref" path="meshup_band_pairing_vault.xml" />
+        <exclude domain="sharedpref" path="meshup_watch_auto.xml" />
         <exclude domain="sharedpref" path="meshup_scheduled_notifs.xml" />
         <exclude domain="sharedpref" path="FlutterSharedPreferences.xml" />
         <exclude domain="root" path="app_webview" />

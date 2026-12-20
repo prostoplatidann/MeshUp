@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart';
 
 import '../../state/app_controller.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/app_snack_bar.dart';
+import 'watch_auto_settings.dart';
 import 'watch_sync_status.dart';
 import 'watch_update_card.dart';
 
@@ -185,6 +188,33 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),
             children: [
+              OutlinedButton.icon(
+                icon: const Icon(Icons.bluetooth),
+                label: Text(_busy ? 'Готовим расписание…' : 'Отправить напрямую по Bluetooth'),
+                onPressed: _busy ? null : () async {
+                  setState(() => _busy = true);
+                  try {
+                    final schedule = await widget.ctrl.prepareWatchSchedule();
+                    if (!mounted || !context.mounted) return;
+                    if (schedule == null) {
+                      showAppMessage(context, 'Нет занятий за 7 дней или МЭШ недоступна. Данные браслета сохранены.');
+                      return;
+                    }
+                    final payload = jsonEncode(schedule);
+                    if (utf8.encode(payload).length > 64000) {
+                      showAppMessage(context, 'Расписание слишком большое для Bluetooth. Попробуй через Mi Fitness.');
+                      return;
+                    }
+                    await const MethodChannel('meshup/watch-install')
+                        .invokeMethod<void>('manage', {'schedule': payload});
+                  } catch (_) {
+                    if (context.mounted) showAppMessage(context, 'Не удалось открыть Bluetooth на Android.');
+                  } finally {
+                    if (mounted) setState(() => _busy = false);
+                  }
+                },
+              ),
+              const WatchAutoSettings(),
               WatchUpdateCard(initialBeta: widget.ctrl.settings.updateChannel == 'beta'),
               Card(
                 child: Padding(
@@ -211,8 +241,7 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
                       Text(
                         'МЭШап передаёт ближайшие 7 дней расписания, оценки и '
                         'домашние задания в приложение «МЭШап Браслет» (rpk 0.5.0+). '
-                        'Браслет сам запрашивает свежие данные при открытии, '
-                        'когда телефон рядом и приложение запущено.',
+                        'Перед отправкой телефон загрузит все семь дней из МЭШ. Для прямой передачи Mi Fitness не требуется.',
                         style: TextStyle(
                           fontSize: 13,
                           height: 1.4,
@@ -231,8 +260,8 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          'В текущем пакете: ${days.length} дн. · $lessonCount '
-                          '${_lessonsWord(lessonCount)} · ${_formatBytes(_status.payloadBytes)}',
+                          'В кэше дневника за 7 дней: $lessonCount '
+                          '${_lessonsWord(lessonCount)}',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -257,7 +286,7 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
                 label: Text(
                   _busy
                       ? 'Отправляем на браслет…'
-                      : 'Отправить расписание на браслет',
+                      : 'Отправить через Mi Fitness',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 style: FilledButton.styleFrom(
@@ -344,7 +373,7 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
                 child: Text(
-                  'СОСТОЯНИЕ ПОДКЛЮЧЕНИЯ',
+                  'ПОДКЛЮЧЕНИЕ ЧЕРЕЗ MI FITNESS',
                   style: TextStyle(
                     fontSize: 11.5,
                     letterSpacing: 0.7,

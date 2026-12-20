@@ -6,6 +6,9 @@ import { parseAuthKey } from './src/core/auth';
 import { parseFile } from './src/core/files';
 
 declare const BandPort: {
+  autoFinished(): void;
+  schedule(): string;
+  syncEvent(event:string): void;
   hasPackage(): boolean;
   hasSaved(): boolean;
   load(): string;
@@ -81,7 +84,7 @@ Object.assign(window,{bandEvent(type:string,data:string) {
   activePort?.event(type,data);
 }});
 const bar = field('progress');
-const operationButtons = ['start','probe','inspect','remove','load','forget'];
+const operationButtons = ['start','sync','probe','inspect','remove','load','forget'];
 let busy = false;
 let confirmRemoval = false;
 
@@ -144,7 +147,7 @@ function keepProbe(port: Port) {
   );
 }
 
-async function run(action: 'probe'|'install'|'inspect'|'remove') {
+async function run(action: 'sync'|'probe'|'install'|'inspect'|'remove') {
   if (busy) return;
   setConfirmation(false);
   let key: Uint8Array|undefined;
@@ -221,6 +224,41 @@ async function run(action: 'probe'|'install'|'inspect'|'remove') {
       const matches = device.apps.filter(app => app.id === packageId);
       if (matches.length === 0) {
         status('МЭШап отсутствует в списке приложений браслета.');
+      } else if (action === 'sync') {
+        if (matches.length !== 1 || !matches[0].sha?.length) {
+          status('Не удалось однозначно определить МЭШап на браслете.');
+          return;
+        }
+        phase = 'Отправка расписания';
+        status('Открой МЭШап на браслете. Ждём подтверждения…');
+        let written = false;
+        const unconfirmed = () => {
+          BandPort.syncEvent('unconfirmed');
+          status('Пакет отправлен, но подтверждения нет. Проверь расписание на браслете.');
+        };
+        BandPort.syncEvent('send');
+        try {
+          const ok = await device.deliverSchedule(matches[0], BandPort.schedule(), () => {
+            written = true;
+            BandPort.syncEvent('written');
+          });
+          if (ok) {
+            BandPort.syncEvent('ack');
+            status('МЭШап на браслете подтвердил приём расписания.');
+          } else {
+            BandPort.syncEvent('timeout');
+            unconfirmed();
+          }
+        } catch (e) {
+          if (written) {
+            unconfirmed();
+          } else {
+            BandPort.syncEvent('error');
+            status(e instanceof Error && e.message === 'size'
+              ? 'Расписание не помещается в один пакет Bluetooth.'
+              : 'Не удалось завершить отправку расписания. ' + (port.error || 'Проверь Bluetooth и попробуй снова.'));
+          }
+        }
       } else if (action === 'inspect') {
         status('МЭШап установлен. Браслет не сообщает сертификат установленной версии.');
       } else if (matches.length === 1) {
@@ -278,13 +316,27 @@ async function run(action: 'probe'|'install'|'inspect'|'remove') {
     }
   }
 }
+const syncing = !!BandPort.schedule();
+field('sync').hidden = !syncing;
+field('sync').onclick = () => void run('sync');
+if (syncing) {
+  const schedule = JSON.parse(BandPort.schedule());
+  const days: {weekday:string;date:string;lessons:{homework?:string}[]}[] = schedule.days;
+  const homeworkCount = days.reduce((sum,d) => sum + d.lessons.filter(l => l.homework?.trim()).length, 0);
+  const total = days.reduce((count, day) => count + day.lessons.length, 0);
+  field('summary').textContent = (schedule.homeworkPartial ? 'Не все задания удалось проверить. Часть ДЗ может отсутствовать. ' : '') + 'Всего занятий: ' + total + ', с ДЗ: ' + homeworkCount + '. По дням: ' + days.map(day =>
+    day.weekday + ' ' + day.date.slice(8) + '.' + day.date.slice(5,7) + ' — ' + day.lessons.length).join(' · ');
+  field('summary').hidden = false;
+  field('heading').textContent = 'Расписание на браслет';
+  field('remove').hidden = true;
+}
 field('start').onclick = () => void run('install');
 field('probe').onclick = () => void run('probe');
 field('inspect').onclick = () => void run('inspect');
 field('remove').onclick = () => { if (!busy) setConfirmation(true); };
 field('cancel').onclick = () => setConfirmation(false);
 field('delete').onclick = () => { if (confirmRemoval) void run('remove'); };
-field('load').onclick = () => {
+function loadSaved(): boolean {
   try {
     const values: unknown = JSON.parse(BandPort.load());
     if (typeof values !== 'object' || values === null ||
@@ -294,10 +346,23 @@ field('load').onclick = () => {
     field('device').value = values.device;
     field('remember').checked = false;
     field('credential-status').textContent = 'Сохранённые данные подставлены.';
+    return true;
   } catch {
     field('credential-status').textContent = 'Не удалось прочитать данные. Введи их вручную.';
+    return false;
   }
-};
+}
+field('load').onclick = () => { loadSaved(); };
+Object.assign(window, {
+  async meshupAutoSync() {
+    try {
+      if (!syncing || busy || !BandPort.hasSaved() || !loadSaved()) return;
+      await run('sync');
+    } finally {
+      BandPort.autoFinished();
+    }
+  }
+});
 field('forget').onclick = () => {
   clearInputs();
   field('credential-status').textContent = BandPort.forget()
@@ -307,4 +372,4 @@ field('forget').onclick = () => {
 };
 field('start').hidden = !BandPort.hasPackage();
 refreshSaved();
-status('Bluetooth можно проверить без ключа. Для установки и управления понадобятся данные сопряжения.');
+status(syncing ? 'Выбери сохранённые данные или введи ключ. Расписание и ДЗ за 7 дней будут отправлены на выбранный браслет.' : 'Bluetooth можно проверить без ключа. Для установки и управления понадобятся данные сопряжения.');

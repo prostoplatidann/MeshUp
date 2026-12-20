@@ -43,6 +43,7 @@ type Mode = 'detect' | 'v1' | 'v2';
  *  - `v2` (BLE V2): SPP V2 frames straight away.
  */
 export class StreamLink implements Link {
+  maxFrame = 64512;
   auth: AuthSession | null = null;
   onReadyForAuth = noop;
   onCommand: (b: Uint8Array) => void = noop;
@@ -194,6 +195,7 @@ export class StreamLink implements Link {
     switch (p.type) {
       case V2_SESSION_CONFIG: {
         const cfg = parseV2SessionConfig(p.payload);
+        if (cfg.maxPacketSize) this.maxFrame = Math.min(64512, cfg.maxPacketSize);
         if (cfg.txWindow) this.txWindow = Math.max(1, Math.min(MAX_TX_WINDOW, cfg.txWindow));
         this.log(`← session config (op=${cfg.opCode}, window=${cfg.txWindow ?? '?'}, maxFrame=${cfg.maxPacketSize ?? '?'})`);
         this.onReadyForAuth();

@@ -28,6 +28,18 @@ internal enum class NativeDiagnostic(val code: String) {
     WATCH_BLUETOOTH_CLOSE_ERROR("watch.bluetooth.close_error"),
     WATCH_SYNC_SEND("watch.sync.send"),
     WATCH_SYNC_SENT("watch.sync.sent"),
+    WATCH_SYNC_NO_DEVICE("watch.sync.no_device"),
+    WATCH_SYNC_INVALID_PAYLOAD("watch.sync.invalid_payload"),
+    WATCH_SYNC_UNAVAILABLE("watch.sync.unavailable"),
+    WATCH_SYNC_PERMISSION("watch.sync.permission"),
+    WATCH_SYNC_SIGNATURE("watch.sync.signature"),
+    WATCH_SYNC_ACK("watch.sync.ack"),
+    WATCH_SYNC_DIRECT_SEND("watch.sync.direct_send"),
+    WATCH_SYNC_DIRECT_TIMEOUT("watch.sync.direct_timeout"),
+    WATCH_SYNC_DIRECT_ACK("watch.sync.direct_ack"),
+    WATCH_SYNC_DIRECT_ERROR("watch.sync.direct_error"),
+    WATCH_SYNC_DIRECT_WRITTEN("watch.sync.direct_written"),
+    WATCH_SYNC_DIRECT_UNCONFIRMED("watch.sync.direct_unconfirmed"),
     WATCH_SYNC_ERROR("watch.sync.error"),
 }
 
