@@ -8,6 +8,10 @@ on:
       - 'lib/**'
       - 'assets/**'
       - 'ios/**'
+      - 'packages/meshup_ios_session/**'
+      - 'integration_test/**'
+      - 'test/ios_*.dart'
+      - 'tool/ios_native_tests/**'
       - 'pubspec.*'
       - 'CHANGELOG.md'
       - '.github/workflows/build-ios-simulator.yml'
@@ -28,7 +32,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
@@ -50,6 +54,8 @@ jobs:
             cp -R "$runner_dir/ios" ./ios
           fi
       - run: flutter pub get --enforce-lockfile
+      - name: Test document transport and Dart session contract
+        run: flutter test --no-pub test/ios_settings_files_test.dart test/ios_session_channel_test.dart test/ios_demo_widget_test.dart
       - run: flutter build ios --simulator --debug --no-codesign --no-pub
       - name: Launch on an iPhone simulator
         run: |
@@ -67,7 +73,10 @@ jobs:
           ')"
           app=build/ios/iphonesimulator/Runner.app
           bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
-          xcrun simctl boot "$simulator"
+          echo "MESHUP_SIMULATOR=$simulator" >> "$GITHUB_ENV"
+          if ! xcrun simctl list devices booted | grep -Fq "$simulator"; then
+            xcrun simctl boot "$simulator"
+          fi
           xcrun simctl bootstatus "$simulator" -b
           xcrun simctl install "$simulator" "$app"
           pid="$(xcrun simctl launch "$simulator" "$bundle_id" | awk '{print $NF}')"
@@ -84,6 +93,12 @@ jobs:
             meshup-ios-launch.png
           if-no-files-found: error
           retention-days: 7
+
+      # Test after archiving the normal app: integration_test builds a test runner.
+      - name: Exercise Keychain on a disposable simulator
+        run: bash tool/ios_native_tests/run.sh "$MESHUP_SIMULATOR"
+      - name: Tap into the demo through the real app entry point
+        run: flutter test --no-pub integration_test/ios_demo_flow_test.dart -d "$MESHUP_SIMULATOR"
 
       - name: Package the unsigned device build
         if: inputs.unsigned_ipa

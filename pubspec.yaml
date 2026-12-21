@@ -24,6 +24,8 @@ dependencies:
     path: packages/meshup_ios_session
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
