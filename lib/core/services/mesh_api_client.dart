@@ -268,11 +268,18 @@ class MeshApiClient {
     final token = _extractRenewedToken(utf8.decode(resp.bodyBytes, allowMalformed: true));
     if (token.isEmpty || token == session.token) return null;
 
-    return session.copyWith(
+    final renewed = session.copyWith(
       token: token,
       cookieHeader: _replaceCookieValue(session.cookieHeader, 'aupd_token', token),
       savedAtMs: DateTime.now().millisecondsSinceEpoch,
     );
+    final expiry = renewed.jwtExpiry;
+    final previousExpiry = session.jwtExpiry;
+    if (expiry == null || !expiry.isAfter(DateTime.now()) ||
+        (previousExpiry != null && !expiry.isAfter(previousExpiry))) {
+      return null;
+    }
+    return renewed;
   }
 
   /// MESH returns a bare JWT, but tolerate a JSON envelope (`{"token": "..."}`)

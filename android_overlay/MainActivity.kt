@@ -37,6 +37,52 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 
 class MainActivity : FlutterFragmentActivity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.setHideOverlayWindows(true)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
+    }
+
+    private var documentScreenshots = false
+    private var activityStarted = false
+    private var screenCaptureCallback: android.app.Activity.ScreenCaptureCallback? = null
+
+    override fun onStart() {
+        super.onStart()
+        activityStarted = true
+        updateScreenCaptureCallback()
+    }
+
+    override fun onStop() {
+        activityStarted = false
+        updateScreenCaptureCallback()
+        super.onStop()
+    }
+
+    private fun updateScreenCaptureCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        if (documentScreenshots && activityStarted) {
+            if (screenCaptureCallback != null) return
+            val callback = android.app.Activity.ScreenCaptureCallback {
+                if (documentScreenshots && activityStarted) {
+                    android.widget.Toast.makeText(
+                        this, "Снимок может содержать данные из документов. Проверьте его перед отправкой.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            registerScreenCaptureCallback(mainExecutor, callback)
+            screenCaptureCallback = callback
+        } else {
+            screenCaptureCallback?.let { unregisterScreenCaptureCallback(it) }
+            screenCaptureCallback = null
+        }
+    }
+
     companion object {
         internal fun watchSession(context: Context): String? =
             readEntry(context, SESSION_KEY_ALIAS, VAULT_PREFS, VAULT_SESSION_KEY)
@@ -318,6 +364,17 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
 
+                "watchDocumentScreenshots" -> {
+                    documentScreenshots = call.arguments == true
+                    updateScreenCaptureCallback()
+                    result.success(null)
+                }
+
+                "setLockScreenNotificationText" -> {
+                    NotificationReceiver.setLockScreenText(applicationContext, call.arguments == true)
+                    result.success(null)
+                }
+
                 "scheduleNotifications" -> {
                     val rawList = call.argument<List<Map<String, Any?>>>("items") ?: emptyList()
                     try {
@@ -331,6 +388,15 @@ class MainActivity : FlutterFragmentActivity() {
                 "cancelAllNotifications" -> {
                     try {
                         NotificationReceiver.cancelAllAlarms(applicationContext, clearSaved = true)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+
+                "eraseAccountNotifications" -> {
+                    try {
+                        NotificationReceiver.eraseAccountNotifications(applicationContext)
                         result.success(true)
                     } catch (_: Exception) {
                         result.success(false)
@@ -408,19 +474,34 @@ class MainActivity : FlutterFragmentActivity() {
 
                 "clearCookies" -> {
                     try {
-                        try {
+                        // Attempt all cleanup even if one store fails. Dart keeps
+                        // account erasure pending until the bridge acknowledges it.
+                        val storageCleared = try {
                             WebStorage.getInstance().deleteAllData()
+                            true
                         } catch (_: Exception) {
+                            false
                         }
-                        try {
+                        val cacheCleared = try {
                             File(cacheDir, "WebView").deleteRecursively()
                         } catch (_: Exception) {
+                            false
                         }
                         val cm = CookieManager.getInstance()
-                        cm.removeSessionCookies(null)
                         cm.removeAllCookies { _ ->
-                            cm.flush()
-                            result.success(true)
+                            // The callback boolean means "any removed", so an
+                            // already empty cookie jar is also a successful retry.
+                            val empty = try {
+                                cm.flush()
+                                !cm.hasCookies()
+                            } catch (_: Exception) {
+                                false
+                            }
+                            if (empty && storageCleared && cacheCleared) {
+                                result.success(true)
+                            } else {
+                                result.error("COOKIE_CLEAR_ERR", "Cookie clear failed", null)
+                            }
                         }
                     } catch (_: Exception) {
                         result.error("COOKIE_CLEAR_ERR", "Cookie clear failed", null)

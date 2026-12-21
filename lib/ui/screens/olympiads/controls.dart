@@ -262,44 +262,78 @@ class _DocumentsRow extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-              child: Text(
-                'Порталы и документы',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: cs.onSurface,
+      builder: (sheetContext) => _DocumentScreenshotNotice(
+        child: SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                child: Text(
+                  'Порталы и документы',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurface,
+                  ),
                 ),
               ),
-            ),
-            for (final doc in docs)
-              ListTile(
-                dense: true,
-                leading: Icon(Icons.description_outlined,
-                    size: 18, color: cs.primary),
-                title: Text(
-                  doc.name,
-                  style: const TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w600),
+              for (final doc in docs)
+                ListTile(
+                  dense: true,
+                  leading: Icon(Icons.description_outlined,
+                      size: 18, color: cs.primary),
+                  title: Text(
+                    doc.name,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  trailing: Icon(Icons.open_in_new_rounded,
+                      size: 16, color: cs.onSurfaceVariant),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    launchExternalUrl(context, doc.link);
+                  },
                 ),
-                trailing: Icon(Icons.open_in_new_rounded,
-                    size: 16, color: cs.onSurfaceVariant),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  launchExternalUrl(context, doc.link);
-                },
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _DocumentScreenshotNotice extends StatefulWidget {
+  const _DocumentScreenshotNotice({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_DocumentScreenshotNotice> createState() =>
+      _DocumentScreenshotNoticeState();
+}
+
+class _DocumentScreenshotNoticeState extends State<_DocumentScreenshotNotice> {
+  bool _visible = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = ModalRoute.isCurrentOf(context) == true;
+    if (_visible == visible) return;
+    _visible = visible;
+    unawaited(NativeBridge.watchDocumentScreenshots(visible));
+  }
+
+  @override
+  void dispose() {
+    if (_visible) unawaited(NativeBridge.watchDocumentScreenshots(false));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _SyncNoticeBanner extends StatelessWidget {

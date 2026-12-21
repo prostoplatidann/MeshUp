@@ -674,6 +674,8 @@ class AppSettings {
   final int olympiadScoreAlerts;
   final List<String> olympiadScoreWatchKeys;
   final bool privateReminders;
+  final bool showLockScreenNotificationText;
+  final bool keepWebViewCookies;
   final int defaultReminderMinutes;
 
   // Marks, trimester final marks, attestation & virtual calculator
@@ -701,6 +703,7 @@ class AppSettings {
   // Offline cache, PIN/biometric app lock & privacy
   final bool offlineCacheEnabled;
   final bool hideInRecents;
+  final bool allowScreenshotsWithPin;
   final bool biometricUnlockEnabled;
   final int autoLockSeconds; // 0 (immediately) | 30 | 60 | 300
 
@@ -769,6 +772,8 @@ class AppSettings {
     this.olympiadScoreAlerts = 0,
     this.olympiadScoreWatchKeys = const [],
     this.privateReminders = true,
+    this.showLockScreenNotificationText = false,
+    this.keepWebViewCookies = false,
     this.defaultReminderMinutes = 15,
     this.showWeightedGpa = true,
     this.showGoalProgress = true,
@@ -792,6 +797,7 @@ class AppSettings {
     this.subjectAttestationOverrides = const {},
     this.offlineCacheEnabled = true,
     this.hideInRecents = false,
+    this.allowScreenshotsWithPin = false,
     this.biometricUnlockEnabled = false,
     this.autoLockSeconds = 0,
     this.autoCheckUpdates = true,
@@ -977,6 +983,8 @@ class AppSettings {
     int? olympiadScoreAlerts,
     List<String>? olympiadScoreWatchKeys,
     bool? privateReminders,
+    bool? showLockScreenNotificationText,
+    bool? keepWebViewCookies,
     int? defaultReminderMinutes,
     bool? showWeightedGpa,
     bool? showGoalProgress,
@@ -1000,6 +1008,7 @@ class AppSettings {
     Map<String, int>? subjectAttestationOverrides,
     bool? offlineCacheEnabled,
     bool? hideInRecents,
+    bool? allowScreenshotsWithPin,
     bool? biometricUnlockEnabled,
     int? autoLockSeconds,
     bool? autoCheckUpdates,
@@ -1081,6 +1090,9 @@ class AppSettings {
       showCdzResults: showCdzResults ?? this.showCdzResults,
       openCdzInApp: openCdzInApp ?? this.openCdzInApp,
       privateReminders: privateReminders ?? this.privateReminders,
+      showLockScreenNotificationText: showLockScreenNotificationText ??
+          this.showLockScreenNotificationText,
+      keepWebViewCookies: keepWebViewCookies ?? this.keepWebViewCookies,
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       olympiadScoreAlerts: olympiadScoreAlerts ?? this.olympiadScoreAlerts,
       olympiadScoreWatchKeys: olympiadScoreWatchKeys ?? this.olympiadScoreWatchKeys,
@@ -1122,6 +1134,8 @@ class AppSettings {
           subjectAttestationOverrides ?? this.subjectAttestationOverrides,
       offlineCacheEnabled: offlineCacheEnabled ?? this.offlineCacheEnabled,
       hideInRecents: hideInRecents ?? this.hideInRecents,
+      allowScreenshotsWithPin:
+          allowScreenshotsWithPin ?? this.allowScreenshotsWithPin,
       biometricUnlockEnabled:
           biometricUnlockEnabled ?? this.biometricUnlockEnabled,
       autoLockSeconds: autoLockSeconds ?? this.autoLockSeconds,
@@ -1138,9 +1152,12 @@ class AppSettings {
       schoolStaffUrl: schoolStaffUrl,
       offlineCacheEnabled: offlineCacheEnabled,
       hideInRecents: hideInRecents,
+      allowScreenshotsWithPin: allowScreenshotsWithPin,
       biometricUnlockEnabled: biometricUnlockEnabled,
       autoLockSeconds: autoLockSeconds,
       privateReminders: privateReminders,
+      showLockScreenNotificationText: showLockScreenNotificationText,
+      keepWebViewCookies: keepWebViewCookies,
       notificationsEnabled: notificationsEnabled,
       olympiadScoreAlerts: olympiadScoreAlerts,
       olympiadScoreWatchKeys: olympiadScoreWatchKeys,
@@ -1221,6 +1238,8 @@ class AppSettings {
         'showCdzResults': showCdzResults,
         'openCdzInApp': openCdzInApp,
         'privateReminders': privateReminders,
+        'showLockScreenNotificationText': showLockScreenNotificationText,
+        'keepWebViewCookies': keepWebViewCookies,
         'notificationsEnabled': notificationsEnabled,
         'olympiadScoreAlerts': olympiadScoreAlerts,
         'olympiadScoreWatchKeys': olympiadScoreWatchKeys,
@@ -1250,6 +1269,7 @@ class AppSettings {
         'subjectAttestationOverrides': subjectAttestationOverrides,
         'offlineCacheEnabled': offlineCacheEnabled,
         'hideInRecents': hideInRecents,
+        'allowScreenshotsWithPin': allowScreenshotsWithPin,
         'biometricUnlockEnabled': biometricUnlockEnabled,
         'autoLockSeconds': autoLockSeconds,
         'autoCheckUpdates': autoCheckUpdates,
@@ -1497,6 +1517,9 @@ class AppSettings {
       showCdzResults: readBool('showCdzResults', true),
       openCdzInApp: readBool('openCdzInApp', true),
       privateReminders: readBool('privateReminders',true),
+      showLockScreenNotificationText:
+          readBool('showLockScreenNotificationText', false),
+      keepWebViewCookies: readBool('keepWebViewCookies', false),
       notificationsEnabled: readBool('notificationsEnabled', true),
       olympiadScoreWatchKeys: json['olympiadScoreWatchKeys'] is List
           ? (json['olympiadScoreWatchKeys'] as List).whereType<String>().toList()
@@ -1529,6 +1552,7 @@ class AppSettings {
       subjectAttestationOverrides: Map.unmodifiable(parsedOverrides),
       offlineCacheEnabled: readBool('offlineCacheEnabled', true),
       hideInRecents: readBool('hideInRecents', false),
+      allowScreenshotsWithPin: readBool('allowScreenshotsWithPin', false),
       biometricUnlockEnabled: readBool('biometricUnlockEnabled', false),
       autoLockSeconds: readInt(json['autoLockSeconds'], 0, 0, 3600),
       autoCheckUpdates: readBool('autoCheckUpdates', true),

@@ -146,7 +146,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final base = ctrl.isSessionHardwareProtected
         ? 'Android Keystore AES-256'
         : 'Защищённая сессия';
-    return ctrl.settings.hideInRecents || ctrl.isPinEnabled
+    return ctrl.screenshotProtectionEnabled || ctrl.isAppLocked
         ? '$base · Защита экрана'
         : '$base · Доступ по назначению';
   }

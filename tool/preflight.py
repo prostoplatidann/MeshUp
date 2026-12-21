@@ -5,7 +5,7 @@ import re
 
 root = Path(__file__).resolve().parents[1]
 pub = (root / 'pubspec.yaml').read_text()
-version, build = re.search(r'^version: ([\d.]+)\+(\d+)$', pub, re.M).groups()
+version, build = re.search(r'^version: ([\d.]+(?:-beta\.\d+)?)\+(\d+)$', pub, re.M).groups()
 updater = (root / 'lib/core/services/app_updater_service.dart').read_text()
 assert f"currentVersion = '{version}'" in updater and f'currentBuildNumber = {build};' in updater
 package = re.search(r'^name: (.+)$', pub, re.M)[1]

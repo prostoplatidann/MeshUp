@@ -26,12 +26,24 @@ class _AuthScreenState extends State<AuthScreen> {
     if (_busy) return;
     setState(() => _errorText = null);
 
-    final session = await Navigator.of(context).push<AuthSession>(
-      MaterialPageRoute(
+    AuthSession? session;
+    try {
+      final route = MaterialPageRoute<AuthSession>(
         fullscreenDialog: true,
         builder: (_) => const _MosRuLoginPage(),
-      ),
-    );
+      );
+      final navigator = Navigator.of(context);
+      session = await widget.ctrl.withWebView(() async {
+        final captured = await navigator.push(route);
+        await route.completed;
+        return captured;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _errorText = 'Не удалось очистить cookies. Повтори вход.');
+      }
+      return;
+    }
     if (session == null || !mounted) return;
 
     // Wait one frame after route pop completes before triggering state transition.

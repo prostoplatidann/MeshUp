@@ -48,7 +48,15 @@ class Check { public static void main(String[] args) {
         self.assertLess(policy.index('setOnShowFileSelector'), policy.index('web.loadRequest'))
         for path in ('lib/ui/screens/auth_screen.dart', 'lib/ui/widgets/cdz_browser_sheet.dart'):
             self.assertIn('loadWithoutFileAccess(_controller', (ROOT/path).read_text())
-        self.assertIn('VISIBILITY_PRIVATE', (OVERLAY/'NotificationReceiver.kt').read_text())
+        self.assertIn('window.setHideOverlayWindows(true)', activity)
+        self.assertIn('setRecentsScreenshotEnabled(false)', activity)
+        cleanup = activity.split('"clearCookies" ->', 1)[1].split('"saveDownload" ->', 1)[0]
+        self.assertIn('!cm.hasCookies()', cleanup)
+        self.assertIn('if (empty && storageCleared && cacheCleared)', cleanup)
+        notifications = (OVERLAY/'NotificationReceiver.kt').read_text()
+        self.assertIn('if (showOnLockScreen) NotificationCompat.VISIBILITY_PUBLIC', notifications)
+        self.assertIn('else NotificationCompat.VISIBILITY_SECRET', notifications)
+        self.assertIn('registerScreenCaptureCallback(mainExecutor, callback)', activity)
 
     def test_strict_dependencies_and_release_policy(self):
         workflow = (ROOT/'.github/workflows/build-apk.yml').read_text()

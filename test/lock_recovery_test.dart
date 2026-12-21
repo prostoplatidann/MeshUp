@@ -24,6 +24,7 @@ void main() {
       calls.add(call.method);
       return switch (call.method) {
         'deleteSecureSession' ||
+        'eraseAccountNotifications' ||
         'clearDiaryCache' ||
         'clearAppPin' ||
         'setAppPin' ||
@@ -52,6 +53,15 @@ void main() {
   test(
       'pending sign-out is resumed before any saved session is read on startup',
       () async {
+    const accountKeys = [
+      'meshup.custom_events.v1',
+      'meshup.tracked_olympiads.v1',
+      'meshup.pinned_materials.v1',
+      'meshup.schedule_order.v1',
+    ];
+    SharedPreferences.setMockInitialValues({
+      for (final key in accountKeys) key: '[]',
+    });
     final store = SettingsService();
     denyCookieErase = true;
     await expectLater(store.eraseLocalAccount(), throwsStateError);
@@ -69,7 +79,37 @@ void main() {
     await ctrl.logout();
     expect(await store.accountErasePending(), false);
     expect(ctrl.signOut, SignOutState.idle);
-    expect(calls, containsAllInOrder(['clearCookies', 'clearAppPin']));
+    expect(calls, containsAllInOrder([
+      'eraseAccountNotifications',
+      'clearCookies',
+      'clearAppPin',
+    ]));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getKeys().intersection(accountKeys.toSet()), isEmpty);
+  });
+
+  test('WebView cookie retention requires opt-in and never skips logout',
+      () async {
+    final ctrl = AppController(storage: SettingsService());
+    addTearDown(ctrl.dispose);
+
+    await ctrl.withWebView(() async {
+      expect(calls.where((call) => call == 'clearCookies'), hasLength(1));
+    });
+    expect(calls.where((call) => call == 'clearCookies'), hasLength(2));
+
+    await ctrl.updateSettings(ctrl.settings.copyWith(keepWebViewCookies: true));
+    calls.clear();
+    await ctrl.withWebView(() async {});
+    expect(calls, isNot(contains('clearCookies')));
+
+    await ctrl.updateSettings(ctrl.settings.copyWith(keepWebViewCookies: false));
+    expect(calls, contains('clearCookies'));
+
+    await ctrl.updateSettings(ctrl.settings.copyWith(keepWebViewCookies: true));
+    calls.clear();
+    await ctrl.logout();
+    expect(calls, contains('clearCookies'));
   });
 
   testWidgets(

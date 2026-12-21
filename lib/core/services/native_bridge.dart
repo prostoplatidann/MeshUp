@@ -101,6 +101,9 @@ class NativeBridge {
   static Future<void> deleteSecureSession() =>
       _erase('deleteSecureSession', 'Не удалось удалить защищённую сессию');
 
+  static Future<void> eraseAccountNotifications() =>
+      _erase('eraseAccountNotifications', 'Не удалось удалить напоминания');
+
   static Future<void> setSecureScreen(bool enabled) async {
     try {
       await _channel.invokeMethod<bool>(
@@ -219,6 +222,22 @@ class NativeBridge {
       return ok == true;
     } catch (_) {
       return false;
+    }
+  }
+
+  static Future<void> watchDocumentScreenshots(bool visible) async {
+    try {
+      await _channel.invokeMethod<void>('watchDocumentScreenshots', visible);
+    } on MissingPluginException {
+      // The callback is provided by Android only.
+    }
+  }
+
+  static Future<void> setLockScreenNotificationText(bool enabled) async {
+    try {
+      await _channel.invokeMethod<void>('setLockScreenNotificationText', enabled);
+    } on MissingPluginException {
+      // Android owns the native notification visibility.
     }
   }
 

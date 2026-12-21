@@ -205,6 +205,8 @@ class AppController extends ChangeNotifier {
   bool _authExpiredNotice = false;
   /// Deduplicates concurrent `/v2/token/refresh` calls (startup, resume, 401 retry).
   Future<bool>? _renewInFlight;
+  int? _renewEpoch;
+  int? _lastProactiveRenewalMs;
   int _lastSyncedAtMs = 0;
   int _cacheSizeBytes = 0;
   String? _scheduleError;
@@ -633,6 +635,15 @@ class AppController extends ChangeNotifier {
 
   Future<void> init() async {
     _settings = await _storage.loadSettings();
+    if (await _storage.accountErasePending()) {
+      await logout(); // Resume an interrupted wipe before reading either vault.
+      if (_signOut == SignOutState.failed) {
+        _initialized = true;
+        notifyListeners();
+        return;
+      }
+    }
+
     final localLists = await Future.wait<Object>([
       _storage.loadCustomEvents(),
       _storage.loadTrackedOlympiads(),
@@ -643,15 +654,6 @@ class AppController extends ChangeNotifier {
     _trackedOlympiads = localLists[1] as List<TrackedOlympiad>;
     _pinnedMaterials = localLists[2] as List<PinnedMaterial>;
     _dayOrders = localLists[3] as Map<String, List<String>>;
-
-    if (await _storage.accountErasePending()) {
-      await logout(); // Resume an interrupted wipe before reading either vault.
-      if (_signOut == SignOutState.failed) {
-        _initialized = true;
-        notifyListeners();
-        return;
-      }
-    }
 
     // Load security & OS status in parallel for instant startup
     final secResults = await Future.wait<Object?>([
@@ -692,12 +694,6 @@ class AppController extends ChangeNotifier {
             _cacheSizeBytes = cache.sizeBytes;
           }
         }
-        unawaited(
-          NativeBridge.syncSessionCookies(
-            token: _session!.token,
-            cookieHeader: _session!.cookieHeader,
-          ),
-        );
       }
     }
 
@@ -715,9 +711,12 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  bool get screenshotProtectionEnabled => _settings.hideInRecents ||
+      (_isPinEnabled && !_settings.allowScreenshotsWithPin);
+
   void _syncWindowSecureFlag() {
-    // Also hide content in Recents automatically whenever PIN lock is active
-    final shouldSecure = _settings.hideInRecents || _isPinEnabled;
+    final shouldSecure = screenshotProtectionEnabled || _isAppLocked ||
+        _signOut != SignOutState.idle;
     unawaited(NativeBridge.setSecureScreen(shouldSecure));
   }
 
@@ -725,9 +724,15 @@ class AppController extends ChangeNotifier {
     final passEnabled =
         !_settings.showProfileSchoolPassPill && next.showProfileSchoolPassPill;
     final foodToggledOn = !_settings.food.enabled && next.food.enabled;
-    final secureChanged = _settings.hideInRecents != next.hideInRecents;
+    final secureChanged = _settings.hideInRecents != next.hideInRecents ||
+        _settings.allowScreenshotsWithPin != next.allowScreenshotsWithPin;
     final notifChanged =
-        _settings.notificationsEnabled != next.notificationsEnabled || _settings.privateReminders != next.privateReminders;
+        _settings.notificationsEnabled != next.notificationsEnabled ||
+        _settings.privateReminders != next.privateReminders ||
+        _settings.showLockScreenNotificationText !=
+            next.showLockScreenNotificationText;
+    final forgetWebCookies =
+        _settings.keepWebViewCookies && !next.keepWebViewCookies;
     final cacheDisabled =
         _settings.offlineCacheEnabled && !next.offlineCacheEnabled;
     final cacheEnabled =
@@ -735,6 +740,9 @@ class AppController extends ChangeNotifier {
     _settings = next;
     notifyListeners();
     await _storage.saveSettings(next);
+    if (forgetWebCookies) {
+      await clearWebCookiesOnly();
+    }
     if (secureChanged) {
       _syncWindowSecureFlag();
     }
@@ -887,6 +895,10 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _syncEventNotifications() async {
+    if (_signOut != SignOutState.idle) return;
+    unawaited(NativeBridge.setLockScreenNotificationText(
+      _settings.showLockScreenNotificationText,
+    ));
     if (!_settings.notificationsEnabled ||
         (_customEvents.isEmpty && _trackedOlympiads.isEmpty)) {
       _scheduledRemindersCount = 0;
@@ -1307,7 +1319,6 @@ class AppController extends ChangeNotifier {
       final clean = OlympiadParsing.sanitizeHttpUrl(detailsUrl);
       return clean.isNotEmpty ? clean : 'https://всош.цпм.рф';
     }
-    await prepareMeshWebSession();
     try {
       final resolved = await _api.resolveContestResultDetailsUrl(
         s,
@@ -1359,6 +1370,7 @@ class AppController extends ChangeNotifier {
     final res = await NativeBridge.verifyAppPin(pin);
     if (res.ok && unlockOnSuccess) {
       _isAppLocked = false;
+      _syncWindowSecureFlag();
       _pausedAtMs = null;
       notifyListeners();
     }
@@ -1378,6 +1390,7 @@ class AppController extends ChangeNotifier {
       );
       if (ok) {
         _isAppLocked = false;
+        _syncWindowSecureFlag();
         _pausedAtMs = null;
         notifyListeners();
       }
@@ -1418,6 +1431,7 @@ class AppController extends ChangeNotifier {
   void lockAppNow() {
     if (!_isPinEnabled || !isAuthenticated) return;
     _isAppLocked = true;
+    _syncWindowSecureFlag();
     notifyListeners();
   }
 
@@ -1426,6 +1440,7 @@ class AppController extends ChangeNotifier {
     _pausedAtMs ??= _lifecycleClock.elapsedMilliseconds;
     if (_settings.autoLockSeconds <= 0 && !_isAppLocked) {
       _isAppLocked = true;
+      _syncWindowSecureFlag();
       notifyListeners();
     }
   }
@@ -1449,6 +1464,7 @@ class AppController extends ChangeNotifier {
         (_lifecycleClock.elapsedMilliseconds - paused) ~/ 1000;
     if (elapsedSec >= _settings.autoLockSeconds) {
       _isAppLocked = true;
+      _syncWindowSecureFlag();
       notifyListeners();
     }
   }
@@ -1526,6 +1542,26 @@ class AppController extends ChangeNotifier {
     await _storage.clearCache();
     _cacheSizeBytes = 0;
     notifyListeners();
+  }
+
+  Future<T> withWebView<T>(Future<T> Function() open) async {
+    final epoch = _nativeEpoch;
+    if (!_settings.keepWebViewCookies) {
+      // Clear any cookies left by process death before opening a fresh WebView.
+      await clearWebCookiesOnly();
+    }
+    if (epoch != _nativeEpoch || _signOut != SignOutState.idle) {
+      throw StateError('Сессия изменилась');
+    }
+    try {
+      return await open();
+    } finally {
+      if (epoch == _nativeEpoch &&
+          _signOut == SignOutState.idle &&
+          !_settings.keepWebViewCookies) {
+        await clearWebCookiesOnly();
+      }
+    }
   }
 
   Future<void> clearWebCookiesOnly() async {
@@ -1643,12 +1679,6 @@ class AppController extends ChangeNotifier {
       await _storage.saveSession(enriched);
       if (epoch != _nativeEpoch) return;
       journal.record(DiagnosticEvent.loginReady);
-      unawaited(
-        NativeBridge.syncSessionCookies(
-          token: enriched.token,
-          cookieHeader: enriched.cookieHeader,
-        ),
-      );
       notifyListeners();
 
       await refreshAll(skipProfileReload: true);
@@ -1664,10 +1694,17 @@ class AppController extends ChangeNotifier {
   Future<void> logout() async {
     if (_signOut == SignOutState.erasing) return;
     _signOut = SignOutState.erasing;
+    _syncWindowSecureFlag();
     _clearChildDiary();
     _session = null;
     _profile = null;
+    _customEvents = [];
+    _trackedOlympiads = [];
     _demoTrackedOlympiads = [];
+    _demoPinnedMaterials = [];
+    _pinnedMaterials = [];
+    _dayOrders = {};
+    _scheduledRemindersCount = 0;
     _authExpiredNotice = false;
     _isOfflineBanner = false;
     _isAppLocked = false;
@@ -1734,76 +1771,83 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  /// Renews the MESH `aupd_token` in place with the same request the official
-  /// web client sends (`GET /v2/token/refresh`). A MESH token lives ~2 days, so
-  /// renewing shortly before it lapses keeps the user signed in without a new
-  /// login. Returns `true` when a fresh token was stored.
-  ///
-  /// [force] skips the "expires soon" check (used after a real 401).
+  /// Renews an expiring token or retries once when the diary rejects it.
   Future<bool> renewSessionToken({bool force = false}) {
+    final session = _session;
+    if (session == null || session.isDemo || session.token.isEmpty) {
+      return Future.value(false);
+    }
+    final epoch = _nativeEpoch;
     final pending = _renewInFlight;
-    if (pending != null) return pending;
-    final future = _renewSessionToken(force: force);
+    if (pending != null && _renewEpoch == epoch) return pending;
+    final now = _lifecycleClock.elapsedMilliseconds;
+    if (!force) {
+      final expiry = session.jwtExpiry;
+      if (expiry == null ||
+          expiry.difference(DateTime.now()) >= const Duration(hours: 12)) {
+        return Future.value(false);
+      }
+      if (_renewEpoch == epoch && _lastProactiveRenewalMs != null &&
+          now - _lastProactiveRenewalMs! < const Duration(minutes: 1).inMilliseconds) {
+        return Future.value(false);
+      }
+      _lastProactiveRenewalMs = now;
+    }
+    _renewEpoch = epoch;
+    final future = _renewSessionToken(session, epoch);
     _renewInFlight = future;
-    return future.whenComplete(() => _renewInFlight = null);
+    return future.whenComplete(() {
+      if (identical(_renewInFlight, future)) _renewInFlight = null;
+    });
   }
 
-  Future<bool> _renewSessionToken({required bool force}) async {
-    final s = _session;
-    if (s == null || s.isDemo || s.token.isEmpty) return false;
-    final exp = s.jwtExpiry;
-    final expiresSoon =
-        exp != null && exp.difference(DateTime.now()) < const Duration(hours: 12);
-    if (!force && !expiresSoon) return false;
-
-    final renewed = await _api.refreshSessionToken(s);
-    if (renewed == null) return false;
-    if (_session?.token != s.token) return false; // session changed meanwhile
-    _session = renewed;
-    await _storage.saveSession(renewed);
-    unawaited(NativeBridge.syncSessionCookies(
+  Future<bool> _renewSessionToken(AuthSession session, int epoch) async {
+    final renewed = await _api.refreshSessionToken(session);
+    final current = _session;
+    if (renewed == null || current == null || epoch != _nativeEpoch ||
+        current.token != session.token) {
+      return false;
+    }
+    // A profile request may have filled in metadata while renewal was in flight.
+    final updated = current.copyWith(
       token: renewed.token,
       cookieHeader: renewed.cookieHeader,
-    ));
+      savedAtMs: renewed.savedAtMs,
+    );
+    _session = updated;
+    try {
+      await _storage.saveSession(updated);
+    } catch (_) {
+      // The fresh session remains available in memory if persistence failed.
+    }
+    if (epoch != _nativeEpoch || _session?.token != updated.token) return false;
+    _authExpiredNotice = false;
+    notifyListeners();
     return true;
   }
 
-  /// Confirms with `/profile` before showing an expired-session warning so that
-  /// isolated sub-service errors never trigger a false auth banner.
-  Future<void> _handlePotentialAuthError(MeshApiException e) async {
-    final s = _session;
-    if (s == null || s.isDemo) return;
-    if (!e.isUnauthorized) return;
-
-    // Most 401s are just the 2-day token running out: renew it and confirm the
-    // fresh token with `/profile` before alarming the user. One renew, one
-    // check — a token MESH keeps rejecting still ends in the banner, no loop.
-    if (!s.isDemo && s.token.isNotEmpty) {
-      final renewed = await _api.refreshSessionToken(s);
-      if (renewed != null && _session?.token == s.token) {
-        if (await _api.verifySessionAlive(renewed)) {
-          _session = renewed;
-          await _storage.saveSession(renewed);
-          unawaited(NativeBridge.syncSessionCookies(
-            token: renewed.token,
-            cookieHeader: renewed.cookieHeader,
-          ));
-          _authExpiredNotice = false;
-          notifyListeners();
-          unawaited(refreshAll());
-          return;
-        }
-      }
-    }
-
-    final alive = await _api.verifySessionAlive(s);
-    if (!alive && _session?.token == s.token) {
+  Future<bool> _recoverFromUnauthorized(AuthSession rejected, int epoch) async {
+    if (epoch != _nativeEpoch || _session == null) return false;
+    if (_session!.token != rejected.token) return true;
+    if (await renewSessionToken(force: true)) return epoch == _nativeEpoch;
+    final current = _session;
+    if (current == null || epoch != _nativeEpoch) return false;
+    if (current.token != rejected.token) return true;
+    final alive = await _api.verifySessionAlive(current);
+    if (!alive && epoch == _nativeEpoch && _session?.token == current.token) {
       _authExpiredNotice = true;
       notifyListeners();
     }
+    return false;
   }
 
-  Future<void> refreshAll({bool skipProfileReload = false}) async {
+  Future<void> refreshAll({bool skipProfileReload = false}) =>
+      _refreshAll(skipProfileReload: skipProfileReload, allowAuthRetry: true);
+
+  Future<void> _refreshAll({
+    required bool skipProfileReload,
+    required bool allowAuthRetry,
+  }) async {
     final loaded = _session;
     if (loaded == null || !loaded.isAuthenticated) return;
     if (loaded.isDemo) {
@@ -1813,13 +1857,17 @@ class AppController extends ChangeNotifier {
     }
 
     // Renew a nearly expired token first, so this sync does not run into a 401.
-    await renewSessionToken();
+    final loadedEpoch = _nativeEpoch;
+    if (allowAuthRetry) await renewSessionToken();
+    if (loadedEpoch != _nativeEpoch) return;
     final s = _session;
     if (s == null || !s.isAuthenticated || s.isDemo) return;
 
     final journal = AppDiagnostics.instance;
     journal.record(DiagnosticEvent.syncStarted);
     var epoch = _nativeEpoch;
+    var requestSession = s;
+    var retry = false;
     _isLoading = true;
     _lastError = null;
     _scheduleError = null;
@@ -1842,8 +1890,9 @@ class AppController extends ChangeNotifier {
           epoch = _nativeEpoch;
         }
         _profile = selected;
-        final activeSession = s.copyWith(
-          profileId: _profile!.profileId > 0 ? _profile!.profileId : s.profileId,
+        final current = _session!;
+        final activeSession = current.copyWith(
+          profileId: _profile!.profileId > 0 ? _profile!.profileId : current.profileId,
           role: _profile!.role,
           studentId: _effectiveStudentId,
           personGuid: _effectiveGuid,
@@ -1856,6 +1905,7 @@ class AppController extends ChangeNotifier {
 
       unawaited(refreshSchoolVisits());
       final activeSession = _session!;
+      requestSession = activeSession;
       final studentId = _effectiveStudentId;
       final guid = _effectiveGuid;
 
@@ -1949,6 +1999,10 @@ class AppController extends ChangeNotifier {
       await Future.wait(futures);
       if (epoch != _nativeEpoch) return;
 
+      final weekError = eventsErr;
+      if (weekError is MeshApiException && weekError.isUnauthorized) {
+        throw weekError;
+      }
       var anyNetworkSuccess = !skipProfileReload;
       if (eventsResult != null) {
         anyNetworkSuccess = true;
@@ -1986,7 +2040,15 @@ class AppController extends ChangeNotifier {
       journal.record(DiagnosticEvent.syncFailed);
       if (epoch != _nativeEpoch) return;
       if (e.isUnauthorized) {
-        _authExpiredNotice = true;
+        if (allowAuthRetry) {
+          retry = await _recoverFromUnauthorized(requestSession, epoch);
+        } else if (_session?.token == requestSession.token) {
+          final alive = await _api.verifySessionAlive(requestSession);
+          if (!alive && epoch == _nativeEpoch &&
+              _session?.token == requestSession.token) {
+            _authExpiredNotice = true;
+          }
+        }
       } else {
         _isOfflineBanner = true;
         if (!MeshApiClient.isNetworkError(e)) {
@@ -2004,6 +2066,9 @@ class AppController extends ChangeNotifier {
         notifyListeners();
         unawaited(syncWatchCache());
       }
+    }
+    if (retry && epoch == _nativeEpoch) {
+      await _refreshAll(skipProfileReload: false, allowAuthRetry: false);
     }
   }
 
@@ -2150,7 +2215,13 @@ class AppController extends ChangeNotifier {
             : 'Нет подключения к интернету — расписание на эту неделю не сохранено в офлайн-кэше.';
       } else {
         _scheduleError = _friendlyScheduleError(e);
-        unawaited(_handlePotentialAuthError(e));
+        if (e.isUnauthorized) {
+          unawaited(_recoverFromUnauthorized(s, epoch).then((recovered) async {
+            if (recovered && epoch == _nativeEpoch) {
+              await _refreshAll(skipProfileReload: false, allowAuthRetry: false);
+            }
+          }));
+        }
       }
     } catch (e) {
       if (epoch != _nativeEpoch) return;
@@ -2325,11 +2396,6 @@ class AppController extends ChangeNotifier {
           ? material.launchUrl
           : 'https://uchebnik.mos.ru/';
     }
-
-    await NativeBridge.syncSessionCookies(
-      token: s.token,
-      cookieHeader: s.cookieHeader,
-    );
 
     var entryId = material.homeworkEntryId ?? homeworkEntryId;
     if (entryId == null && parentLesson != null) {
@@ -2514,8 +2580,10 @@ class AppController extends ChangeNotifier {
   }) async {
     final s = _session;
     if (s == null || s.isDemo || item.url.isEmpty) return null;
+    final epoch = _nativeEpoch;
     try {
       final bytes = await _api.downloadFileBytes(s, item.url);
+      if (epoch != _nativeEpoch) return null;
       final safeName = MeshUpFilenameFormatter.formatDownloadName(
         item.effectiveFileName,
         FilenameMeta(subject: item.subjectName, teacher: item.teacherName),
@@ -2535,6 +2603,7 @@ class AppController extends ChangeNotifier {
         openAfter: openAfter,
         subDir: 'Закрепленные',
       );
+      if (epoch != _nativeEpoch) return null;
       final uri = saved?.localPath ?? '';
       if (uri.startsWith('content://media/')) {
         final idx = _pinnedMaterials.indexWhere((m) => m.id == item.id);
@@ -2825,7 +2894,11 @@ class AppController extends ChangeNotifier {
     SettingsBackupBundle bundle, {
     bool mergeLists = true,
   }) async {
-    await updateSettings(bundle.settings);
+    await updateSettings(bundle.settings.copyWith(
+      keepWebViewCookies: _settings.keepWebViewCookies,
+      allowScreenshotsWithPin: _settings.allowScreenshotsWithPin,
+      showLockScreenNotificationText: _settings.showLockScreenNotificationText,
+    ));
 
     if (bundle.customEvents != null) {
       if (mergeLists) {

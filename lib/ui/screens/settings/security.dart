@@ -159,13 +159,33 @@ class SecuritySettingsPage extends StatelessWidget {
                     SwitchListTile(
                       title: const Text('Защита от скриншотов'),
                       subtitle: const Text(
-                        'Скрывает содержимое дневника в списке недавних приложений и запрещает запись экрана',
+                        'Блокирует снимки и запись экрана. Экран ввода ПИН защищён всегда.',
                       ),
-                      value: s.hideInRecents,
-                      onChanged: (v) =>
-                          ctrl.updateSettings(s.copyWith(hideInRecents: v)),
+                      value: ctrl.screenshotProtectionEnabled,
+                      onChanged: (v) => ctrl.updateSettings(s.copyWith(
+                        hideInRecents: v,
+                        allowScreenshotsWithPin: !v,
+                      )),
                     ),
                     if (!ctrl.isDemo) ...[
+                      Divider(height: 1, color: cs.outlineVariant),
+                      SwitchListTile(
+                        title: const Text('Сохранять cookies встроенного браузера'),
+                        subtitle: const Text(
+                          'Сохраняет вход на сайтах МЭШ между открытиями браузера. Выход из МЭШапа удаляет cookies.',
+                        ),
+                        value: s.keepWebViewCookies,
+                        onChanged: (keep) async {
+                          try {
+                            await ctrl.updateSettings(s.copyWith(keepWebViewCookies: keep));
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            showAppSnackBar(context, const SnackBar(
+                              content: Text('Не удалось очистить cookies. Повтори очистку в настройках.'),
+                            ));
+                          }
+                        },
+                      ),
                       Divider(height: 1, color: cs.outlineVariant),
                       ListTile(
                         leading: Icon(

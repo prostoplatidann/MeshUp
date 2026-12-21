@@ -80,6 +80,15 @@ class CustomEventsScreen extends StatelessWidget {
                         color: cs.outlineVariant,
                       ),
                       _SettingsSwitchRow(
+                        icon: Icons.lock_outline,
+                        title: 'Текст на экране блокировки',
+                        subtitle: 'Зависит от настроек уведомлений Android',
+                        value: s.showLockScreenNotificationText,
+                        onChanged: (v) => ctrl.updateSettings(
+                          s.copyWith(showLockScreenNotificationText: v),
+                        ),
+                      ),
+                      _SettingsSwitchRow(
                         icon: Icons.visibility_off_outlined,
                         title: 'Скрывать содержание напоминаний',
                         subtitle: 'Показывать подробности только в дневнике',

@@ -229,6 +229,17 @@ class SettingsService {
       throw StateError('Не удалось удалить старую сессию');
     }
     await NativeBridge.deleteSecureSession();
+    await NativeBridge.eraseAccountNotifications();
+    for (final key in [
+      _customEventsKey,
+      _trackedOlympiadsKey,
+      _pinnedMaterialsKey,
+      _orderKey,
+    ]) {
+      if (prefs.containsKey(key) && !await prefs.remove(key)) {
+        throw StateError('Не удалось удалить локальные данные профиля');
+      }
+    }
     await _removeLegacyCache();
     await NativeBridge.clearDiaryCache();
     await NativeBridge.clearAndroidCookies();

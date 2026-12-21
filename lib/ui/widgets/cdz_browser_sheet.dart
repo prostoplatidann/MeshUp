@@ -7,7 +7,6 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/models/olympiad_models.dart';
 import '../../core/services/app_diagnostics.dart';
-import '../../core/services/native_bridge.dart';
 import '../../core/utils/app_snack_bar.dart';
 import '../../state/app_controller.dart';
 
@@ -29,6 +28,38 @@ Future<void> launchExternalUrl(BuildContext context, String rawUrl) async {
         SnackBar(content: Text('Не удалось открыть ссылку в браузере')),
       );
     }
+  }
+}
+
+Future<void> showMeshWebView(
+  BuildContext context,
+  AppController ctrl, {
+  required String title,
+  required String url,
+  Future<int> Function(List<PortfolioOlympiadEvent>)? onOlympiadResults,
+}) async {
+  final owner = ctrl.session;
+  try {
+    await ctrl.withWebView(() async {
+      await ctrl.prepareMeshWebSession();
+      if (!context.mounted || owner == null ||
+          !identical(owner, ctrl.session)) {
+        return;
+      }
+      final route = MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => CdzBrowserPage(
+          title: title, initialUrl: url, onOlympiadResults: onOlympiadResults,
+        ),
+      );
+      await Navigator.of(context).push(route);
+      await route.completed;
+    });
+  } catch (_) {
+    if (!context.mounted) return;
+    showAppSnackBar(context, const SnackBar(
+      content: Text('Не удалось открыть встроенный браузер или очистить cookies'),
+    ));
   }
 }
 
@@ -72,15 +103,7 @@ Future<void> openCdzMaterial(
 
   if (!context.mounted) return;
   if (ctrl.settings.openCdzInApp && !ctrl.isDemo && MeshApiClient.isTrustedMeshUri(Uri.parse(url))) {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => CdzBrowserPage(
-          title: material.title,
-          initialUrl: url!,
-        ),
-      ),
-    );
+    await showMeshWebView(context, ctrl, title: material.title, url: url);
   } else {
     await launchExternalUrl(context, url);
   }
@@ -114,20 +137,10 @@ Future<void> openMeshSectionUrl(
     }
     return;
   }
-  await NativeBridge.syncSessionCookies(
-    token: session.token,
-    cookieHeader: session.cookieHeader,
-  );
-  if (!context.mounted) return;
   if ((ctrl.settings.openCdzInApp || onOlympiadResults != null) &&
       MeshApiClient.isTrustedMeshUri(Uri.parse(safe))) {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => CdzBrowserPage(
-          title: title, initialUrl: safe, onOlympiadResults: onOlympiadResults),
-      ),
-    );
+    await showMeshWebView(context, ctrl, title: title, url: safe,
+        onOlympiadResults: onOlympiadResults);
   } else {
     await launchExternalUrl(context, safe);
   }

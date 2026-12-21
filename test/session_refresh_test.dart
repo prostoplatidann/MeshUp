@@ -82,6 +82,16 @@ void main() {
     }
   });
 
+  test('does not replace a token with an expired or shorter-lived answer', () async {
+    final current = session.copyWith(token: jwt(expiresInHours: 8));
+    for (final hours in [-1, 4]) {
+      final api = MeshApiClient(httpClient: MockClient(
+        (_) async => http.Response(jwt(expiresInHours: hours), 200),
+      ));
+      expect(await api.refreshSessionToken(current), isNull);
+    }
+  });
+
   test('never renews for demo or empty sessions', () async {
     var calls = 0;
     final api = MeshApiClient(httpClient: MockClient((_) async {

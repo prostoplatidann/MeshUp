@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/olympiad_models.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/services/mesh_api_client.dart';
+import '../../core/services/native_bridge.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/app_snack_bar.dart';
 import '../../core/utils/date_utils.dart';
@@ -69,17 +70,7 @@ Future<void> openOlympiadUrl(
   }
   final isMeshHttps = uri != null && MeshApiClient.isTrustedMeshUri(uri);
   if (isMeshHttps && ctrl.settings.openCdzInApp && !ctrl.isDemo) {
-    await ctrl.prepareMeshWebSession();
-    if (!context.mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => CdzBrowserPage(
-          title: title,
-          initialUrl: safe,
-        ),
-      ),
-    );
+    await showMeshWebView(context, ctrl, title: title, url: safe);
     return;
   }
 

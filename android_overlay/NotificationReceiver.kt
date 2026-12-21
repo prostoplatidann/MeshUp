@@ -19,6 +19,15 @@ class NotificationReceiver : BroadcastReceiver() {
         const val CHANNEL_ID = "meshup_events_channel"
         private const val PREFS_NAME = "meshup_scheduled_notifs"
         private const val KEY_ITEMS = "items_json"
+        private const val KEY_LOCK_SCREEN_TEXT = "show_lock_screen_text"
+
+        fun setLockScreenText(context: Context, enabled: Boolean) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (prefs.getBoolean(KEY_LOCK_SCREEN_TEXT, false) == enabled) return
+            prefs.edit().putBoolean(KEY_LOCK_SCREEN_TEXT, enabled).apply()
+            // Remove notifications already posted under a different policy.
+            NotificationManagerCompat.from(context).cancelAll()
+        }
         private const val MAX_SCHEDULED = 64
 
         fun ensureChannel(context: Context) {
@@ -50,13 +59,16 @@ class NotificationReceiver : BroadcastReceiver() {
             val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             val contentPi = PendingIntent.getActivity(context, notifId, launchIntent, piFlags)
 
+            val showOnLockScreen = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_LOCK_SCREEN_TEXT, false)
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setVisibility(if (showOnLockScreen) NotificationCompat.VISIBILITY_PUBLIC
+                    else NotificationCompat.VISIBILITY_SECRET)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setAutoCancel(true)
                 .setContentIntent(contentPi)
@@ -132,8 +144,13 @@ class NotificationReceiver : BroadcastReceiver() {
                 }
             }
             if (clearSaved) {
-                prefs.edit().remove(KEY_ITEMS).apply()
+                check(prefs.edit().remove(KEY_ITEMS).commit())
             }
+        }
+
+        fun eraseAccountNotifications(context: Context) {
+            cancelAllAlarms(context, clearSaved = true)
+            NotificationManagerCompat.from(context).cancelAll()
         }
 
         private fun restoreAfterBoot(context: Context) {
@@ -192,7 +209,16 @@ class NotificationReceiver : BroadcastReceiver() {
             val id = intent.getIntExtra("id", 1001)
             val title = intent.getStringExtra("title") ?: return
             val body = intent.getStringExtra("body") ?: ""
-            postNotification(context.applicationContext, id, title, body)
+            val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_ITEMS, null) ?: return
+            val items = runCatching { JSONArray(saved) }.getOrNull() ?: return
+            // A broadcast already queued before cancellation can still arrive.
+            val stillScheduled = (0 until items.length()).any { index ->
+                val item = items.optJSONObject(index) ?: return@any false
+                item.optInt("id") == id && item.optString("title") == title &&
+                    item.optString("body") == body
+            }
+            if (stillScheduled) postNotification(context.applicationContext, id, title, body)
         }
     }
 }

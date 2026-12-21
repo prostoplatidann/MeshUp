@@ -202,6 +202,8 @@ def patch_manifest() -> None:
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.REQUEST_INSTALL_PACKAGES",
+        "android.permission.HIDE_OVERLAY_WINDOWS",
+        "android.permission.DETECT_SCREEN_CAPTURE",
         "android.permission.USE_BIOMETRIC",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECEIVE_BOOT_COMPLETED",
