@@ -14,11 +14,45 @@ class SettingsBackupPage extends StatefulWidget {
 }
 
 class _SettingsBackupPageState extends State<SettingsBackupPage> {
-  bool _includeEvents = true;
-  bool _includeOlympiads = true;
-  bool _includePinned = true;
+  bool _includeEvents = !isIosDemoOnly;
+  bool _includeOlympiads = !isIosDemoOnly;
+  bool _includePinned = !isIosDemoOnly;
   bool _busy = false;
   String? _lastStatus;
+
+  Future<void> _exportIos(BuildContext buttonContext) async {
+    if (_busy) return;
+    final box = buttonContext.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final origin = box.localToGlobal(Offset.zero) & box.size;
+    setState(() {
+      _busy = true;
+      _lastStatus = null;
+    });
+    try {
+      final status = await IosSettingsFiles.export(
+        widget.ctrl.buildSettingsBackup(
+          includeEvents: _includeEvents,
+          includeOlympiads: _includeOlympiads,
+          includePinned: _includePinned,
+        ),
+        origin: origin,
+      );
+      if (!mounted) return;
+      final message = switch (status) {
+        ShareResultStatus.success => 'Файл передан выбранному приложению.',
+        ShareResultStatus.dismissed => 'Экспорт отменён.',
+        ShareResultStatus.unavailable => 'Система не подтвердила результат экспорта.',
+      };
+      // A share sheet cannot tell us whether the user chose Save to Files.
+      if (status == ShareResultStatus.success) setState(() => _lastStatus = message);
+      showAppSnackBar(context, SnackBar(content: Text(message)));
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, SnackBar(content: Text('Ошибка экспорта: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _export({required bool shareAfter}) async {
     if (_busy) return;
@@ -51,7 +85,9 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final picked = await NativeBridge.pickTextFile();
+      final picked = isIosDemoOnly
+          ? await IosSettingsFiles.pick()
+          : await NativeBridge.pickTextFile();
       if (picked == null || !mounted) return;
 
       final bundle = SettingsBackupBundle.parse(picked.content);
@@ -225,6 +261,13 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (isIosDemoOnly)
+                        Builder(builder: (buttonContext) => FilledButton.icon(
+                          onPressed: _busy ? null : () => _exportIos(buttonContext),
+                          icon: const Icon(Icons.ios_share_rounded, size: 19),
+                          label: const Text('Сохранить в Файлы или поделиться'),
+                        ))
+                      else ...[
                       FilledButton.icon(
                         onPressed:
                             _busy ? null : () => _export(shareAfter: false),
@@ -238,6 +281,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
                         icon: const Icon(Icons.share_rounded, size: 18),
                         label: const Text('Экспортировать и поделиться'),
                       ),
+                      ],
                     ],
                   ),
                 ),
@@ -318,7 +362,8 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
               Expanded(
                 child: Text(
                   'Безопасность: токен входа mos.ru, cookies, ПИН-код и личные '
-                  'оценки никогда не попадают в файл экспорта — им безопасно делиться.',
+                  'оценки не входят в экспорт. Выбранные события, названия файлов и ссылки '
+                  'могут содержать личные сведения. Проверьте получателя.',
                   style: TextStyle(
                     fontSize: 11.5,
                     height: 1.35,

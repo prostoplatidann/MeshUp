@@ -1,6 +1,9 @@
 import '../widgets/mesh_color_picker.dart';
 import 'shortcut_placement_editor.dart';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart' show ShareResultStatus;
+import '../../core/services/ios_settings_files.dart';
+import '../../core/services/platform_features.dart';
 import '../../core/models/app_settings.dart';
 import '../../core/models/pinned_material.dart';
 import '../../core/services/native_bridge.dart';

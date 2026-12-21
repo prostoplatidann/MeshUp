@@ -477,18 +477,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               AppLockSettingsPage(ctrl: ctrl),
             ),
           ),
-        if (!isIosDemoOnly)
-          _MenuTile(
-            icon: Icons.import_export_rounded,
-            iconColor: const Color(0xFF3B82F6),
-            title: 'Экспорт и импорт настроек',
-            keywords: 'резервная копия backup JSON восстановление',
-            subtitle: 'Сохранение и восстановление настроек из JSON-файла',
-            onTap: () => _open(
-              context,
-              SettingsBackupPage(ctrl: ctrl),
-            ),
+        _MenuTile(
+          icon: Icons.import_export_rounded,
+          iconColor: const Color(0xFF3B82F6),
+          title: 'Экспорт и импорт настроек',
+          keywords: 'резервная копия backup JSON восстановление',
+          subtitle: 'Сохранение и восстановление настроек из JSON-файла',
+          onTap: () => _open(
+            context,
+            SettingsBackupPage(ctrl: ctrl),
           ),
+        ),
         if (!isIosDemoOnly)
           _MenuTile(
             icon: ctrl.isOfflineBanner
