@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 import 'package:flutter/services.dart';
+import 'package:meshup_ios_session/meshup_ios_session.dart';
 
 class SaveDownloadResult {
   final bool saved;
@@ -63,6 +64,7 @@ class NativeBridge {
   // ---------------- SESSION KEYSTORE VAULT ----------------
 
   static Future<bool> saveSecureSession(String payload) async {
+    if (Platform.isIOS) return MeshUpIosSession.write(payload);
     try {
       final ok = await _channel.invokeMethod<bool>(
         'saveSecureSession',
@@ -77,6 +79,7 @@ class NativeBridge {
   }
 
   static Future<String?> loadSecureSession() async {
+    if (Platform.isIOS) return MeshUpIosSession.read();
     try {
       return await _channel.invokeMethod<String>('loadSecureSession');
     } on MissingPluginException {
@@ -87,19 +90,20 @@ class NativeBridge {
   }
 
   /// Do not tell the UI a protected entry was erased unless Android confirmed
-  /// it. Test hosts and other platforms have no Android vault or WebView jar.
+  /// it. A missing handler is not confirmation from either mobile platform.
   static Future<void> _erase(String method, String error) async {
     try {
       if (await _channel.invokeMethod<bool>(method) != true) {
         throw StateError(error);
       }
     } on MissingPluginException {
-      if (Platform.isAndroid) rethrow;
+      if (Platform.isAndroid || Platform.isIOS) rethrow;
     }
   }
 
-  static Future<void> deleteSecureSession() =>
-      _erase('deleteSecureSession', 'Не удалось удалить защищённую сессию');
+  static Future<void> deleteSecureSession() => Platform.isIOS
+      ? MeshUpIosSession.erase()
+      : _erase('deleteSecureSession', 'Не удалось удалить защищённую сессию');
 
   static Future<void> setSecureScreen(bool enabled) async {
     try {
