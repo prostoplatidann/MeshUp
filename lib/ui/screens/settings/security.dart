@@ -167,6 +167,17 @@ class SecuritySettingsPage extends StatelessWidget {
                         allowScreenshotsWithPin: !v,
                       )),
                     ),
+                    Divider(height: 1, color: cs.outlineVariant),
+                    SwitchListTile(
+                      title: const Text('Текст уведомлений на экране блокировки'),
+                      subtitle: const Text(
+                        'Зависит от настроек уведомлений Android',
+                      ),
+                      value: s.showLockScreenNotificationText,
+                      onChanged: (v) => ctrl.updateSettings(
+                        s.copyWith(showLockScreenNotificationText: v),
+                      ),
+                    ),
                     if (!ctrl.isDemo) ...[
                       Divider(height: 1, color: cs.outlineVariant),
                       SwitchListTile(

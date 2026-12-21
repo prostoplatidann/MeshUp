@@ -116,7 +116,8 @@ void main() {
     final addBtn = find.byType(FilledButton);
     await t.scrollUntilVisible(addBtn, 220);
     await t.ensureVisible(addBtn);
-    await t.tap(addBtn);
+    await t.pumpAndSettle();
+    await t.tap(addBtn.hitTestable());
     await t.pumpAndSettle();
 
     final sheet = find.byType(BottomSheet);
