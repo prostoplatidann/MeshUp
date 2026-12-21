@@ -1,0 +1,101 @@
+name: Build MEShUp iOS simulator
+
+on:
+  push:
+    branches: [ios-meshup]
+  pull_request:
+    paths:
+      - 'lib/**'
+      - 'assets/**'
+      - 'ios/**'
+      - 'pubspec.*'
+      - 'CHANGELOG.md'
+      - '.github/workflows/build-ios-simulator.yml'
+  workflow_dispatch:
+    inputs:
+      unsigned_ipa:
+        description: Also package an unsigned device IPA
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.50.0'
+          channel: stable
+          cache: true
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          flutter --version
+      - name: Generate the iOS Runner if absent
+        shell: bash
+        run: |
+          if [[ ! -d ios/Runner.xcodeproj ]]; then
+            runner_dir="$(mktemp -d)"
+            flutter create --no-pub --org ru.meshup --project-name meshup_app --platforms=ios "$runner_dir"
+            cp -R "$runner_dir/ios" ./ios
+          fi
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --simulator --debug --no-codesign --no-pub
+      - name: Launch on an iPhone simulator
+        run: |
+          simulator="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          for runtime in reversed(list(runtimes)):
+              if ".iOS-" not in runtime:
+                  continue
+              for device in runtimes[runtime]:
+                  if device["name"].startswith("iPhone"):
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit("No available iPhone simulator")
+          ')"
+          app=build/ios/iphonesimulator/Runner.app
+          bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          xcrun simctl boot "$simulator"
+          xcrun simctl bootstatus "$simulator" -b
+          xcrun simctl install "$simulator" "$app"
+          pid="$(xcrun simctl launch "$simulator" "$bundle_id" | awk '{print $NF}')"
+          sleep 5
+          kill -0 "$pid"
+          xcrun simctl io "$simulator" screenshot meshup-ios-launch.png
+      - name: Archive the simulator app
+        run: ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app meshup-ios-simulator.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meshup-ios-simulator
+          path: |
+            meshup-ios-simulator.zip
+            meshup-ios-launch.png
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Package the unsigned device build
+        if: inputs.unsigned_ipa
+        run: |
+          flutter build ios --release --no-codesign --no-pub
+          mkdir -p Payload
+          ditto build/ios/iphoneos/Runner.app Payload/Runner.app
+          ditto -c -k --keepParent Payload meshup-ios-unsigned.ipa
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.unsigned_ipa
+        with:
+          name: meshup-ios-unsigned
+          path: meshup-ios-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7

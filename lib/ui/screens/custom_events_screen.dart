@@ -1,3 +1,4 @@
+import '../../core/services/platform_features.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/custom_event.dart';
 import '../../core/theme/mesh_theme.dart';
@@ -45,147 +46,149 @@ class CustomEventsScreen extends StatelessWidget {
               32 + MediaQuery.paddingOf(context).bottom,
             ),
             children: [
-              const _EventsSectionCaption('НАПОМИНАНИЯ', topPadding: 6),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: [
-                    _SettingsSwitchRow(
-                      icon: s.notificationsEnabled
-                          ? Icons.notifications_active_outlined
-                          : Icons.notifications_off_outlined,
-                      title: 'Уведомления о событиях',
-                      subtitle: !s.notificationsEnabled
-                          ? 'Напоминания отключены'
-                          : !ctrl.isDemo && !ctrl.osNotificationsGranted
-                              ? 'Android блокирует уведомления. Нажмите «Разрешить в Android» ниже.'
-                              : (ctrl.scheduledRemindersCount > 0
-                              ? 'Запланировано напоминаний: ${ctrl.scheduledRemindersCount}'
-                              : 'Локальные push-напоминания по вашему расписанию'),
-                      value: s.notificationsEnabled,
-                      onChanged: (v) async {
-                        await ctrl.updateSettings(
-                          s.copyWith(notificationsEnabled: v),
-                        );
-                        if (v && !ctrl.osNotificationsGranted) {
-                          await ctrl.requestNotificationPermission();
-                        }
-                      },
-                    ),
-                    if (s.notificationsEnabled) ...[
-                      Divider(
-                        height: 1,
-                        indent: 16,
-                        endIndent: 16,
-                        color: cs.outlineVariant,
-                      ),
+              if (!isIosDemoOnly) ...[
+                const _EventsSectionCaption('НАПОМИНАНИЯ', topPadding: 6),
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
                       _SettingsSwitchRow(
-                        icon: Icons.visibility_off_outlined,
-                        title: 'Скрывать содержание напоминаний',
-                        subtitle: 'Показывать подробности только в дневнике',
-                        value: s.privateReminders,
-                        onChanged: (v) => ctrl.updateSettings(
-                          s.copyWith(privateReminders: v),
+                        icon: s.notificationsEnabled
+                            ? Icons.notifications_active_outlined
+                            : Icons.notifications_off_outlined,
+                        title: 'Уведомления о событиях',
+                        subtitle: !s.notificationsEnabled
+                            ? 'Напоминания отключены'
+                            : !ctrl.isDemo && !ctrl.osNotificationsGranted
+                                ? 'Android блокирует уведомления. Нажмите «Разрешить в Android» ниже.'
+                                : (ctrl.scheduledRemindersCount > 0
+                                ? 'Запланировано напоминаний: ${ctrl.scheduledRemindersCount}'
+                                : 'Локальные push-напоминания по вашему расписанию'),
+                        value: s.notificationsEnabled,
+                        onChanged: (v) async {
+                          await ctrl.updateSettings(
+                            s.copyWith(notificationsEnabled: v),
+                          );
+                          if (v && !ctrl.osNotificationsGranted) {
+                            await ctrl.requestNotificationPermission();
+                          }
+                        },
+                      ),
+                      if (s.notificationsEnabled) ...[
+                        Divider(
+                          height: 1,
+                          indent: 16,
+                          endIndent: 16,
+                          color: cs.outlineVariant,
                         ),
-                      ),
-                      Divider(
-                        height: 1,
-                        indent: 16,
-                        endIndent: 16,
-                        color: cs.outlineVariant,
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.timer_outlined,
-                                  size: 16,
-                                  color: cs.onSurfaceVariant,
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    'Напоминать по умолчанию',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: cs.onSurface,
+                        _SettingsSwitchRow(
+                          icon: Icons.visibility_off_outlined,
+                          title: 'Скрывать содержание напоминаний',
+                          subtitle: 'Показывать подробности только в дневнике',
+                          value: s.privateReminders,
+                          onChanged: (v) => ctrl.updateSettings(
+                            s.copyWith(privateReminders: v),
+                          ),
+                        ),
+                        Divider(
+                          height: 1,
+                          indent: 16,
+                          endIndent: 16,
+                          color: cs.outlineVariant,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.timer_outlined,
+                                    size: 16,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'Напоминать по умолчанию',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: cs.onSurface,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            _ReminderChoiceWrap(
-                              selectedMinutes: s.defaultReminderMinutes,
-                              onSelected: (mins) => ctrl.updateSettings(
-                                s.copyWith(defaultReminderMinutes: mins),
+                                ],
                               ),
-                            ),
-                            const SizedBox(height: 12),
-                            SizedBox(
-                              width: double.infinity,
-                              child: ctrl.osNotificationsGranted
-                                  ? OutlinedButton.icon(
-                                      onPressed: () async {
-                                        final sent =
-                                            await ctrl.sendTestNotification();
-                                        if (!context.mounted) return;
-                                        showAppSnackBar(
-                                          context,
-                                          SnackBar(
-                                            content: Text(
-                                              sent
-                                                  ? 'Тестовое уведомление отправлено'
-                                                  : 'Не удалось показать уведомление',
+                              const SizedBox(height: 10),
+                              _ReminderChoiceWrap(
+                                selectedMinutes: s.defaultReminderMinutes,
+                                onSelected: (mins) => ctrl.updateSettings(
+                                  s.copyWith(defaultReminderMinutes: mins),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                width: double.infinity,
+                                child: ctrl.osNotificationsGranted
+                                    ? OutlinedButton.icon(
+                                        onPressed: () async {
+                                          final sent =
+                                              await ctrl.sendTestNotification();
+                                          if (!context.mounted) return;
+                                          showAppSnackBar(
+                                            context,
+                                            SnackBar(
+                                              content: Text(
+                                                sent
+                                                    ? 'Тестовое уведомление отправлено'
+                                                    : 'Не удалось показать уведомление',
+                                              ),
                                             ),
-                                          ),
-                                        );
-                                      },
-                                      icon: const Icon(
-                                        Icons.send_rounded,
-                                        size: 17,
-                                      ),
-                                      label: const Text(
-                                        'Проверить уведомление',
-                                      ),
-                                    )
-                                  : FilledButton.icon(
-                                      onPressed: () async {
-                                        final ok = await ctrl
-                                            .requestNotificationPermission();
-                                        if (!context.mounted) return;
-                                        showAppSnackBar(
-                                          context,
-                                          SnackBar(
-                                            content: Text(
-                                              ok
-                                                  ? 'Уведомления разрешены'
-                                                  : 'Разрешите уведомления в системных настройках Android',
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.send_rounded,
+                                          size: 17,
+                                        ),
+                                        label: const Text(
+                                          'Проверить уведомление',
+                                        ),
+                                      )
+                                    : FilledButton.icon(
+                                        onPressed: () async {
+                                          final ok = await ctrl
+                                              .requestNotificationPermission();
+                                          if (!context.mounted) return;
+                                          showAppSnackBar(
+                                            context,
+                                            SnackBar(
+                                              content: Text(
+                                                ok
+                                                    ? 'Уведомления разрешены'
+                                                    : 'Разрешите уведомления в системных настройках Android',
+                                              ),
                                             ),
-                                          ),
-                                        );
-                                      },
-                                      icon: const Icon(
-                                        Icons.notifications_rounded,
-                                        size: 18,
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.notifications_rounded,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Разрешить в Android'),
                                       ),
-                                      label: const Text('Разрешить в Android'),
-                                    ),
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
+              ],
 
-              if (needPermBanner) ...[
+              if (!isIosDemoOnly && needPermBanner) ...[
                 const SizedBox(height: 10),
                 Container(
                   padding: const EdgeInsets.all(12),

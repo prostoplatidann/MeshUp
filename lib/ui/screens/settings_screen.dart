@@ -3,6 +3,7 @@ import 'dart:async';
 import 'diary_guide.dart';
 import 'package:flutter/material.dart';
 import 'apk_update_button.dart';
+import '../../core/services/platform_features.dart';
 import '../studio/studio_settings.dart';
 import '../../features/appearance/appearance_editor.dart';
 import '../../features/marks/subject_goal_editor.dart';
@@ -326,7 +327,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _MenuTile(
           icon: Icons.notifications_outlined,
           iconColor: const Color(0xFFEC4899),
-          title: 'Мои события и уведомления',
+          title: isIosDemoOnly ? 'Мои события' : 'Мои события и уведомления',
           keywords: 'разрешение напоминания локальные уведомления время',
           subtitle: _eventsSummary(s),
           onTap: () => _open(
@@ -462,56 +463,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ]),
       // 3. App lock, offline cache & session security
       ...section('ЗАЩИТА И ДАННЫЕ', [
-        _MenuTile(
-          icon: ctrl.isPinEnabled
-              ? Icons.fingerprint_rounded
-              : Icons.lock_outline_rounded,
-          iconColor: cs.primary,
-          title: 'Блокировка приложения',
-          keywords: 'ПИН биометрия таймер автоблокировки',
-          subtitle: _appLockSummary(s),
-          onTap: () => _open(
-            context,
-            AppLockSettingsPage(ctrl: ctrl),
+        if (!isIosDemoOnly)
+          _MenuTile(
+            icon: ctrl.isPinEnabled
+                ? Icons.fingerprint_rounded
+                : Icons.lock_outline_rounded,
+            iconColor: cs.primary,
+            title: 'Блокировка приложения',
+            keywords: 'ПИН биометрия таймер автоблокировки',
+            subtitle: _appLockSummary(s),
+            onTap: () => _open(
+              context,
+              AppLockSettingsPage(ctrl: ctrl),
+            ),
           ),
-        ),
-        _MenuTile(
-          icon: Icons.import_export_rounded,
-          iconColor: const Color(0xFF3B82F6),
-          title: 'Экспорт и импорт настроек',
-          keywords: 'резервная копия backup JSON восстановление',
-          subtitle: 'Сохранение и восстановление настроек из JSON-файла',
-          onTap: () => _open(
-            context,
-            SettingsBackupPage(ctrl: ctrl),
+        if (!isIosDemoOnly)
+          _MenuTile(
+            icon: Icons.import_export_rounded,
+            iconColor: const Color(0xFF3B82F6),
+            title: 'Экспорт и импорт настроек',
+            keywords: 'резервная копия backup JSON восстановление',
+            subtitle: 'Сохранение и восстановление настроек из JSON-файла',
+            onTap: () => _open(
+              context,
+              SettingsBackupPage(ctrl: ctrl),
+            ),
           ),
-        ),
-        _MenuTile(
-          icon: ctrl.isOfflineBanner
-              ? Icons.cloud_off_rounded
-              : Icons.cloud_done_outlined,
-          iconColor: ctrl.isOfflineBanner
-              ? MeshTheme.markThree
-              : const Color(0xFF06B6D4),
-          title: 'Офлайн-кэш и данные',
-          keywords: 'синхронизация предзагрузка очистка кэша без интернета',
-          subtitle: _cacheSummary(),
-          onTap: () => _open(
-            context,
-            OfflineCachePage(ctrl: ctrl),
+        if (!isIosDemoOnly)
+          _MenuTile(
+            icon: ctrl.isOfflineBanner
+                ? Icons.cloud_off_rounded
+                : Icons.cloud_done_outlined,
+            iconColor: ctrl.isOfflineBanner
+                ? MeshTheme.markThree
+                : const Color(0xFF06B6D4),
+            title: 'Офлайн-кэш и данные',
+            keywords: 'синхронизация предзагрузка очистка кэша без интернета',
+            subtitle: _cacheSummary(),
+            onTap: () => _open(
+              context,
+              OfflineCachePage(ctrl: ctrl),
+            ),
           ),
-        ),
-        _MenuTile(
-          icon: Icons.verified_user_outlined,
-          iconColor: MeshTheme.markFive,
-          title: 'Безопасность сессии',
-          keywords: 'скриншоты защита скрывать в недавних cookies очистить',
-          subtitle: _securitySummary(),
-          onTap: () => _open(
-            context,
-            SecuritySettingsPage(ctrl: ctrl),
+        if (!isIosDemoOnly)
+          _MenuTile(
+            icon: Icons.verified_user_outlined,
+            iconColor: MeshTheme.markFive,
+            title: 'Безопасность сессии',
+            keywords: 'скриншоты защита скрывать в недавних cookies очистить',
+            subtitle: _securitySummary(),
+            onTap: () => _open(
+              context,
+              SecuritySettingsPage(ctrl: ctrl),
+            ),
           ),
-        ),
       ]),
 
       // 4. Account, Updates & About
@@ -528,27 +533,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 : 'Данные ученика, школа, кружки и подгруппы',
             onTap: () => _open(context, AccountDetailsPage(ctrl: ctrl)),
           ),
-        _MenuTile(
-          icon: Icons.watch_rounded,
-          iconColor: const Color(0xFF2563EB),
-          title: 'Браслет Xiaomi',
-          keywords:
-              'браслет часы band xiaomi расписание синхронизация interconnect rpk передать данные домашние задания',
-          subtitle: 'Установка и обновление RPK · расписание и ДЗ на Smart Band 10',
-          onTap: () => _open(
-            context,
-            WatchSyncPage(ctrl: ctrl),
+        if (!isIosDemoOnly)
+          _MenuTile(
+            icon: Icons.watch_rounded,
+            iconColor: const Color(0xFF2563EB),
+            title: 'Браслет Xiaomi',
+            keywords:
+                'браслет часы band xiaomi расписание синхронизация interconnect rpk передать данные домашние задания',
+            subtitle: 'Установка и обновление RPK · расписание и ДЗ на Smart Band 10',
+            onTap: () => _open(
+              context,
+              WatchSyncPage(ctrl: ctrl),
+            ),
           ),
-        ),
-        _MenuTile(
-          icon: Icons.system_update_outlined,
-          iconColor: const Color(0xFF10B981),
-          title: 'Обновления приложения',
-          keywords: 'канал бета автоматически проверять обновления',
-          subtitle:
-              'Версия ${AppUpdaterService.currentVersion} · GitHub Releases',
-          onTap: () => _open(context, AppUpdatesPage(ctrl: ctrl)),
-        ),
+        if (!isIosDemoOnly)
+          _MenuTile(
+            icon: Icons.system_update_outlined,
+            iconColor: const Color(0xFF10B981),
+            title: 'Обновления приложения',
+            keywords: 'канал бета автоматически проверять обновления',
+            subtitle:
+                'Версия ${AppUpdaterService.currentVersion} · GitHub Releases',
+            onTap: () => _open(context, AppUpdatesPage(ctrl: ctrl)),
+          ),
         _MenuTile(
           icon: Icons.bug_report_outlined,
           iconColor: cs.secondary,

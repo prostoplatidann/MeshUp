@@ -10,6 +10,7 @@ import 'ui/studio/tab_destinations.dart';
 import 'ui/studio/studio_surface.dart';
 import 'package:flutter/services.dart';
 import 'core/services/app_diagnostics.dart';
+import 'core/services/platform_features.dart';
 import 'core/theme/mesh_theme.dart';
 import 'state/app_controller.dart';
 import 'ui/screens/app_lock_screen.dart';
@@ -233,6 +234,33 @@ class _RootGate extends StatelessWidget {
       return HomeShell(
         key: homeKey,
         ctrl: ctrl,
+      );
+    }
+    if (isIosDemoOnly) {
+      return Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('МЭШап', style: Theme.of(context).textTheme.headlineSmall),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'В этой сборке iOS доступен демодневник.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: ctrl.enterDemoMode,
+                    child: const Text('Открыть демодневник'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       );
     }
     return AuthScreen(

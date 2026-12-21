@@ -17,6 +17,7 @@ import '../core/models/pinned_material.dart';
 import '../core/services/app_updater_service.dart';
 import '../core/services/app_diagnostics.dart';
 import '../core/services/demo_data.dart';
+import '../core/services/platform_features.dart';
 import '../core/services/mesh_api_client.dart';
 import '../core/services/native_bridge.dart';
 import '../core/services/settings_service.dart';
@@ -644,6 +645,12 @@ class AppController extends ChangeNotifier {
     _pinnedMaterials = localLists[2] as List<PinnedMaterial>;
     _dayOrders = localLists[3] as Map<String, List<String>>;
 
+    if (isIosDemoOnly) {
+      _initialized = true;
+      notifyListeners();
+      return;
+    }
+
     if (await _storage.accountErasePending()) {
       await logout(); // Resume an interrupted wipe before reading either vault.
       if (_signOut == SignOutState.failed) {
@@ -735,13 +742,13 @@ class AppController extends ChangeNotifier {
     _settings = next;
     notifyListeners();
     await _storage.saveSettings(next);
-    if (secureChanged) {
+    if (secureChanged && !isIosDemoOnly) {
       _syncWindowSecureFlag();
     }
     if (notifChanged) {
       unawaited(_syncEventNotifications());
     }
-    if (cacheDisabled) {
+    if (cacheDisabled && !isIosDemoOnly) {
       await clearOfflineCache();
     } else if (cacheEnabled && isAuthenticated && !isDemo) {
       unawaited(_persistCache(markSyncedNow: false));
@@ -887,6 +894,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _syncEventNotifications() async {
+    if (isIosDemoOnly) return;
     if (!_settings.notificationsEnabled ||
         (_customEvents.isEmpty && _trackedOlympiads.isEmpty)) {
       _scheduledRemindersCount = 0;
@@ -1431,6 +1439,7 @@ class AppController extends ChangeNotifier {
   }
 
   void handleLifecycleResumed() {
+    if (isIosDemoOnly) return;
     unawaited(refreshNotificationPermission().then((_) async {
       if (isAuthenticated && !isDemo && _settings.notificationsEnabled &&
           (_settings.olympiadScoreAlerts > 0 || _watchedOlympiadScores.isNotEmpty) &&
@@ -1583,7 +1592,7 @@ class AppController extends ChangeNotifier {
     _loadingWeeks.clear();
     _prefetchingDays.clear();
     _populateDemoData(_selectedDate);
-    await _storage.saveSession(_session);
+    if (!isIosDemoOnly) await _storage.saveSession(_session);
     notifyListeners();
   }
 
@@ -1614,6 +1623,9 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> loginWithSession(AuthSession newSession) async {
+    if (isIosDemoOnly) {
+      throw UnsupportedError('Вход в МЭШ пока недоступен на iOS');
+    }
     if (_signOut != SignOutState.idle) return;
     final journal = AppDiagnostics.instance;
     journal.record(DiagnosticEvent.loginStarted);
@@ -1679,10 +1691,10 @@ class AppController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _storage.eraseLocalAccount();
+      if (!isIosDemoOnly) await _storage.eraseLocalAccount();
       _isPinEnabled = false;
       _signOut = SignOutState.idle;
-      _syncWindowSecureFlag();
+      if (!isIosDemoOnly) _syncWindowSecureFlag();
       AppDiagnostics.instance.record(DiagnosticEvent.logoutFinished);
     } catch (_) {
       // Stay signed out in memory, do not open login or a previous route.
@@ -1693,6 +1705,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> selectChild(int index) async {
+    if (isIosDemoOnly) return;
     final p = _profile;
     if (p == null || index < 0 || index >= p.children.length) return;
     if (index == p.selectedChildIndex) return;
