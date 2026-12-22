@@ -3,6 +3,7 @@ import 'dart:async';
 import 'diary_guide.dart';
 import 'package:flutter/material.dart';
 import 'apk_update_button.dart';
+import 'release_picker_card.dart';
 import '../studio/studio_settings.dart';
 import '../../features/appearance/appearance_editor.dart';
 import '../../features/marks/subject_goal_editor.dart';

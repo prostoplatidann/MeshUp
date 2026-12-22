@@ -134,8 +134,8 @@ class AppUpdaterService {
       : _client = httpClient,
         _repository = repository ?? publicGitHubRepo;
 
-  static const String currentVersion = '1.11.0';
-  static const int currentBuildNumber = 40;
+  static const String currentVersion = '1.11.0-beta.1';
+  static const int currentBuildNumber = 41;
 
   /// Public releases repository (`owner/repo`). Anonymous API access works
   /// only because the repository is public.

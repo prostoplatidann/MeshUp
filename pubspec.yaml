@@ -1,7 +1,7 @@
 name: meshup_app
 description: МЭШап — быстрый и красивый Android-дневник для МЭШ (school.mos.ru).
 publish_to: 'none'
-version: 1.11.0+40
+version: 1.11.0-beta.1+41
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -11,6 +11,7 @@ dependencies:
     sdk: flutter
   crypto: ^3.0.8
   http: ^1.2.2
+  pub_semver: ^2.2.1
   html: ^0.15.5
   xml: ^6.5.0
   webview_flutter_android: ^4.3.2

@@ -332,6 +332,12 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
               if (last?.status == UpdateCheckStatus.updateAvailable &&
                   last?.release != null)
                 _buildUpdateAvailableCard(cs, last!.release!),
+              ReleasePickerCard(
+                includeBeta: s.updateChannel == 'beta',
+                onBackup: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => SettingsBackupPage(ctrl: widget.ctrl),
+                )),
+              ),
               const _GroupCaption('ПАРАМЕТРЫ АВТООБНОВЛЕНИЯ'),
               Card(
                 child: Column(

@@ -171,6 +171,21 @@ class MainActivity : FlutterFragmentActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
+                "releaseInstallContext" -> {
+                    try {
+                        @Suppress("DEPRECATION")
+                        val info = packageManager.getPackageInfo(packageName, 0)
+                        @Suppress("DEPRECATION")
+                        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+                            info.longVersionCode else info.versionCode.toLong()
+                        result.success(mapOf("version" to (info.versionName ?: ""),
+                            "build" to code, "package" to packageName, "sdk" to Build.VERSION.SDK_INT,
+                            "abis" to Build.SUPPORTED_ABIS.toList()))
+                    } catch (_: PackageManager.NameNotFoundException) {
+                        result.error("version_unavailable", "Не удалось определить установленный пакет.", null)
+                    }
+                }
+
                 // ---------------- SESSION KEYSTORE VAULT ----------------
                 "saveSecureSession" -> {
                     val payload = call.argument<String>("payload") ?: ""
