@@ -1,0 +1,14 @@
+{
+  "name": "meshup-vela-wide-probes",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "node tools/build.cjs",
+    "build:js": "node tools/build.cjs --js",
+    "test": "node --test test/*.test.cjs"
+  },
+  "devDependencies": {
+    "@aiot-toolkit/jsc": "1.0.3",
+    "aiot-toolkit": "2.0.5"
+  }
+}

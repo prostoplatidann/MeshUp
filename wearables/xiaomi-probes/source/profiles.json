@@ -1,0 +1,26 @@
+[
+  {
+    "key": "redmi-watch-5",
+    "model": "REDMI Watch 5",
+    "label": "REDMI Watch 5",
+    "id": "ru.meshup.probe.redmiwatch5",
+    "appName": "МЭШап: тест W5",
+    "width": 432,
+    "height": 514,
+    "shape": "rect",
+    "inset": 22,
+    "emulator": "redmiWatch"
+  },
+  {
+    "key": "xiaomi-smart-band-9-pro",
+    "model": "Xiaomi Smart Band 9 Pro",
+    "label": "Smart Band 9 Pro",
+    "id": "ru.meshup.probe.smartband9pro",
+    "appName": "МЭШап: тест B9P",
+    "width": 336,
+    "height": 480,
+    "shape": "rect",
+    "inset": 16,
+    "emulator": "xiaomiBandpro"
+  }
+]

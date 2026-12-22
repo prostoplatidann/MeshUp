@@ -1,0 +1,163 @@
+<template>
+  <div class="page">
+    <text class="eyebrow">МЭШап · ЛАБОРАТОРИЯ ЭКРАНА</text>
+    <text class="title">{{profileLabel}}</text>
+    <div class="switch-bar">
+      <div class="{{showDemo ? 'tab' : 'tab-on'}}" onclick="showScreen">
+        <text class="tab-text">Экран</text>
+      </div>
+      <div class="{{showDemo ? 'tab-on' : 'tab'}}" onclick="showSchedule">
+        <text class="tab-text">Расписание</text>
+      </div>
+    </div>
+
+    <scroll id="probeScroll" class="scroll" scroll-y="true">
+      <div class="column" if="{{!showDemo}}">
+        <div class="card">
+          <text class="label">РАЗМЕР В МАКЕТЕ</text>
+          <text class="metric">{{targetSize}}</text>
+          <text class="label second">ОТВЕТ SYSTEM.DEVICE</text>
+          <text class="metric">{{actualSize}}</text>
+          <text class="note">{{sizeHint}}</text>
+        </div>
+        <div class="card">
+          <text class="label">ТЕСТ КАСАНИЙ</text>
+          <text class="note">Нажми обе кнопки. Проверка не сохраняет данные.</text>
+          <div class="tap-row">
+            <div class="{{leftOk ? 'hit-on' : 'hit'}}" onclick="touchLeft">
+              <text class="hit-text">{{leftOk ? 'Лево: ✓' : 'Лево'}}</text>
+            </div>
+            <div class="{{rightOk ? 'hit-on' : 'hit'}}" onclick="touchRight">
+              <text class="hit-text">{{rightOk ? 'Право: ✓' : 'Право'}}</text>
+            </div>
+          </div>
+          <text class="note">{{touchStatus}}</text>
+        </div>
+        <text class="footer">Локальная демоверсия. Не связывается с телефоном.</text>
+      </div>
+
+      <div class="column" if="{{showDemo}}">
+        <text class="demo-label">ДЕМО · ВЫМЫШЛЕННЫЕ ДАННЫЕ</text>
+        <div if="{{!showDetail}}" class="column">
+          <div for="{{lessons}}" class="card lesson" onclick="openLesson($item)">
+            <div class="lesson-top">
+              <text class="interval">{{ $item.interval }}</text>
+              <text class="room">Каб. {{ $item.room }}</text>
+            </div>
+            <text class="subject">{{ $item.subject }}</text>
+            <text class="lesson-hint">Открыть подробности ›</text>
+          </div>
+        </div>
+        <div if="{{showDetail}}" class="column">
+          <div class="back" onclick="closeLesson"><text class="tab-text">‹ К списку</text></div>
+          <div class="card lesson">
+            <text class="subject">{{selected.subject}}</text>
+            <text class="note">{{selected.interval}} · Каб. {{selected.room}}</text>
+            <text class="label second">ДОМАШНЕЕ ЗАДАНИЕ</text>
+            <text class="home-text">{{selected.homework}}</text>
+          </div>
+        </div>
+        <text class="footer">Конец списка · тест вертикальной прокрутки</text>
+      </div>
+    </scroll>
+  </div>
+</template>
+
+<script>
+import device from '@system.device'
+import profile from '../../common/profile'
+
+const lessons = [
+  { subject: 'Алгебра', interval: '08:50–09:35', room: '304',
+    homework: 'Решить № 122–124.\nПодготовить решение задачи 7 на отдельном листе.\nПроверить подстановкой; записать ход решения.' },
+  { subject: 'История', interval: '09:50–10:35', room: '217', homework: 'Составить короткую хронологию параграфа.' },
+  { subject: 'Английский язык', interval: '10:50–11:35', room: '209', homework: 'Упр. 6, стр. 32.' },
+  { subject: 'Обществознание', interval: '11:45–12:30', room: '403', homework: 'Записать три примера из главы.' },
+  { subject: 'Литература', interval: '12:45–13:30', room: '213', homework: 'Перечитать эпизод и выписать два коротких наблюдения.' }
+]
+
+export default {
+  private: {
+    profileLabel: profile.label,
+    targetSize: profile.width + ' × ' + profile.height + ' px',
+    actualSize: 'Чтение…', sizeHint: '',
+    leftOk: false, rightOk: false, touchStatus: 'Зафиксировано: 0 из 2',
+    showDemo: false, showDetail: false, selected: {}, lessons
+  },
+  onInit() {
+    const fail = () => {
+      this.actualSize = 'Нет ответа'
+      this.sizeHint = 'Модуль недоступен. Геометрию можно проверить визуально.'
+    }
+    try {
+      device.getInfo({
+        success: info => {
+          if (!info || !info.screenWidth || !info.screenHeight) return fail()
+          this.actualSize = info.screenWidth + ' × ' + info.screenHeight + ' px'
+          const actualShape = info.screenShape || 'форма не сообщена'
+          const match = +info.screenWidth === profile.width && +info.screenHeight === profile.height
+          const shapeOK = !info.screenShape || info.screenShape === profile.shape
+          this.sizeHint = (match && shapeOK ? 'Размер совпал' : 'Профиль отличается') + ' · ' + actualShape
+        },
+        fail
+      })
+    } catch (_) { fail() }
+  },
+  updateTouch() {
+    this.touchStatus = 'Зафиксировано: ' + (Number(this.leftOk)+Number(this.rightOk)) + ' из 2'
+  },
+  touchLeft() { this.leftOk = true; this.updateTouch() },
+  touchRight() { this.rightOk = true; this.updateTouch() },
+  showScreen() { this.showDemo = false; this.showDetail = false; this.rewind() },
+  showSchedule() { this.showDemo = true; this.showDetail = false; this.rewind() },
+  openLesson(lesson) {
+    this.selected = lesson
+    this.showDetail = true
+    this.rewind()
+  },
+  closeLesson() { this.showDetail = false; this.selected = {}; this.rewind() },
+  onBackPress() {
+    if (!this.showDetail) return false
+    this.closeLesson()
+    return true
+  },
+  rewind() {
+    if (typeof this.$element !== 'function') return
+    const list = this.$element('probeScroll')
+    if (list && typeof list.scrollTo === 'function') list.scrollTo({ top: 0 })
+  }
+}
+</script>
+
+<style>
+.page { width: 100%; height: 100%; padding-top: 19px; align-items: center; flex-direction: column; background-color: #000000; }
+.eyebrow { width: %%BODY%%px; height: 25px; color: #a2edce; font-size: 15px; line-height: 21px; font-weight: bold; }
+.title { width: %%BODY%%px; height: 43px; color: #f5faf9; font-size: 34px; line-height: 42px; font-weight: bold; lines: 1; text-overflow: ellipsis; }
+.switch-bar { width: %%BODY%%px; height: 52px; margin-top: 8px; margin-bottom: 12px; align-items: center; justify-content: space-between; }
+.tab, .tab-on { width: %%HALF%%px; height: 52px; border-radius: 17px; align-items: center; justify-content: center; }
+.tab { background-color: #18212a; }
+.tab-on { background-color: #203d34; }
+.tab-text { width: %%HALF%%px; color: #eaf5f1; font-size: 21px; line-height: 26px; font-weight: bold; text-align: center; }
+.scroll { width: %%BODY%%px; height: %%SCROLL%%px; flex-direction: column; }
+.column { width: %%BODY%%px; flex-direction: column; flex-shrink: 0; align-items: center; }
+.card { width: %%BODY%%px; margin-bottom: 10px; padding-top: 13px; padding-bottom: 14px; padding-left: 15px; padding-right: 15px; flex-shrink: 0; flex-direction: column; border-radius: 18px; background-color: #131b23; }
+.label { width: %%INNER%%px; color: #a2edce; font-size: 15px; line-height: 20px; font-weight: bold; }
+.second { margin-top: 10px; }
+.metric { width: %%INNER%%px; font-size: 28px; line-height: 33px; font-weight: bold; color: #f5faf9; }
+.note { width: %%INNER%%px; margin-top: 4px; font-size: 18px; line-height: 24px; color: #c4d2dc; }
+.tap-row { width: %%INNER%%px; height: 50px; margin-top: 10px; margin-bottom: 5px; justify-content: space-between; }
+.hit, .hit-on { width: %%BUTTON%%px; height: 50px; border-radius: 15px; align-items: center; justify-content: center; }
+.hit { background-color: #293341; }
+.hit-on { background-color: #315043; }
+.hit-text { width: %%BUTTON%%px; color: #eaf5f1; font-size: 19px; line-height: 25px; font-weight: bold; text-align: center; }
+.demo-label { width: %%BODY%%px; color: #ffdc92; font-size: 16px; line-height: 23px; font-weight: bold; margin-bottom: 9px; }
+.lesson { background-color: #193034; }
+.lesson-top { width: %%INNER%%px; height: 26px; align-items: center; justify-content: space-between; }
+.interval { width: %%HALF%%px; color: #d3eee3; font-size: 19px; line-height: 25px; font-weight: bold; }
+.room { width: 100px; color: #d3eee3; font-size: 18px; line-height: 24px; text-align: right; }
+.subject { width: %%INNER%%px; color: #f5faf9; font-size: 26px; line-height: 32px; font-weight: bold; }
+.lesson-hint { width: %%INNER%%px; margin-top: 5px; color: #a2edce; font-size: 16px; line-height: 20px; }
+.back { width: %%BODY%%px; height: 48px; margin-bottom: 9px; border-radius: 16px; align-items: center; justify-content: center; background-color: #18212a; }
+.home-text { width: %%INNER%%px; color: #fff7e9; margin-top: 6px; font-size: 23px; line-height: 30px; lines: -1; }
+.footer { width: %%BODY%%px; color: #adbac4; font-size: 16px; line-height: 21px; text-align: center; margin-top: 6px; margin-bottom: 15px; }
+</style>
