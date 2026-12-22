@@ -1,3 +1,4 @@
+import '../../features/frog_guide/target.dart';
 import '../studio/studio_host.dart';
 import '../studio/studio_block.dart';
 import '../../core/models/interaction_style.dart';
@@ -23,8 +24,10 @@ Future<void> showLessonDetailSheet(
   AppController ctrl,
   LessonItem initialLesson,
 ) async {
+  FrogScope.act(context,'lesson.open');
   await showModalBottomSheet(
     context: context,
+    routeSettings:const RouteSettings(name:FrogRoutes.lesson),
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => ListenableBuilder(listenable:ctrl,builder:(c,_)=>StudioScope(ctrl,'schedule',ctrl.settings.interactions,ctrl.studioMode,child:LessonDetailSheet(ctrl: ctrl, initialLesson: initialLesson))),
@@ -138,7 +141,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                         ),
                       ))),
                       const SizedBox(height: 4),
-                      Text(
+                      FrogTarget('lesson.details', child: Text(
                         [
                           MeshDateUtils.formatRuDate(_lesson.date),
                           if (_lesson.startTime.isNotEmpty)
@@ -149,7 +152,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                           fontSize: 13,
                           color: cs.onSurfaceVariant,
                         ),
-                      ),
+                      )),
                     ],
                   ),
                 ),

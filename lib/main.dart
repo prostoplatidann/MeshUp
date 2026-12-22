@@ -1,3 +1,8 @@
+import 'features/frog_guide/host.dart';
+import 'features/frog_guide/target.dart';
+import 'ui/screens/diary_guide.dart';
+import 'core/services/app_updater_service.dart';
+import 'core/models/app_settings.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'core/models/auth_session.dart';
@@ -69,6 +74,7 @@ class MeshUpApp extends StatefulWidget {
 class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
   var _homeKey = GlobalKey<HomeShellState>();
   String? _routeOwner;
+  var _frogRoutes = FrogRoutes();
   Object? _themeSettings;
   late ThemeData _theme;
   final AppController _ctrl = AppController();
@@ -120,6 +126,7 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
             _ctrl.isAuthenticated ? 'diary:${_ctrl.dayOrderOwner}' : 'sign-in';
         if (owner != _routeOwner) {
           _routeOwner = owner;
+          _frogRoutes = FrogRoutes();
           _homeKey = GlobalKey<HomeShellState>();
           _diagnosticRoutes =
               DiagnosticsNavigatorObserver(AppDiagnostics.instance);
@@ -130,7 +137,7 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
           key: ValueKey(owner),
           title: 'МЭШап',
           debugShowCheckedModeBanner: false,
-          navigatorObservers: [_diagnosticRoutes],
+          navigatorObservers: [_diagnosticRoutes, _frogRoutes],
           theme: theme,
           builder: (context, child) {
             final mq = MediaQuery.of(context);
@@ -149,9 +156,12 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
                           child: TabDestinations(
                               open: (tab) =>
                                   _homeKey.currentState?.openDestination(tab),
-                              child: StudioSurface(
+                              child: FrogHost(key: ValueKey((owner,_ctrl.isDemo)),
+                                  enabled: DiaryGuide.available(_ctrl) && _ctrl.studioMode != StudioMode.colors,
+                                  guideScaler:TextScaler.linear(mq.textScaler.scale(scale)),
+                                  demo: _ctrl.isDemo,version: AppUpdaterService.currentVersion,routes: _frogRoutes,child: StudioSurface(
                                   ctrl: _ctrl,
-                                  child: child ?? const SizedBox.shrink()))),
+                                  child: child ?? const SizedBox.shrink())))),
                     ),
                     if (locked)
                       // Material controls (e.g. keypad tooltips) need an

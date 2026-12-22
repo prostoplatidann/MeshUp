@@ -1,3 +1,4 @@
+import '../../features/frog_guide/target.dart';
 import 'package:flutter/material.dart';
 import '../../features/marks/goal_math.dart';
 import '../../features/marks/subject_goal_editor.dart';
@@ -280,7 +281,7 @@ class _MarksScreenState extends State<MarksScreen> {
     final overallGoalLabel =
         SubjectGoalMath.goalLabel(overallGoal, overall: true);
 
-    return ListView(
+    return FrogScrollRail('marks.',builder:(scroll)=>ListView(controller:scroll,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
       children: [
@@ -319,11 +320,11 @@ class _MarksScreenState extends State<MarksScreen> {
                       padding: EdgeInsets.all(pad),
                       child: Row(
                         children: [
-                          AveragePillBadge(
+                          FrogTarget('marks.average', child: AveragePillBadge(
                             average: overallDisplay,
                             colorizeAverages: s.colorizeAverages,
                             large: true,
-                          ),
+                          )),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(
@@ -601,7 +602,7 @@ class _MarksScreenState extends State<MarksScreen> {
                                   if (s.virtualMarksEnabled &&
                                       !showFinalRight) ...[
                                     const SizedBox(width: 2),
-                                    IconButton(
+                                    FrogTarget('marks.calculator',child:IconButton(
                                       visualDensity: VisualDensity.compact,
                                       tooltip: 'Виртуальные оценки',
                                       icon: Icon(
@@ -621,10 +622,11 @@ class _MarksScreenState extends State<MarksScreen> {
                                           } else {
                                             _expandedCalculatorSubjects
                                                 .add(subj.subjectId);
+                                            FrogScope.act(context,'calculator.open');
                                           }
                                         });
                                       },
-                                    ),
+                                    )),
                                   ],
                                 ],
                               ),
@@ -708,15 +710,14 @@ class _MarksScreenState extends State<MarksScreen> {
                                     children: [
                                       Row(
                                         children: [
-                                          Text(
+                                          Expanded(child:FrogTarget('marks.virtual', child: Text(
                                             'Виртуальная оценка (вес ×$_selectedVirtualWeight)',
                                             style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w700,
                                               color: cs.onSurfaceVariant,
                                             ),
-                                          ),
-                                          const Spacer(),
+                                          ))),
                                           if (vList.isNotEmpty)
                                             InkWell(
                                               onTap: () => ctrl
@@ -839,7 +840,7 @@ class _MarksScreenState extends State<MarksScreen> {
         NativeWebFallbackFooter(
             ctrl: ctrl, url: 'https://school.mos.ru/diary/marks/current-marks'),
       ],
-    );
+    ));
   }
 
   /// Week / All switcher bar inspired by official MESH «По дате».

@@ -32,6 +32,7 @@ class _GroupCaption extends StatelessWidget {
 
 class _MenuTile extends StatelessWidget {
   final IconData icon;
+  final String? guideId;
   final Color iconColor;
   final String keywords;
   final String title;
@@ -40,6 +41,7 @@ class _MenuTile extends StatelessWidget {
 
   const _MenuTile({
     required this.icon,
+    this.guideId,
     required this.iconColor,
     this.keywords = '',
     required this.title,
@@ -50,7 +52,7 @@ class _MenuTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return InkWell(
+    final tile = InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -111,6 +113,7 @@ class _MenuTile extends StatelessWidget {
         ),
       ),
     );
+    return guideId==null?tile:FrogTarget(guideId!,child:tile);
   }
 }
 

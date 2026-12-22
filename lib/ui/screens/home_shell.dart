@@ -1,3 +1,4 @@
+import '../../features/frog_guide/target.dart';
 import 'diary_guide.dart';
 import '../widgets/section_fade.dart';
 import '../studio/studio_pick.dart';
@@ -86,6 +87,7 @@ class HomeShellState extends State<HomeShell> {
 
   void _openTabOrPush(NavTabId target) {
     final tabs = widget.ctrl.activeNavTabs;
+    FrogScope.act(context,'navigation.${target.name}');
     if (tabs.contains(target)) {
       if (_activeTab != target) {
         AppDiagnostics.instance.recordTab(target);
@@ -285,7 +287,7 @@ class HomeShellState extends State<HomeShell> {
           Expanded(
             child: SectionFade(section:_activeTab,child:IndexedStack(
               index: selectedIdx,
-              children: tabs.map(_buildScreenFor).toList(),
+              children: [for(final tab in tabs) FrogArea(key:ValueKey(tab),visible:tab==_activeTab,child:_buildScreenFor(tab))],
             )),
           ),
         ],
@@ -335,10 +337,11 @@ class HomeShellState extends State<HomeShell> {
                   final selected = i == selectedIdx;
                   final badged = id == NavTabId.homeworks &&
                       ctrl.settings.showsBadge(DiaryBadge.homeworkCount);
-                  return InkWell(
+                  return FrogTarget('navigation.${id.name}', child: InkWell(
                     onTap: () {
                       if (_activeTab != id) AppDiagnostics.instance.recordTab(id);
                       setState(() => _activeTab = id);
+                      FrogScope.act(context,'navigation.${id.name}');
                     },
                     onLongPress: () => showChromeMenu(
                         context,
@@ -393,7 +396,7 @@ class HomeShellState extends State<HomeShell> {
                         ],
                       ],
                     ),
-                  );
+                  ));
                 })),
             ],
           ),

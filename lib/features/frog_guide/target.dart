@@ -1,0 +1,212 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'controller.dart';
+
+/// Nested pages explicitly opt in; WebViews, native pickers, dialogs and Studio
+/// sheets have no name on this allowlist and never get an overlay.
+class FrogRoutes extends NavigatorObserver {
+  Route<dynamic>? top;
+  VoidCallback? changed;
+  void Function(String)? action;
+  static const lesson = '/frog/lesson', olympiads = '/frog/olympiads';
+  bool get allowed =>
+      top == null ||
+      (top!.isFirst && top!.settings.name == '/') ||
+      [lesson, olympiads].contains(top!.settings.name);
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    top = topRoute;
+    changed?.call();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    final event = switch (route.settings.name) {
+      lesson => 'lesson.back',
+      olympiads => 'olympiads.back',
+      _ => null
+    };
+    if (event != null) action?.call(event);
+  }
+
+  bool allows(String? target) {
+    if (!allowed) return false;
+    return switch (top?.settings.name) {
+      lesson => target == 'lesson.details',
+      olympiads => target == 'olympiads.filters',
+      _ => true
+    };
+  }
+}
+
+class FrogScope extends InheritedWidget {
+  const FrogScope(
+      {super.key,
+      required this.guide,
+      required this.targets,
+      required super.child});
+  final FrogController guide;
+  final FrogRegistry targets;
+  static FrogScope? maybeOf(BuildContext c) =>
+      c.dependOnInheritedWidgetOfExactType<FrogScope>();
+  static FrogController? read(BuildContext c) =>
+      c.getInheritedWidgetOfExactType<FrogScope>()?.guide;
+
+  /// Called from the original action, not a second hit region or pointer listener.
+  static void act(BuildContext c, String id) {
+    final s = c.getInheritedWidgetOfExactType<FrogScope>();
+    if (s?.targets.acceptsActions == true) s!.guide.action(id);
+  }
+
+  @override
+  bool updateShouldNotify(FrogScope old) =>
+      guide != old.guide || targets != old.targets;
+}
+
+class FrogArea extends InheritedWidget {
+  const FrogArea({super.key, required this.visible, required super.child});
+  final bool visible;
+  @override
+  bool updateShouldNotify(FrogArea old) => visible != old.visible;
+}
+
+class FrogTarget extends StatefulWidget {
+  const FrogTarget(this.id, {super.key, required this.child});
+  final String id;
+  final Widget child;
+  @override
+  State<FrogTarget> createState() => _TargetState();
+}
+
+class _TargetState extends State<FrogTarget> {
+  FrogRegistry? registry;
+  ModalRoute<dynamic>? route;
+  bool active = true;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = FrogScope.maybeOf(context)?.targets;
+    if (next != registry) {
+      registry?._remove(this);
+      registry = next;
+      next?._add(this);
+    }
+    active =
+        context.dependOnInheritedWidgetOfExactType<FrogArea>()?.visible ?? true;
+    route = ModalRoute.of(context);
+  }
+
+  @override
+  void dispose() {
+    registry?._remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class FrogRegistry {
+  final _items = <_TargetState>{};
+  bool acceptsActions = false;
+  final _rails = <_FrogRailState>{};
+  bool seek(String id, int attempt) {
+    for (final r in _rails) {
+      if (!r.mounted ||
+          !r.active ||
+          r.route?.isCurrent == false ||
+          !id.startsWith(r.widget.prefix) ||
+          !r.scroll.hasClients) continue;
+      final pos = r.scroll.position;
+      if (!pos.hasContentDimensions || pos.isScrollingNotifier.value)
+        return false;
+      final step = pos.viewportDimension * .83;
+      final to = (attempt == 0 ? pos.minScrollExtent : pos.pixels + step)
+          .clamp(pos.minScrollExtent, pos.maxScrollExtent)
+          .toDouble();
+      if ((to - pos.pixels).abs() > .5) pos.jumpTo(to);
+      return true;
+    }
+    return false;
+  }
+
+  void _add(_TargetState s) => _items.add(s);
+  void _remove(_TargetState s) => _items.remove(s);
+  Rect? locate(String id, Rect safe,
+      {bool reveal = false, bool reduced = false, Offset? containing}) {
+    _TargetState? hidden;
+    for (final s in _items) {
+      if (!s.mounted ||
+          !s.active ||
+          s.widget.id != id ||
+          s.route?.isCurrent == false) continue;
+      final r = s.context.findRenderObject();
+      if (r is! RenderBox || !r.attached || !r.hasSize || r.size.isEmpty)
+        continue;
+      Rect bounds(RenderBox b) => MatrixUtils.transformRect(
+          b.getTransformTo(null), Offset.zero & b.size);
+      final raw = bounds(r);
+      if (!raw.isFinite || (containing != null && !raw.contains(containing)))
+        continue;
+      Rect visible = raw.intersect(safe);
+      RenderObject? p = r.parent;
+      while (p != null) {
+        if (p is RenderOffstage && p.offstage) {
+          visible = Rect.zero;
+          break;
+        }
+        if (p is RenderBox && p is RenderAbstractViewport && p.hasSize)
+          visible = visible.intersect(bounds(p));
+        p = p.parent;
+      }
+      if (visible.width >= 8 && visible.height >= 8) return visible;
+      hidden ??= s;
+    }
+    if (reveal && hidden != null) {
+      Scrollable.ensureVisible(hidden.context,
+          alignment: .46,
+          duration:
+              reduced ? Duration.zero : const Duration(milliseconds: 220));
+    }
+    return null;
+  }
+}
+
+/// Only a bounded, user-started tour may reveal a lazy section of this list.
+class FrogScrollRail extends StatefulWidget {
+  const FrogScrollRail(this.prefix, {super.key, required this.builder});
+  final String prefix;
+  final Widget Function(ScrollController) builder;
+  @override
+  State<FrogScrollRail> createState() => _FrogRailState();
+}
+
+class _FrogRailState extends State<FrogScrollRail> {
+  final scroll = ScrollController();
+  FrogRegistry? registry;
+  bool active = true;
+  ModalRoute<dynamic>? route;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final r = FrogScope.maybeOf(context)?.targets;
+    if (r != registry) {
+      registry?._rails.remove(this);
+      registry = r;
+      r?._rails.add(this);
+    }
+    active =
+        context.dependOnInheritedWidgetOfExactType<FrogArea>()?.visible ?? true;
+    route = ModalRoute.of(context);
+  }
+
+  @override
+  void dispose() {
+    registry?._rails.remove(this);
+    scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(scroll);
+}

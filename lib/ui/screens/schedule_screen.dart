@@ -1,3 +1,4 @@
+import '../../features/frog_guide/target.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../studio/studio_host.dart';
@@ -1023,7 +1024,7 @@ class _DayScheduleList extends StatelessWidget {
           title: entry.title,
           startTime: entry.start,
           active: live != null,
-          builder: (frame) => _LessonCard(
+          builder: (frame) => FrogTarget('schedule.card',child:_LessonCard(
           ctrl: ctrl,
           lesson: lesson,
           indexNumber: number,
@@ -1050,7 +1051,7 @@ class _DayScheduleList extends StatelessWidget {
                   ),
                   dedupeKey: 'hide-after-school:${lesson.id}',
                 );
-              })));
+              }))));
       // Breaks and meals belong to the real consecutive lessons, not to an
       // arbitrary pair created by dragging. Keep their real numbers and times.
       if (number > 0 &&
@@ -1291,7 +1292,7 @@ class _LessonCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Top meta row like official «Дневник МЭШ»: `1 урок  09:00–09:45   каб. 24`
-                  Row(
+                  FrogTarget('schedule.lesson', child: Row(
                     children: [
                       Text(
                         (lesson.isExtracurricular || lesson.isExtraEvent || indexNumber <= 0)
@@ -1373,7 +1374,7 @@ class _LessonCard extends StatelessWidget {
                         ),
                       ],
                     ],
-                  ),
+                  )),
                   SizedBox(height: s.compactCards ? 5 : 7),
 
                   // Subject title + right-side mark tile(s) (exact official MESH placement)

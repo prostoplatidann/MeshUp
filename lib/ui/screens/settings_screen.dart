@@ -1,3 +1,4 @@
+import '../../features/frog_guide/target.dart';
 import 'dart:async';
 
 import 'diary_guide.dart';
@@ -60,6 +61,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   AppController get ctrl => widget.ctrl;
   final _search = TextEditingController();
   String _query = '';
+  bool _guideExpanded=false;
   @override
   void dispose() {
     _search.dispose();
@@ -277,15 +279,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             clipBehavior: Clip.antiAlias,
             child: ExpansionTile(
               key: PageStorageKey<String>('profile-$caption'),
+              onExpansionChanged:(open){if(open && caption=='ВНЕШНИЙ ВИД')FrogScope.act(context,'settings.appearanceGroup'); if(open && caption=='ПРИЛОЖЕНИЕ И АККАУНТ')FrogScope.act(context,'settings.updatesGroup');},
               leading: Icon(switch (caption) {
                 'ШКОЛА И ФАЙЛЫ' => Icons.folder_open_outlined,
                 'ВНЕШНИЙ ВИД' => Icons.palette_outlined,
                 'ЗАЩИТА И ДАННЫЕ' => Icons.shield_outlined,
                 _ => Icons.settings_outlined,
               }),
-              title: StudioChromeText(ctrl, 'settings', caption,
+              title: FrogTarget(caption=='ВНЕШНИЙ ВИД'?'settings.appearanceGroup':caption=='ПРИЛОЖЕНИЕ И АККАУНТ'?'settings.updatesGroup':'settings.section.$caption', child: StudioChromeText(ctrl, 'settings', caption,
                   caption[0] + caption.substring(1).toLowerCase(),
-                  allLabel: 'Заголовки разделов настроек'),
+                  allLabel: 'Заголовки разделов настроек')),
               subtitle: StudioChromeText(ctrl, 'settings-description', caption,
                   switch (caption) {
                 'ШКОЛА И ФАЙЛЫ' => 'Питание, разделы МЭШ, загрузки',
@@ -319,11 +322,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _MenuTile(
             icon: Icons.tune_rounded,
             iconColor: cs.primary,
-            title: 'Быстрая настройка',
+            title: 'Знакомство с приложением',
             keywords: 'что нового подсказки олимпиады материалы знакомство показ',
-            subtitle: 'Показать возможности дневника и настроить его',
-            onTap: () => DiaryGuide.show(context, ctrl),
+            subtitle: 'Короткое знакомство и отдельные подсказки',
+            onTap: () => setState(()=>_guideExpanded=!_guideExpanded),
           ),
+        if(_guideExpanded && DiaryGuide.available(ctrl)) ...[
+          for(final item in const [('intro','Начать знакомство сначала'),('resume','Продолжить знакомство'),('calculator','Показать калькулятор оценок'),('interface','Показать настройки интерфейса')])
+            if(item.$1!='resume'||FrogScope.read(context)?.history?.active.isNotEmpty==true) _MenuTile(icon:Icons.play_arrow_outlined,iconColor:cs.primary,title:item.$2,onTap:()=>DiaryGuide.show(context,ctrl,scenario:item.$1,resume:item.$1=='resume')),
+          _MenuTile(icon:Icons.restart_alt,iconColor:cs.onSurfaceVariant,title:'Сбросить прогресс знакомства',subtitle:'Настройки дневника не изменятся',onTap:()async{
+            await FrogScope.read(context)?.reset();
+            if(context.mounted)ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content:Text('Прогресс знакомства сброшен')));
+          }),
+        ],
         _MenuTile(
           icon: Icons.notifications_outlined,
           iconColor: const Color(0xFFEC4899),
@@ -426,7 +437,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _MenuTile(
           icon: Icons.palette_outlined,
           iconColor: cs.primary,
-          title: 'Оформление и темы',
+          title: 'Оформление и темы', guideId:'settings.palette',
           keywords:
               'Плашки и блоки цвета акцент шрифт масштаб размер скругление компактные карточки ${_visibility(ctrl).map((t) => t.label).join(' ')}',
           subtitle: _appearanceSummary(s),
@@ -435,7 +446,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             AppearanceSettingsPage(ctrl: ctrl),
           ),
         ),
-        _MenuTile(icon:Icons.touch_app_outlined,iconColor:MeshTheme.markThree,title:'Жесты и подписи',keywords:'правила жесты текст фон цвет блока режим окрашивание название урока подписи',subtitle:'Цвета, подписи и сохранённые жесты',onTap:()=>_open(context,StudioSettings(ctrl))),
+        _MenuTile(icon:Icons.touch_app_outlined,iconColor:MeshTheme.markThree,title:'Жесты и подписи', guideId:'settings.gestures',keywords:'правила жесты текст фон цвет блока режим окрашивание название урока подписи',subtitle:'Цвета, подписи и сохранённые жесты',onTap:()=>_open(context,StudioSettings(ctrl))),
         _MenuTile(
           icon: Icons.border_style_rounded,
           iconColor: MeshTheme.defaultDarkFrame,
@@ -451,7 +462,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _MenuTile(
           icon: Icons.dashboard_customize_outlined,
           iconColor: const Color(0xFF6366F1),
-          title: 'Вкладки нижней панели',
+          title: 'Вкладки нижней панели', guideId:'settings.tabs',
           keywords:
               'порядок вкладок подписи пресеты ${NavTabId.values.map((n) => navTabMeta(n).label).join(' ')}',
           subtitle: _navSummary(s),
@@ -544,7 +555,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _MenuTile(
           icon: Icons.system_update_outlined,
           iconColor: const Color(0xFF10B981),
-          title: 'Обновления приложения',
+          title: 'Обновления приложения',guideId:'settings.updateLink',
           keywords: 'канал бета автоматически проверять обновления',
           subtitle:
               'Версия ${AppUpdaterService.currentVersion} · GitHub Releases',
@@ -590,7 +601,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
         ],
       ),
-      body: ListView(
+      body: FrogScrollRail('settings.',builder:(scroll)=>ListView(controller:scroll,
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
         children: [
           Padding(
@@ -822,7 +833,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (_query.isNotEmpty && menu.isEmpty)
             const ListTile(title: Text('Настройка не найдена')),
         ],
-      ),
+      )),
     );
   }
 }

@@ -1,3 +1,4 @@
+import '../../features/frog_guide/target.dart';
 import 'package:flutter/material.dart';
 import '../studio/studio_host.dart';
 import '../studio/studio_block.dart';
@@ -123,7 +124,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
             },
           ),
           if (layout == HomeworkFilterLayout.menu)
-            PopupMenuButton<HomeworkFilter>(
+            FrogTarget('homework.filters', child: PopupMenuButton<HomeworkFilter>(
               tooltip: 'Фильтр заданий: ${filter.label}',
               icon: Icon(Icons.filter_list,
                   color: filter == HomeworkFilter.upcoming ? null : cs.primary),
@@ -138,7 +139,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                           allLabel: 'Фильтры заданий'))
               ],
               onSelected: select,
-            ),
+            )),
           IconButton(
             tooltip: 'Обновить',
             icon: ctrl.isLoading
@@ -168,13 +169,13 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                       StudioChromeText.elementFor(
                           'hw', 'filter.${f.name}', label(f),
                           allLabel: 'Фильтры заданий')),
-                  child: ChoiceChip(
+                  child: FrogTarget('homework.filters', child: ChoiceChip(
                     label: StudioChromeText(
                         ctrl, 'hw', 'filter.${f.name}', label(f),
                         allLabel: 'Фильтры заданий'),
                     selected: filter == f,
                     onSelected: (_) => select(f),
-                  ),
+                  )),
                 ))]),
             )),
           Expanded(

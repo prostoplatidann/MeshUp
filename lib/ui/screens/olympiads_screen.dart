@@ -1,3 +1,4 @@
+import '../../features/frog_guide/target.dart';
 import '../../core/models/practice_grade.dart';
 import '../widgets/practice_grade_picker.dart';
 import 'dart:async';
@@ -155,10 +156,10 @@ class _OlympiadsScreenState extends State<OlympiadsScreen> {
                 style:
                     const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
             actions: [
-              IconButton(
+              FrogTarget('olympiads.filters', child: IconButton(
                   tooltip: 'Подбор и уведомления',
                   icon: const Icon(Icons.tune_rounded),
-                  onPressed: () => showPlannerOptions(context, ctrl)),
+                  onPressed: () => showPlannerOptions(context, ctrl))),
               IconButton(
                 tooltip: 'Добавить событие с напоминанием',
                 icon: const Icon(Icons.add_alert_outlined, size: 22),

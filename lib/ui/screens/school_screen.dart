@@ -1,3 +1,4 @@
+import '../../features/frog_guide/target.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import '../../features/olympiad_library/library_screen.dart' show openOlympiadLibrary;
 import 'shortcut_placement_editor.dart';
@@ -443,7 +444,7 @@ class SchoolScreen extends StatelessWidget {
       ),
       body: StudioHost(ctrl:ctrl,area:'school',child:RefreshIndicator(
         onRefresh: () => ctrl.refreshAll(),
-        child: ListView(
+        child: FrogScrollRail('school.',builder:(scroll)=>ListView(controller:scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
           children: [
@@ -478,7 +479,7 @@ class SchoolScreen extends StatelessWidget {
                 ctrl: ctrl,
                 url: 'https://school.mos.ru/diary/school/about-school')
           ],
-        ),
+        )),
       )),
     );
   }
@@ -870,8 +871,10 @@ class SchoolScreen extends StatelessWidget {
       '${value.toStringAsFixed(value % 1 == 0 ? 0 : 2)} ₽';
 
   void _openOlympiads(BuildContext context, {int initialTab = 0}) {
+    FrogScope.act(context,'olympiads.open');
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings:const RouteSettings(name:FrogRoutes.olympiads),
         builder: (_) => OlympiadsScreen(ctrl: ctrl, initialTab: initialTab),
       ),
     );
@@ -1290,12 +1293,12 @@ class SchoolScreen extends StatelessWidget {
     final rows = <Widget>[
       if (!listEquals(ctrl.activeSchoolTiles, AppSettings.defaultSchoolTiles) &&
           !ctrl.activeSchoolTiles.contains(SchoolTileId.olympiads))
-        _QuickAccessRow(
+        FrogTarget('school.olympiads', child: _QuickAccessRow(
           icon: Icons.emoji_events_rounded,
           title: 'Олимпиады',
           subtitle: 'Каталог, результаты и трекер',
           onTap: () => _openOlympiads(context),
-        ),
+        )),
     ];
 
     final hasSchoolInfo =
@@ -1750,8 +1753,10 @@ class _OlympiadsHubCard extends StatelessWidget {
   const _OlympiadsHubCard({required this.ctrl, required this.padding});
 
   void _openTab(BuildContext context, int tab) {
+    FrogScope.act(context,'olympiads.open');
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings:const RouteSettings(name:FrogRoutes.olympiads),
         builder: (_) => OlympiadsScreen(ctrl: ctrl, initialTab: tab),
       ),
     );
@@ -1813,7 +1818,7 @@ class _OlympiadsHubCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Container(
+                    FrogTarget('school.olympiads', child: Container(
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
@@ -1825,7 +1830,7 @@ class _OlympiadsHubCard extends StatelessWidget {
                         color: _SchoolTone.amber.ink(cs),
                         size: 21,
                       ),
-                    ),
+                    )),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
