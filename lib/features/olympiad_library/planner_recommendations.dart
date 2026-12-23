@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/models/practice_grade.dart';
 import '../../state/app_controller.dart';
+import '../../core/services/account_privacy.dart';
 import 'catalogue_topics.dart';
 import 'library_controller.dart';
 import 'library_models.dart';
@@ -111,6 +112,7 @@ Future<RecommendationPreferences> _read(String owner) async =>
 Future<void> editRecommendationPreferences(
     BuildContext context, AppController ctrl) async {
   final owner = _owner(ctrl);
+  final generation = AccountPrivacy.generation;
   if (owner == null) return;
   final p = await _read(owner);
   if (!context.mounted || _owner(ctrl) != owner) return;
@@ -212,7 +214,7 @@ Future<void> editRecommendationPreferences(
   if (save != true || _owner(ctrl) != owner) return;
   try {
     final prefs = await SharedPreferences.getInstance();
-    if (_owner(ctrl) != owner) return;
+    if (_owner(ctrl) != owner || generation != AccountPrivacy.generation) return;
     if (!await prefs.setString(_key(owner), p.encode()))
       throw StateError('write');
     _revision.value++;

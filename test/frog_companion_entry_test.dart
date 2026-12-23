@@ -26,7 +26,8 @@ void main() {
               'areNotificationsEnabled' =>
                 false,
               'saveSecureSession' ||
-              'deleteSecureSession' ||
+              'clearPrivatePins' ||
+        'deleteSecureSession' ||
               'clearCookies' ||
               'clearDiaryCache' ||
               'setSecureScreen' =>

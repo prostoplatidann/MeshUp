@@ -54,6 +54,8 @@ class AppController extends ChangeNotifier {
 
   final _nativeFeeds = <String, SectionSnapshot>{};
   int _nativeEpoch = 0;
+  int _watchConsentEpoch = 0;
+  int get watchConsentEpoch => _watchConsentEpoch;
   List<SchoolVisit> _visits = const [];
   List<SchoolVisit> get visits => List.unmodifiable(_visits);
   String visitsAsOf = '';
@@ -72,6 +74,8 @@ class AppController extends ChangeNotifier {
   }
 
   void _clearChildDiary() {
+    _watchConsentEpoch++;
+    unawaited(NativeBridge.stopWatchSharing());
     _studioMode=StudioMode.off;
     _resetNativeData();
     _lessonsByDate.clear();
@@ -380,7 +384,7 @@ class AppController extends ChangeNotifier {
       cachedMealDaysCount > 0 ||
       _mealBalance != null ||
       _olympiads.hasAnyData;
-  bool get isSessionHardwareProtected => _storage.isSessionHardwareProtected;
+  bool get isSessionStoredInKeystore => _storage.isSessionStoredInKeystore;
 
   AppSettings get settings => _settings;
   AuthSession? get session => _session;
@@ -577,8 +581,16 @@ class AppController extends ChangeNotifier {
 
   /// Silently refreshes the copy kept by the Android interconnect bridge, so
   /// the watch receives the latest data when it asks (`need_schedule`).
+  String? get watchShareOwner {
+    final s = _session;
+    if (s == null || s.isDemo || !s.isAuthenticated || _isAppLocked ||
+        _signOut != SignOutState.idle || s.profileId <= 0 || s.studentId <= 0 || s.personGuid.isEmpty) return null;
+    return '${s.profileId}:${s.studentId}:${s.personGuid}';
+  }
+
   Future<void> syncWatchCache() async {
-    if (!isAuthenticated || isDemo) return;
+    final owner = watchShareOwner;
+    if (owner == null) return;
     final today = MeshDateUtils.dateOnly(DateTime.now());
     for (var i = 0; i < 7; i++) {
       final iso = MeshDateUtils.toIsoDate(today.add(Duration(days: i)));
@@ -586,18 +598,20 @@ class AppController extends ChangeNotifier {
     }
     try {
       await NativeBridge.cacheWatchSchedule(
-        jsonEncode(buildWatchSchedulePayload()),
+        jsonEncode(buildWatchSchedulePayload()), owner,
       );
     } catch (_) {}
   }
 
   /// Builds a fresh payload and pushes it to the watch via Android bridge.
-  Future<Map<String, dynamic>> sendWatchSchedule() async {
+  Future<Map<String, dynamic>> sendWatchSchedule(String owner, String node, int consentEpoch) async {
+    final epoch = _nativeEpoch;
+    if (owner != watchShareOwner || node.isEmpty || consentEpoch != _watchConsentEpoch) return {'ok': false, 'message': 'Профиль или браслет изменились'};
     final payload = await prepareWatchSchedule();
-    if (payload == null) {
+    if (payload == null || epoch != _nativeEpoch || owner != watchShareOwner || consentEpoch != _watchConsentEpoch) {
       return {'ok': false, 'message': 'Не удалось загрузить 7 дней. Проверь интернет и вход в МЭШ.'};
     }
-    return NativeBridge.sendWatchSchedule(jsonEncode(payload));
+    return NativeBridge.sendWatchSchedule(jsonEncode(payload), owner, node);
   }
 
   Future<Map<String, dynamic>> watchSyncStatus() =>
@@ -720,12 +734,17 @@ class AppController extends ChangeNotifier {
       (_isPinEnabled && !_settings.allowScreenshotsWithPin);
 
   void _syncWindowSecureFlag() {
+    if (_isAppLocked || _signOut != SignOutState.idle) {
+      _watchConsentEpoch++;
+      unawaited(NativeBridge.stopWatchSharing());
+    }
     final shouldSecure = screenshotProtectionEnabled || _isAppLocked ||
         _signOut != SignOutState.idle;
     unawaited(NativeBridge.setSecureScreen(shouldSecure));
   }
 
   Future<void> updateSettings(AppSettings next) async {
+    if (_signOut != SignOutState.idle) return;
     final passEnabled =
         !_settings.showProfileSchoolPassPill && next.showProfileSchoolPassPill;
     final foodToggledOn = !_settings.food.enabled && next.food.enabled;
@@ -1699,6 +1718,7 @@ class AppController extends ChangeNotifier {
   Future<void> logout() async {
     if (_signOut == SignOutState.erasing) return;
     _signOut = SignOutState.erasing;
+    _settings = _settings.withoutAccountData();
     _syncWindowSecureFlag();
     _clearChildDiary();
     _session = null;
@@ -2528,6 +2548,9 @@ class AppController extends ChangeNotifier {
     String? customTitle,
     bool cacheOffline = true,
   }) async {
+    if (!isAuthenticated || _signOut != SignOutState.idle || _isAppLocked) {
+      throw const MeshApiException('Откройте профиль перед закреплением');
+    }
     final existing =
         findPinnedAttachment(subject: subject, attachment: attachment);
     if (existing != null) {
@@ -2579,140 +2602,54 @@ class AppController extends ChangeNotifier {
     return created;
   }
 
-  Future<String?> _cachePinnedMaterialOffline(
-    PinnedMaterial item, {
-    bool openAfter = false,
-  }) async {
+  bool _hasPin(PinnedMaterial p) => pinnedMaterials.any((m) =>
+      m.id == p.id && m.url == p.url && m.subjectKey == p.subjectKey);
+
+  Future<String?> _cachePinnedMaterialOffline(PinnedMaterial item) async {
     final s = _session;
-    if (s == null || s.isDemo || item.url.isEmpty) return null;
+    if (s == null || s.isDemo || item.url.isEmpty || !_hasPin(item)) return null;
     final epoch = _nativeEpoch;
     try {
       final bytes = await _api.downloadFileBytes(s, item.url);
+      if (epoch != _nativeEpoch || !_hasPin(item)) return null;
+      if (!await NativeBridge.savePrivatePin(item.id, bytes)) return null;
+      if (epoch != _nativeEpoch || !_hasPin(item)) return null;
+      final idx = _pinnedMaterials.indexWhere((m) => m.id == item.id);
+      _pinnedMaterials[idx] = _pinnedMaterials[idx].copyWith(localUri: PinnedMaterial.privateCopy);
+      await _storage.savePinnedMaterials(_pinnedMaterials);
       if (epoch != _nativeEpoch) return null;
-      final safeName = MeshUpFilenameFormatter.formatDownloadName(
-        item.effectiveFileName,
-        FilenameMeta(subject: item.subjectName, teacher: item.teacherName),
-        const FilenameConfig(
-          tokens: ['subject', 'filename'],
-          enabled: {'subject': true, 'filename': true},
-          separator: ' — ',
-        ),
-      );
-      final mime = item.mimeType.isNotEmpty
-          ? item.mimeType
-          : NativeBridge.inferMimeType(safeName);
-      final saved = await NativeBridge.saveToDownloads(
-        bytes: bytes,
-        fileName: safeName,
-        mimeType: mime,
-        openAfter: openAfter,
-        subDir: 'Закрепленные',
-      );
-      if (epoch != _nativeEpoch) return null;
-      final uri = saved?.localPath ?? '';
-      if (uri.startsWith('content://media/')) {
-        final idx = _pinnedMaterials.indexWhere((m) => m.id == item.id);
-        if (idx >= 0) {
-          _pinnedMaterials[idx] = _pinnedMaterials[idx].copyWith(
-            localUri: uri,
-            mimeType: mime,
-          );
-          notifyListeners();
-          await _storage.savePinnedMaterials(_pinnedMaterials);
-        }
-        return uri;
-      }
-      return saved?.localPath;
+      notifyListeners();
+      return PinnedMaterial.privateCopy;
     } catch (_) {
+      // A failed private write must never fall back to a public Downloads copy.
       return null;
     }
   }
 
   Future<DownloadOutcome> openPinnedMaterial(PinnedMaterial item) async {
-    final mime = item.mimeType.isNotEmpty
-        ? item.mimeType
-        : NativeBridge.inferMimeType(item.effectiveFileName);
-
-    // 1. Try instant offline open from saved MediaStore copy.
-    if (item.hasOfflineCopy) {
-      final openedOffline = await NativeBridge.openSavedFile(
-        uri: item.localUri,
-        mimeType: mime,
-      );
-      if (openedOffline) {
-        return DownloadOutcome(
-          formattedName: item.effectiveFileName,
-          displayPath: 'Офлайн-копия (${item.subjectName})',
-          opened: true,
-          shareFallbackPath: item.localUri,
-        );
-      }
-    }
-
-    // 2. Demo fallback or fresh download + save offline copy + open.
     final s = _session;
-    if (s == null) throw const MeshApiException('Не выполнен вход');
-
-    final Uint8List bytes;
-    if (s.isDemo || item.url.isEmpty) {
-      bytes = Uint8List.fromList(
-        utf8.encode(
-          'Закреплённый материал МЭШап\n'
-          'Предмет: ${item.subjectName}\n'
-          'Файл: ${item.title}\n'
-          'Учитель: ${item.teacherName}\n',
-        ),
-      );
-    } else {
-      bytes = await _api.downloadFileBytes(s, item.url);
-    }
-
-    final safeName = MeshUpFilenameFormatter.formatDownloadName(
-      item.effectiveFileName,
-      FilenameMeta(subject: item.subjectName, teacher: item.teacherName),
-      const FilenameConfig(
-        tokens: ['subject', 'filename'],
-        enabled: {'subject': true, 'filename': true},
-        separator: ' — ',
-      ),
-    );
-    final saved = await NativeBridge.saveToDownloads(
-      bytes: bytes,
-      fileName: safeName,
-      mimeType: mime,
-      openAfter: true,
-      subDir: 'Закрепленные',
-    );
-    if (saved != null && saved.saved) {
-      final uri = saved.localPath ?? '';
-      if (!isDemo && uri.startsWith('content://media/')) {
-        final idx = _pinnedMaterials.indexWhere((m) => m.id == item.id);
-        if (idx >= 0) {
-          _pinnedMaterials[idx] = _pinnedMaterials[idx].copyWith(
-            localUri: uri,
-            mimeType: mime,
-          );
-          notifyListeners();
-          await _storage.savePinnedMaterials(_pinnedMaterials);
+    final epoch = _nativeEpoch;
+    if (s == null || _isAppLocked || !_hasPin(item)) throw const MeshApiException('Закрепление недоступно');
+    final name = item.effectiveFileName;
+    final mime = item.mimeType.isNotEmpty ? item.mimeType : NativeBridge.inferMimeType(name);
+    Future<bool> open() async => epoch == _nativeEpoch && _hasPin(item) &&
+        await NativeBridge.openPrivatePin(item.id, mime);
+    bool opened = item.hasOfflineCopy && await open();
+    if (!opened) {
+      if (s.isDemo) {
+        final bytes = Uint8List.fromList(utf8.encode('Демо-файл МЭШап: ${item.title}'));
+        if (epoch != _nativeEpoch || !_hasPin(item) || !await NativeBridge.savePrivatePin(item.id, bytes)) {
+          throw const MeshApiException('Не удалось сохранить закрытую копию');
         }
+      } else if (item.url.isEmpty) {
+        throw const MeshApiException('Нет исходной ссылки. Закрепите файл из урока заново');
+      } else if (await _cachePinnedMaterialOffline(item) == null) {
+        throw const MeshApiException('Закрытая копия недоступна. Проверьте соединение и свободное место');
       }
-      return DownloadOutcome(
-        formattedName: safeName,
-        displayPath: saved.displayPath,
-        opened: saved.opened,
-        shareFallbackPath: saved.localPath,
-      );
+      opened = await open();
     }
-
-    final dir = await getTemporaryDirectory();
-    final localFile = File('${dir.path}/$safeName');
-    await localFile.writeAsBytes(bytes, flush: true);
-    return DownloadOutcome(
-      formattedName: safeName,
-      displayPath: safeName,
-      opened: false,
-      shareFallbackPath: localFile.path,
-    );
+    if (!opened) throw const MeshApiException('Не удалось открыть файл в приложении для просмотра');
+    return DownloadOutcome(formattedName: name, displayPath: 'Закрытый кэш МЭШапа', opened: true);
   }
 
   Future<void> renamePinnedMaterial(String id, String newTitle) async {
@@ -2733,27 +2670,35 @@ class AppController extends ChangeNotifier {
     await _storage.savePinnedMaterials(_pinnedMaterials);
   }
 
-  Future<void> unpinMaterial(String id) async {
-    if (isDemo) {
-      _demoPinnedMaterials =
-          _demoPinnedMaterials.where((m) => m.id != id).toList();
-      notifyListeners();
-      return;
-    }
-    _pinnedMaterials = _pinnedMaterials.where((m) => m.id != id).toList();
+  Future<bool> unpinMaterial(String id) async {
+    final epoch = _nativeEpoch;
+    final demo = isDemo;
+    final list = isDemo ? _demoPinnedMaterials : _pinnedMaterials;
+    if (!list.any((m) => m.id == id)) return true;
+    final next = list.where((m) => m.id != id).toList();
+    if (isDemo) { _demoPinnedMaterials = next; } else { _pinnedMaterials = next; }
+    // Remove from memory first: late network completions cannot create an orphan.
     notifyListeners();
-    await _storage.savePinnedMaterials(_pinnedMaterials);
+    try {
+      await NativeBridge.removePrivatePin(id);
+      if (epoch == _nativeEpoch && !demo) await _storage.savePinnedMaterials(_pinnedMaterials);
+      return true;
+    } catch (_) {
+      if (epoch == _nativeEpoch) {
+        final old = list.firstWhere((m) => m.id == id);
+        if (demo) { _demoPinnedMaterials = [old, ..._demoPinnedMaterials]; }
+        else { _pinnedMaterials = [old, ..._pinnedMaterials]; }
+        notifyListeners();
+      }
+      return false;
+    }
   }
 
   Future<void> clearAllPinnedMaterials() async {
-    if (isDemo) {
-      _demoPinnedMaterials = [];
-      notifyListeners();
-      return;
-    }
-    _pinnedMaterials = [];
+    if (isDemo) { _demoPinnedMaterials = []; } else { _pinnedMaterials = []; }
     notifyListeners();
-    await _storage.savePinnedMaterials(const []);
+    await NativeBridge.clearPrivatePins();
+    if (!isDemo) await _storage.savePinnedMaterials(_pinnedMaterials);
   }
 
   // ---------------- SCHOOL TILES, MESH EXTRAS & ATTESTATION ----------------
@@ -2899,12 +2844,17 @@ class AppController extends ChangeNotifier {
     SettingsBackupBundle bundle, {
     bool mergeLists = true,
   }) async {
+    final epoch = _nativeEpoch;
+    bool sameAccount() => epoch == _nativeEpoch && _signOut == SignOutState.idle;
+    if (!sameAccount()) return;
     await updateSettings(bundle.settings.copyWith(
+      olympiadScoreWatchKeys: _settings.olympiadScoreWatchKeys,
       keepWebViewCookies: _settings.keepWebViewCookies,
       allowScreenshotsWithPin: _settings.allowScreenshotsWithPin,
       showLockScreenNotificationText: _settings.showLockScreenNotificationText,
     ));
 
+    if (!sameAccount()) return;
     if (bundle.customEvents != null) {
       if (mergeLists) {
         final byId = {for (final e in _customEvents) e.id: e};
@@ -2918,6 +2868,7 @@ class AppController extends ChangeNotifier {
       await _storage.saveCustomEvents(_customEvents);
     }
 
+    if (!sameAccount()) return;
     if (bundle.trackedOlympiads != null) {
       if (isDemo) {
         _demoTrackedOlympiads = mergeLists
@@ -2937,16 +2888,16 @@ class AppController extends ChangeNotifier {
       }
     }
 
+    if (!sameAccount()) return;
     if (bundle.pinnedMaterials != null) {
       final target = isDemo ? _demoPinnedMaterials : _pinnedMaterials;
-      // Preserve device-local offline copies when URLs match.
-      final localByUrl = <String, String>{
-        for (final m in target)
-          if (m.url.isNotEmpty && m.hasOfflineCopy) m.url: m.localUri,
-      };
+      // Never restore a file grant from JSON, or map a filename/id to a different source.
+      final known = {for (final p in target) p.id: p};
       final hydrated = bundle.pinnedMaterials!.map((m) {
-        final cached = localByUrl[m.url];
-        return cached != null ? m.copyWith(localUri: cached) : m;
+        final old = known[m.id];
+        final keep = old != null && old.url.isNotEmpty && old.url == m.url &&
+            old.subjectKey == m.subjectKey && old.hasOfflineCopy;
+        return m.copyWith(localUri: keep ? PinnedMaterial.privateCopy : '');
       }).toList();
 
       final merged = mergeLists
@@ -2956,15 +2907,25 @@ class AppController extends ChangeNotifier {
             }.values.toList()
           : hydrated;
 
+      final retained = {for (final m in merged) m.id: m};
+      final obsolete = target.where((old) {
+        final next = retained[old.id];
+        return next == null || next.url != old.url || next.subjectKey != old.subjectKey;
+      }).toList();
       if (isDemo) {
         _demoPinnedMaterials = merged;
       } else {
         _pinnedMaterials = merged;
         await _storage.savePinnedMaterials(_pinnedMaterials);
       }
+      if (!sameAccount()) return;
+      for (final m in obsolete) {
+        await NativeBridge.removePrivatePin(m.id);
+      }
     }
 
     notifyListeners();
+    if (!sameAccount()) return;
     unawaited(_syncEventNotifications());
   }
 

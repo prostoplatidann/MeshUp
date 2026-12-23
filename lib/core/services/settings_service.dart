@@ -8,6 +8,7 @@ import '../models/native_section.dart';
 import '../models/olympiad_models.dart';
 import '../models/pinned_material.dart';
 import 'native_bridge.dart';
+import 'account_privacy.dart';
 
 class CachedDiarySnapshot {
   final StudentProfile? profile;
@@ -84,7 +85,7 @@ class SettingsService {
   static const int _maxCachedDays = 60;
 
   bool _sessionEncryptedInKeystore = true;
-  bool get isSessionHardwareProtected => _sessionEncryptedInKeystore;
+  bool get isSessionStoredInKeystore => _sessionEncryptedInKeystore;
 
   Future<AppSettings> loadSettings() async {
     try {
@@ -99,10 +100,12 @@ class SettingsService {
     return const AppSettings();
   }
 
-  Future<void> saveSettings(AppSettings settings) async {
+  Future<void> saveSettings(AppSettings settings) => _ordered(() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
-  }
+    if (!await prefs.setString(_settingsKey, jsonEncode(settings.toJson()))) {
+      throw StateError('Не удалось сохранить настройки');
+    }
+  });
 
   // Local per-student layout, deliberately outside the exported settings.
   static const _orderKey = 'meshup.schedule_order.v1';
@@ -121,12 +124,12 @@ class SettingsService {
     }
   }
 
-  Future<void> saveDayOrders(Map<String, List<String>> orders) async {
+  Future<void> saveDayOrders(Map<String, List<String>> orders) => _ordered(() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_orderKey, jsonEncode(orders));
-  }
+  });
 
-  /// Loads [AuthSession] from hardware-backed Android Keystore (AES-256-GCM).
+  /// Loads [AuthSession] using a key from Android Keystore (AES-256-GCM).
   /// Automatically migrates & permanently erases any legacy v1.0 plaintext session.
   Future<AuthSession?> loadSession() async {
     try {
@@ -219,7 +222,9 @@ class SettingsService {
   /// Idempotent across process death. Record the intent *before* removing
   /// anything, and remove the PIN only after the account vault, offline copy
   /// and embedded browser session have acknowledged deletion.
-  Future<void> eraseLocalAccount() => _ordered(() async {
+  Future<void> eraseLocalAccount() {
+    AccountPrivacy.invalidate();
+    return _ordered(() async {
     final prefs = await SharedPreferences.getInstance();
     if (!await prefs.setBool(_pendingErase, true)) {
       throw StateError('Не удалось начать безопасный выход');
@@ -235,11 +240,19 @@ class SettingsService {
       _trackedOlympiadsKey,
       _pinnedMaterialsKey,
       _orderKey,
+      ...prefs.getKeys().where(AccountPrivacy.ownsPreference),
     ]) {
       if (prefs.containsKey(key) && !await prefs.remove(key)) {
         throw StateError('Не удалось удалить локальные данные профиля');
       }
     }
+    if (prefs.containsKey(_settingsKey)) {
+      final clean = (await loadSettings()).withoutAccountData();
+      if (!await prefs.setString(_settingsKey, jsonEncode(clean.toJson()))) {
+        throw StateError('Не удалось очистить настройки профиля');
+      }
+    }
+    await NativeBridge.clearPrivatePins();
     await _removeLegacyCache();
     await NativeBridge.clearDiaryCache();
     await NativeBridge.clearAndroidCookies();
@@ -248,6 +261,7 @@ class SettingsService {
       throw StateError('Не удалось подтвердить выход');
     }
   });
+  }
 
   Future<void> _removeLegacyCache() async {
     final prefs = await SharedPreferences.getInstance();
@@ -415,11 +429,11 @@ class SettingsService {
     }
   }
 
-  Future<void> saveCustomEvents(List<CustomEvent> events) async {
+  Future<void> saveCustomEvents(List<CustomEvent> events) => _ordered(() async {
     final prefs = await SharedPreferences.getInstance();
     final encoded = jsonEncode(events.map((e) => e.toJson()).toList());
     await prefs.setString(_customEventsKey, encoded);
-  }
+  });
 
   Future<List<TrackedOlympiad>> loadTrackedOlympiads() async {
     try {
@@ -443,11 +457,11 @@ class SettingsService {
     }
   }
 
-  Future<void> saveTrackedOlympiads(List<TrackedOlympiad> items) async {
+  Future<void> saveTrackedOlympiads(List<TrackedOlympiad> items) => _ordered(() async {
     final prefs = await SharedPreferences.getInstance();
     final encoded = jsonEncode(items.map((e) => e.toJson()).toList());
     await prefs.setString(_trackedOlympiadsKey, encoded);
-  }
+  });
 
   Future<List<PinnedMaterial>> loadPinnedMaterials() async {
     try {
@@ -471,9 +485,9 @@ class SettingsService {
     }
   }
 
-  Future<void> savePinnedMaterials(List<PinnedMaterial> items) async {
+  Future<void> savePinnedMaterials(List<PinnedMaterial> items) => _ordered(() async {
     final prefs = await SharedPreferences.getInstance();
     final encoded = jsonEncode(items.map((e) => e.toJson()).toList());
     await prefs.setString(_pinnedMaterialsKey, encoded);
-  }
+  });
 }

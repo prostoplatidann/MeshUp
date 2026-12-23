@@ -60,9 +60,13 @@ class Check { public static void main(String[] args) {
 
     def test_strict_dependencies_and_release_policy(self):
         workflow = (ROOT/'.github/workflows/build-apk.yml').read_text()
-        for ref in re.findall(r'\buses: ([^\s]+)', workflow):
-            self.assertRegex(ref, r'@[0-9a-f]{40}$')
-        self.assertEqual(workflow.count('flutter pub get --enforce-lockfile'), 2)
+        composite = (ROOT/'.github/actions/build-android/action.yml').read_text()
+        for ref in re.findall(r'\buses: ([^\s]+)', workflow + composite):
+            if ref.startswith('./'):
+                self.assertEqual(ref, './.github/actions/build-android')
+            else:
+                self.assertRegex(ref, r'@[0-9a-f]{40}$')
+        self.assertEqual((workflow + composite).count('flutter pub get --enforce-lockfile'), 2)
         self.assertTrue((ROOT/'pubspec.lock').is_file())
         self.assertIn('attest-build-provenance@', workflow)
         self.assertIn('verify --verbose --print-certs', workflow)

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/services/account_privacy.dart';
 import 'library_models.dart';
 import 'public_source_client.dart';
 
@@ -21,7 +22,9 @@ class LibraryController extends ChangeNotifier {
   String get _key => 'meshup.publicOlympiads.v1.$owner';
   late SharedPreferences _prefs;
   String season = '';
-  bool ready = false, _alive = true;
+  final int _generation = AccountPrivacy.generation;
+  bool ready = false, _disposed = false;
+  bool get _alive => !_disposed && _generation == AccountPrivacy.generation;
   final sources = <String, Organizer>{},
       favorites = <String>{},
       following = <String>{},
@@ -218,7 +221,7 @@ class LibraryController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _alive = false;
+    _disposed = true;
     super.dispose();
   }
 }

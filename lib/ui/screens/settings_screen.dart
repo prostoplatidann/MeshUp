@@ -147,7 +147,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   String _securitySummary() {
     if (ctrl.isDemo) return 'Без входа в mos.ru';
-    final base = ctrl.isSessionHardwareProtected
+    final base = ctrl.isSessionStoredInKeystore
         ? 'Android Keystore AES-256'
         : 'Защищённая сессия';
     return ctrl.screenshotProtectionEnabled || ctrl.isAppLocked

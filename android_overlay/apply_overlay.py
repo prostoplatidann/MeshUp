@@ -220,7 +220,7 @@ def patch_manifest() -> None:
 
     paths = manifest_path.parent / "res" / "xml" / "meshup_updates.xml"
     paths.parent.mkdir(parents=True, exist_ok=True)
-    paths.write_text('<paths><cache-path name="updates" path="updates/" /><cache-path name="watch" path="watch/" /></paths>', encoding="utf-8")
+    paths.write_text('<paths><cache-path name="updates" path="updates/" /><cache-path name="watch" path="watch/" /><cache-path name="pins" path="meshup_pins_v2/" /></paths>', encoding="utf-8")
     if ".UpdateFileProvider" not in text:
         provider = """
         <provider android:name="ru.meshup.meshup_app.UpdateFileProvider"
@@ -299,7 +299,8 @@ def install_kotlin_sources() -> None:
     java_dir = ANDROID_DIR / "app" / "src" / "main" / "java"
     policy_dir = java_dir / "ru" / "meshup" / "meshup_app"
     policy_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(OVERLAY_DIR / "PinPenalty.java", policy_dir / "PinPenalty.java")
+    for name in ("PinPenalty.java", "WatchShareGate.java", "PrivatePinCache.java"):
+        shutil.copy2(OVERLAY_DIR / name, policy_dir / name)
     shutil.copytree(OVERLAY_DIR / "archive_patcher" / "src", java_dir, dirs_exist_ok=True)
     if java_dir.exists():
         for p in java_dir.rglob("MainActivity.java"):

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../state/app_controller.dart';
+import '../../core/services/native_bridge.dart';
 import '../../core/theme/mesh_theme.dart';
 import '../../core/utils/app_snack_bar.dart';
 import 'watch_auto_settings.dart';
@@ -71,7 +72,34 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
       _busy = true;
       _feedback = null;
     });
-    final res = await widget.ctrl.sendWatchSchedule();
+    final owner = widget.ctrl.watchShareOwner;
+    final consentEpoch = widget.ctrl.watchConsentEpoch;
+    final target = WatchSyncStatus.fromMap(await widget.ctrl.watchSyncStatus());
+    if (!mounted) return;
+    if (owner == null || !target.connected || target.nodeId.isEmpty || target.device.isEmpty) {
+      setState(() => _busy = false);
+      showAppMessage(context, owner == null
+          ? 'Для передачи нужен открытый профиль. Данные демо не отправляются.'
+          : 'Подключите один браслет с именем в Mi Fitness и повторите.');
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Передать расписание?'),
+        content: Text('Браслет: ${target.device}. На него будут переданы расписание на 7 дней, '
+          'учителя, кабинеты, задания и оценки, если они есть. До выхода, смены ученика, '
+          'блокировки приложения или его перезапуска этот браслет сможет получать обновления. '
+          'Уже полученные копии на часах отозвать нельзя.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Передать')),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (confirmed != true) { setState(() => _busy = false); return; }
+    final res = await widget.ctrl.sendWatchSchedule(owner, target.nodeId, consentEpoch);
     final ok = res['ok'] == true;
     final message = (res['message'] ?? '').toString().trim();
     if (!mounted) return;
@@ -390,6 +418,11 @@ class _WatchSyncPageState extends State<WatchSyncPage> {
                       ),
                     ),
                   ],
+                  if (_status.hasPayload)
+                    TextButton(onPressed: _busy ? null : () async {
+                      await NativeBridge.stopWatchSharing();
+                      if (mounted) await _refreshStatus();
+                    }, child: const Text('Остановить передачу через Mi Fitness')),
                   if (_loaded && _status.hasBridgeError) ...[
                     const SizedBox(height: 12),
                     Card(

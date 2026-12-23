@@ -48,6 +48,7 @@ class WatchSyncStatus {
   final String lastResult;
   final String lastError;
   final String device;
+  final String nodeId;
 
   const WatchSyncStatus({
     this.ok = true,
@@ -64,6 +65,7 @@ class WatchSyncStatus {
     this.lastResult = '',
     this.lastError = '',
     this.device = '',
+    this.nodeId = '',
   });
 
   /// Читает сырую map моста; неизвестные/пропущенные поля приравниваются к
@@ -88,6 +90,7 @@ class WatchSyncStatus {
       lastResult: '${raw['lastResult'] ?? ''}'.trim(),
       lastError: '${raw['lastError'] ?? ''}'.trim(),
       device: '${raw['device'] ?? ''}'.trim(),
+      nodeId: '${raw['nodeId'] ?? ''}'.trim(),
     );
   }
 
@@ -134,8 +137,7 @@ class WatchSyncStatus {
           'Браслет найден, но канал приёма сообщений ещё не открыт — '
               'обновите статус или нажмите «Отправить».',
         WatchSyncOverall.noData =>
-          'Расписание подтянется автоматически после входа и обновления '
-              'данных, либо нажмите «Отправить расписание на браслет».',
+          'Нажмите «Отправить» и подтвердите браслет. До этого расписание не передаётся.',
       };
 
   bool get hasBridgeError => !ok || !available;

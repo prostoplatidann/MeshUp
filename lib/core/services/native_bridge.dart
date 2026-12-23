@@ -344,6 +344,31 @@ class NativeBridge {
     }
   }
 
+  static Future<bool> savePrivatePin(String id, Uint8List bytes) async =>
+      await _channel.invokeMethod<bool>('savePrivatePin', {'id': id, 'bytes': bytes}) == true;
+
+  static Future<bool> openPrivatePin(String id, String mime) async =>
+      await _channel.invokeMethod<bool>('openPrivatePin', {'id': id, 'mime': mime}) == true;
+
+  static Future<void> removePrivatePin(String id) async {
+    try {
+      if (await _channel.invokeMethod<bool>('removePrivatePin', {'id': id}) != true) {
+        throw StateError('Не удалось удалить закрытую копию');
+      }
+    } on MissingPluginException {
+      if (Platform.isAndroid) rethrow;
+    }
+  }
+
+  static Future<void> clearPrivatePins() =>
+      _erase('clearPrivatePins', 'Не удалось очистить закреплённые файлы');
+
+  static Future<void> stopWatchSharing() async {
+    try { await _channel.invokeMethod<bool>('watchStopSharing'); }
+    on MissingPluginException { /* No Android watch bridge. */ }
+    on PlatformException { /* Native session erase also revokes the grant. */ }
+  }
+
   /// Opens a previously saved MediaStore file URI offline if it still exists.
   static Future<bool> openSavedFile({
     required String uri,
@@ -394,11 +419,11 @@ class NativeBridge {
 
   /// Saves the schedule payload in the Android bridge so it can answer the
   /// watch's `need_schedule` request even without the UI being open.
-  static Future<Map<String, dynamic>> cacheWatchSchedule(String payload) async {
+  static Future<Map<String, dynamic>> cacheWatchSchedule(String payload, String owner) async {
     try {
       final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
         'watchCacheSchedule',
-        {'payload': payload},
+        {'payload': payload, 'owner': owner},
       );
       return _stringKeyMap(raw);
     } on MissingPluginException {
@@ -421,12 +446,12 @@ class NativeBridge {
 
   /// Sends [payload] to the watch via Xiaomi Wearable interconnect. Waits for
   /// the native bridge's connect/send attempt (bounded by its own timeout).
-  static Future<Map<String, dynamic>> sendWatchSchedule(String payload) async {
+  static Future<Map<String, dynamic>> sendWatchSchedule(String payload, String owner, String node) async {
     try {
       final raw = await _channel
           .invokeMethod<Map<Object?, Object?>>(
             'watchSendSchedule',
-            {'payload': payload},
+            {'payload': payload, 'owner': owner, 'node': node},
           )
           .timeout(const Duration(seconds: 15));
       return _stringKeyMap(raw);

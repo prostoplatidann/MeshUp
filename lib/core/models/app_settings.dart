@@ -926,6 +926,12 @@ class AppSettings {
     );
   }
 
+  /// Keep device appearance, not choices linked to a particular pupil or school.
+  AppSettings withoutAccountData() => copyWith(
+    olympiadScoreWatchKeys: const [], hiddenAfterSchoolKeys: const [],
+    schoolStaffUrl: '', subjectGoals: const {}, subjectAttestationOverrides: const {},
+  );
+
   AppSettings copyWith({
     ThemePresetId? themePreset,
     int? customAccentColor,
@@ -1611,7 +1617,7 @@ class SettingsBackupBundle {
       'schemaVersion': schemaVersion,
       'appVersion': appVersion,
       'exportedAt': exportedAt,
-      'settings': settings.toJson(),
+      'settings': settings.toJson()..remove('olympiadScoreWatchKeys'),
       if (customEvents != null)
         'customEvents': customEvents!.map((e) => e.toJson()).toList(),
       if (trackedOlympiads != null)
@@ -1665,7 +1671,7 @@ class SettingsBackupBundle {
     final settingsMap = root['settings'] is Map
         ? Map<String, dynamic>.from(root['settings'] as Map)
         : root;
-    final parsedSettings = AppSettings.fromJson(settingsMap);
+    final parsedSettings = AppSettings.fromJson(Map.of(settingsMap)..remove('olympiadScoreWatchKeys'));
 
     List<CustomEvent>? events;
     if (root['customEvents'] is List) {

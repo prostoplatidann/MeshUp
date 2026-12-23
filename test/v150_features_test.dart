@@ -38,7 +38,7 @@ void main() {
         url: algAtt.url,
         sourceDateIso: '2026-09-02',
         pinnedAtMs: 1756807200000,
-        localUri: 'content://media/external/downloads/555',
+        localUri: PinnedMaterial.privateCopy,
       );
 
       expect(pinned.extensionBadge, 'PDF');
@@ -60,9 +60,10 @@ void main() {
         isFalse,
       );
 
-      // Local persistence retains MediaStore offline URI
+      // Local persistence retains only the private cache marker.
       final localRestored = PinnedMaterial.fromJson(pinned.toJson());
-      expect(localRestored.localUri, 'content://media/external/downloads/555');
+      expect(localRestored.localUri, PinnedMaterial.privateCopy);
+      expect(PinnedMaterial.fromJson({...pinned.toJson(), 'localUri': 'content://media/external/downloads/555'}).hasOfflineCopy, isFalse);
 
       // Cross-device backup strips device-specific localUri
       final backupRestored = PinnedMaterial.fromJson(

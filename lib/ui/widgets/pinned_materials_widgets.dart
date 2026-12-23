@@ -21,7 +21,11 @@ Future<void> handlePinAttachmentTap(
     attachment: attachment,
   );
   if (existing != null) {
-    await ctrl.unpinMaterial(existing.id);
+    final removed = await ctrl.unpinMaterial(existing.id);
+    if (!removed) {
+      if (context.mounted) showAppMessage(context, 'Не удалось удалить закрытую копию. Повторите.');
+      return;
+    }
     if (context.mounted) {
       showAppSnackBarOn(messenger,
         SnackBar(
@@ -47,7 +51,8 @@ Future<void> handlePinAttachmentTap(
           children: [
             Text(
               'Файл будет доступен в выпадающем списке «Закреплённые файлы» '
-              'на всех уроках предмета «$subject» (и сохранится для офлайн-открытия).',
+              'на всех уроках предмета «$subject». Офлайн-копия останется в закрытом кэше приложения, '
+              'не в «Загрузках». Открепление и выход удаляют её.',
               style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
@@ -340,7 +345,11 @@ class _PinnedRow extends StatelessWidget {
                 if (action == 'rename') {
                   await promptRenamePinnedMaterial(context, ctrl, item);
                 } else if (action == 'unpin') {
-                  await ctrl.unpinMaterial(item.id);
+                  final removed = await ctrl.unpinMaterial(item.id);
+                  if (!removed) {
+                    if (context.mounted) showAppMessage(context, 'Не удалось удалить закрытую копию. Повторите.');
+                    return;
+                  }
                   if (context.mounted) {
                     showAppSnackBar(context,
                       SnackBar(

@@ -23,6 +23,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call.method);
       return switch (call.method) {
+        'clearPrivatePins' ||
         'deleteSecureSession' ||
         'eraseAccountNotifications' ||
         'clearDiaryCache' ||

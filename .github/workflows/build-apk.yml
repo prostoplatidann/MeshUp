@@ -53,7 +53,8 @@ jobs:
           }
 
   build-apk:
-    name: Build Release APK
+    name: Build and publish signed tag
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     needs: [verify]
     permissions:
@@ -65,63 +66,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - name: Set up Java 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Set up Flutter (stable)
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          flutter-version: '3.50.0'
-          channel: stable
-          cache: true
-
-      - name: Generate Android wrapper & apply MEShUp overlay
-        run: |
-          rm -rf /tmp/fc
-          flutter create --no-pub --org ru.meshup --project-name meshup_app --platforms=android /tmp/fc
-          rm -rf android
-          cp -r /tmp/fc/android ./android
-          python3 android_overlay/apply_overlay.py
-
-      - name: Install Dart dependencies
-        run: flutter pub get --enforce-lockfile
-
-      - name: Cache Gradle wrapper, dependencies and build outputs
-        uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
-        with:
-          cache-read-only: false
-          # Fresh ephemeral runners. Don't start a second Gradle build solely
-          # for post-job cleanup on branch pushes; keep normal cleanup on tags.
-          cache-cleanup: ${{ startsWith(github.ref, 'refs/tags/') && 'on-success' || 'never' }}
-
-      - name: Build release APK for Android phones
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            flutter build apk --release --no-pub --target-platform android-arm64,android-arm
-          else
-            flutter build apk --release --no-pub --target-platform android-arm64 --no-tree-shake-icons
-          fi
-
-      - name: Prepare APK artifact
-        run: |
-          mkdir -p release_out
-          cp build/app/outputs/flutter-apk/app-release.apk release_out/MEShUp-android-release.apk
-          python3 - <<'PYAPK'
-          import os, zipfile
-          with zipfile.ZipFile('release_out/MEShUp-android-release.apk') as apk:
-              native = {p.split('/')[1] for p in apk.namelist() if p.startswith('lib/') and p.endswith('.so')}
-              abis = {p.split('/')[1] for p in apk.namelist() if p.startswith('lib/') and p.endswith('/libapp.so')}
-          expected = {'arm64-v8a', 'armeabi-v7a'} if os.environ['GITHUB_REF'].startswith('refs/tags/') else {'arm64-v8a'}
-          if abis != expected or native != expected:
-              print(f'::error title=APK architectures::Expected {expected}, found native {native}, Dart AOT {abis}')
-              raise SystemExit(1)
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-              print('Verified APK ABIs:', ', '.join(sorted(abis)), file=summary)
-          PYAPK
-          ls -lh release_out/MEShUp-android-release.apk
+      - uses: ./.github/actions/build-android
 
       # Release path is fully inlined here on purpose: on a private repo the
       # free tier allows zero artifact storage, so an artifact round-trip
@@ -150,10 +95,10 @@ jobs:
           [[ -n "$signer" ]] || { echo "ANDROID_HOME=$ANDROID_HOME"; ls "$ANDROID_HOME/build-tools" 2>&1 | head -5; exit 1; }
           apk=release_out/MEShUp-android-release.apk
           if ! "$signer" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS "$apk" > /tmp/sign.out 2>&1; then
-            echo "SIGN_FAILED rc=$?"; cat /tmp/sign.out; exit 1
+            echo "::error::Release signing failed"; exit 1
           fi
           if ! "$signer" verify --verbose --print-certs "$apk" > /tmp/verify.out 2>&1; then
-            echo "VERIFY_FAILED"; cat /tmp/verify.out; exit 1
+            echo "::error::APK verification failed"; exit 1
           fi
           echo "--- verify.out ---"; cat /tmp/verify.out
           actual=$(grep -E 'SHA-256 (digest|fingerprint)' /tmp/verify.out | tr -d ':' | awk '{ for (i=1;i<=NF;i++) if ($i ~ /^[0-9a-fA-F]{64}$/) { print $i; exit } }')
@@ -212,6 +157,18 @@ jobs:
           body_path: /tmp/release_body.md
           prerelease: ${{ contains(github.ref_name, '-') }}
           make_latest: ${{ contains(github.ref_name, '-') && 'false' || 'true' }}
+  build-branch:
+    name: Build branch APK (read-only)
+    needs: [verify]
+    if: "!startsWith(github.ref, 'refs/tags/v')"
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-android
       - name: Upload APK artifact (best-effort dev build)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

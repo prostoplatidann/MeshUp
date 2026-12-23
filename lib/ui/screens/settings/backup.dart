@@ -14,9 +14,9 @@ class SettingsBackupPage extends StatefulWidget {
 }
 
 class _SettingsBackupPageState extends State<SettingsBackupPage> {
-  bool _includeEvents = true;
-  bool _includeOlympiads = true;
-  bool _includePinned = true;
+  bool _includeEvents = false;
+  bool _includeOlympiads = false;
+  bool _includePinned = false;
   bool _busy = false;
   String? _lastStatus;
 
@@ -317,8 +317,9 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Безопасность: токен входа mos.ru, cookies, ПИН-код и личные '
-                  'оценки никогда не попадают в файл экспорта — им безопасно делиться.',
+                  'Это незашифрованный JSON. Пароль, сессия и ПИН не экспортируются, но выбранные '
+                  'события, олимпиады и имена файлов могут раскрыть сведения об ученике. '
+                  'Проверьте содержимое и получателя. Внешние ссылки вложений и ссылки с параметрами не переносятся.',
                   style: TextStyle(
                     fontSize: 11.5,
                     height: 1.35,

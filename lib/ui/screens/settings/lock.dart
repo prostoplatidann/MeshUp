@@ -219,9 +219,9 @@ class AppLockSettingsPage extends StatelessWidget {
                       SizedBox(height: 12),
                       _SecurityItem(
                         icon: Icons.memory_rounded,
-                        title: 'Аппаратный Android Keystore (AES-256-GCM)',
+                        title: 'Android Keystore (AES-256-GCM)',
                         subtitle:
-                            'Даже хэш и соль дополнительно зашифрованы отдельным неэкспортируемым ключом Android Keystore и исключены из резервных копий.',
+                            'Даже хэш и соль дополнительно зашифрованы отдельным неэкспортируемым ключом Android Keystore и исключены из резервных копий. Аппаратная защита ключа зависит от устройства.',
                       ),
                       SizedBox(height: 12),
                       _SecurityItem(

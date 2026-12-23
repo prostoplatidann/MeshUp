@@ -54,6 +54,11 @@ class PinnedMaterialsManagerPage extends StatelessWidget {
                   ),
                 ),
               ),
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('Копии из старых версий могут остаться в «Загрузки → МЭШап → Закрепленные». '
+                    'Если они больше не нужны, удалите их в файловом менеджере.'),
+              ),
               if (all.isEmpty) ...[
                 const SizedBox(height: 40),
                 Icon(
@@ -158,7 +163,12 @@ class PinnedMaterialsManagerPage extends StatelessWidget {
                                       size: 19,
                                       color: cs.error,
                                     ),
-                                    onPressed: () => ctrl.unpinMaterial(m.id),
+                                    onPressed: () async {
+                                      if (!await ctrl.unpinMaterial(m.id) && context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                          content: Text('Не удалось удалить закрытую копию. Повторите.')));
+                                      }
+                                    },
                                   ),
                                 ],
                               ),

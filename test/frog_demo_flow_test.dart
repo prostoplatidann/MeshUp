@@ -26,7 +26,8 @@ void main() {
               'isBiometricAvailable' ||
               'areNotificationsEnabled' =>
                 false,
-              'deleteSecureSession' ||
+              'clearPrivatePins' ||
+        'deleteSecureSession' ||
               'clearCookies' ||
               'clearDiaryCache' ||
               'saveSecureSession' ||

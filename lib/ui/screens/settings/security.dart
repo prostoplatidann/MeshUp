@@ -124,9 +124,9 @@ class SecuritySettingsPage extends StatelessWidget {
                     children: [
                       _InfoRow(
                         label: 'Хранилище ключа',
-                        value: ctrl.isSessionHardwareProtected
+                        value: ctrl.isSessionStoredInKeystore
                             ? 'Android Keystore (AES-256)'
-                            : 'Локальная память',
+                            : 'Сохранение не подтверждено',
                       ),
                       Divider(height: 1, color: cs.outlineVariant),
                       const _InfoRow(

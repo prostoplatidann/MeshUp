@@ -106,6 +106,8 @@ class MainActivity : FlutterFragmentActivity() {
             return try { String(plainBytes, Charsets.UTF_8) } finally { plainBytes.fill(0) }
         }
 
+        // Preserve FIFO writes/wipes even if Android recreates the Activity.
+        private val pinIo = java.util.concurrent.Executors.newSingleThreadExecutor()
         private const val CHANNEL = "ru.meshup/native"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val SESSION_KEY_ALIAS = "ru.meshup.session_master_key.v1"
@@ -149,7 +151,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingNotifPermissionResult: MethodChannel.Result? = null
     private var pendingPickFileResult: MethodChannel.Result? = null
     private var biometricInFlight = false
-    private val watchSync by lazy { WatchSyncBridge(applicationContext) }
+    private val watchSync by lazy { WatchSyncBridge.shared(applicationContext) }
 
     private val cacheQueue = java.util.concurrent.Executors.newSingleThreadExecutor()
     // If the system boot counter is unavailable, restarting the process can
@@ -164,6 +166,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         diagnostics = NativeDiagnostics.Binding(flutterEngine.dartExecutor.binaryMessenger)
+        WatchSyncBridge.eraseLegacy(applicationContext)
         ApkUpdater(this).register(flutterEngine)
         WatchInstaller(this).register(flutterEngine)
         WatchAutoJob.register(this, flutterEngine)
@@ -191,6 +194,8 @@ class MainActivity : FlutterFragmentActivity() {
                     val payload = call.argument<String>("payload") ?: ""
                     try {
                         WatchAutoJob.accountChanged(this, payload)
+                        // Revoke the previous owner even if the vault write subsequently fails.
+                        WatchSyncBridge.session(payload)
                         if (payload.isBlank()) {
                             deleteEncryptedEntry(VAULT_PREFS, VAULT_SESSION_KEY)
                         } else {
@@ -203,24 +208,29 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                         result.success(true)
                     } catch (_: Exception) {
+                        WatchSyncBridge.session(null)
                         result.error("VAULT_WRITE_ERR", "Secure storage write failed", null)
                     }
                 }
 
                 "loadSecureSession" -> {
                     try {
-                        result.success(
-                            loadEncryptedEntry(SESSION_KEY_ALIAS, VAULT_PREFS, VAULT_SESSION_KEY)
-                        )
+                        val raw = loadEncryptedEntry(SESSION_KEY_ALIAS, VAULT_PREFS, VAULT_SESSION_KEY)
+                        WatchSyncBridge.session(raw)
+                        result.success(raw)
                     } catch (_: Exception) {
+                        WatchSyncBridge.session(null)
                         deleteEncryptedEntry(VAULT_PREFS, VAULT_SESSION_KEY)
                         result.success(null)
                     }
                 }
 
+                "watchStopSharing" -> { WatchSyncBridge.stopSharing(); result.success(true) }
                 "deleteSecureSession" -> {
+                    WatchSyncBridge.session(null)
                     WatchAutoJob.disable(this)
                     try {
+                        check(WatchSyncBridge.eraseLegacy(this))
                         deleteEncryptedEntry(VAULT_PREFS, VAULT_SESSION_KEY)
                         resetKeystoreKey(SESSION_KEY_ALIAS)
                         result.success(true)
@@ -523,6 +533,47 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
 
+                // Pinning is not an export. Never fall back to MediaStore, even if private I/O fails.
+                "savePrivatePin", "removePrivatePin", "clearPrivatePins" -> {
+                    val store = PrivatePinCache(cacheDir)
+                    val id = call.argument<String>("id")
+                    val bytes = call.argument<ByteArray>("bytes")
+                    pinIo.execute {
+                        val ok = runCatching {
+                            when (call.method) {
+                                "savePrivatePin" -> store.save(id, bytes)
+                                "removePrivatePin" -> {
+                                    val f = store.file(id)
+                                    if (f.isFile) revokeUriPermission(privatePinUri(f), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    store.remove(id)
+                                }
+                                else -> {
+                                    for (f in store.entries()) {
+                                        if (f.isFile) revokeUriPermission(privatePinUri(f), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    store.clear()
+                                    // Pre-Android 10 used this app-private legacy subdirectory.
+                                    val old = File(cacheDir, "meshup_downloads/Закрепленные")
+                                    check(!old.exists() || old.deleteRecursively())
+                                }
+                            }
+                        }.isSuccess
+                        runOnUiThread { result.success(ok) }
+                    }
+                }
+                "openPrivatePin" -> {
+                    val opened = runCatching {
+                        val f = PrivatePinCache(cacheDir).file(call.argument("id"))
+                        require(f.isFile && f.length() > 0)
+                        val uri = privatePinUri(f)
+                        startActivity(Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, call.argument<String>("mime") ?: "application/octet-stream")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        })
+                    }.isSuccess
+                    result.success(opened)
+                }
+
                 "saveDownload" -> {
                     val bytes = call.argument<ByteArray>("bytes")
                     val fileName = call.argument<String>("fileName") ?: "download.bin"
@@ -579,12 +630,12 @@ class MainActivity : FlutterFragmentActivity() {
                 "watchCacheSchedule" -> {
                     val payload = call.argument<String>("payload") ?: ""
                     try {
-                        result.success(watchSync.cachePayload(payload))
+                        result.success(watchSync.cachePayload(payload, call.argument("owner")))
                     } catch (e: Exception) {
                         result.success(
                             mapOf(
                                 "ok" to false,
-                                "message" to (e.message ?: "Не удалось сохранить расписание для браслета")
+                                "message" to "Не удалось сохранить расписание для браслета"
                             )
                         )
                     }
@@ -593,14 +644,14 @@ class MainActivity : FlutterFragmentActivity() {
                 "watchSendSchedule" -> {
                     val payload = call.argument<String>("payload")
                     try {
-                        watchSync.sendSchedule(payload) { response ->
+                        watchSync.sendSchedule(payload, call.argument("owner"), call.argument("node")) { response ->
                             runOnUiThread { result.success(response) }
                         }
                     } catch (e: Exception) {
                         result.success(
                             mapOf(
                                 "ok" to false,
-                                "message" to (e.message ?: "Не удалось отправить расписание на браслет")
+                                "message" to "Не удалось отправить расписание на браслет"
                             )
                         )
                     }
@@ -613,7 +664,7 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(
                             mapOf(
                                 "ok" to false,
-                                "message" to (e.message ?: "Не удалось получить статус синхронизации")
+                                "message" to "Не удалось получить статус синхронизации"
                             )
                         )
                     }
@@ -1012,6 +1063,10 @@ class MainActivity : FlutterFragmentActivity() {
             return out
         }
     }
+
+    // Use the identical URI for granting and revoking, without any sensitive display-name query.
+    private fun privatePinUri(file: File): Uri =
+        androidx.core.content.FileProvider.getUriForFile(this, "$packageName.updates", file)
 
     private fun tryOpenSavedFile(rawUri: String, mimeType: String): Boolean {
         if (rawUri.isBlank()) return false

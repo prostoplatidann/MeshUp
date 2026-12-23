@@ -30,7 +30,8 @@ class PinnedMaterial {
     this.pinnedAtMs = 0,
   });
 
-  bool get hasOfflineCopy => localUri.trim().isNotEmpty;
+  static const privateCopy = 'meshup:private-pin-v2';
+  bool get hasOfflineCopy => localUri == privateCopy;
 
   String get effectiveFileName {
     final orig = originalFileName.trim();
@@ -117,13 +118,22 @@ class PinnedMaterial {
     );
   }
 
+  // External/signed attachment locators can carry access parameters. A portable
+  // backup keeps plain diary links only; the user can re-pin other originals.
+  String get _portableUrl {
+    final u = Uri.tryParse(url);
+    return u != null && u.scheme == 'https' && u.host == 'school.mos.ru' &&
+        u.port == 443 && u.userInfo.isEmpty && !u.hasQuery && !u.hasFragment
+        ? url : '';
+  }
+
   Map<String, dynamic> toJson({bool includeLocalUri = true}) => {
         'id': id,
         'subjectKey': subjectKey,
         'subjectName': subjectName,
         'title': title,
         'originalFileName': originalFileName,
-        'url': url,
+        'url': includeLocalUri ? url : _portableUrl,
         if (includeLocalUri && localUri.isNotEmpty) 'localUri': localUri,
         'mimeType': mimeType,
         'sourceDateIso': sourceDateIso,
@@ -144,7 +154,7 @@ class PinnedMaterial {
         OlympiadParsing.sanitizeHttpUrl((json['url'] ?? '').toString());
     final rawLocal =
         allowLocalUri ? (json['localUri'] ?? '').toString().trim() : '';
-    final safeLocal = rawLocal.startsWith('content://media/') ? rawLocal : '';
+    final safeLocal = rawLocal == privateCopy ? privateCopy : '';
     final rawDate = (json['sourceDateIso'] ?? '').toString().trim();
     final cleanDate =
         RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(rawDate) ? rawDate : '';
