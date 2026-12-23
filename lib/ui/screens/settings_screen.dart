@@ -1,5 +1,6 @@
 import '../../features/frog_guide/target.dart';
 import '../../features/frog_guide/companion/preferences.dart';
+import '../../features/local_reader/reader.dart';
 import 'dart:async';
 
 import 'diary_guide.dart';
@@ -326,13 +327,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: 'Лягушка МЭШапа',
             subtitle: s.frogPresence.label,
             keywords: 'лягушка спутник проводник отключить скрыть полностью только знакомство',
-            onTap: () async {
-              final mode = await showFrogPresencePicker(context, s.frogPresence);
-              if (mounted && mode != null && mode != ctrl.settings.frogPresence) {
-                await ctrl.updateSettings(ctrl.settings.copyWith(frogPresence: mode));
-              }
-            },
+            onTap: () => showFrogPreferences(context,ctrl),
           ),
+        if (DiaryGuide.sessionAvailable(ctrl))
+          _MenuTile(icon:Icons.auto_stories_outlined,iconColor:cs.primary,title:'Читалка',
+            subtitle:'Свои книги на устройстве · TXT, EPUB, FB2',keywords:'читалка книги библиотека офлайн импорт открыть книгу текст',
+            onTap:()=>openLocalReader(context,ctrl)),
         if (DiaryGuide.available(ctrl))
           _MenuTile(
             icon: Icons.tune_rounded,

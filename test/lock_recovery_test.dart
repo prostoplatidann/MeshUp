@@ -12,6 +12,7 @@ import 'package:meshup_app/ui/screens/home_shell.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('ru.meshup/native');
+  const reader = MethodChannel('ru.meshup/local_reader');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late List<String> calls;
@@ -20,6 +21,11 @@ void main() {
     calls = [];
     denyCookieErase = false;
     SharedPreferences.setMockInitialValues({});
+    // The full Android host acknowledges erasure before the lock can be removed.
+    messenger.setMockMethodCallHandler(reader, (call) async {
+      calls.add('reader.${call.method}');
+      return call.method == 'erase';
+    });
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call.method);
       return switch (call.method) {
@@ -41,7 +47,10 @@ void main() {
       };
     });
   });
-  tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  tearDown(() {
+    messenger.setMockMethodCallHandler(channel, null);
+    messenger.setMockMethodCallHandler(reader, null);
+  });
 
   test(
       'an unavailable Android PIN status is not treated as an unlocked account',
@@ -82,6 +91,7 @@ void main() {
     expect(ctrl.signOut, SignOutState.idle);
     expect(calls, containsAllInOrder([
       'eraseAccountNotifications',
+      'reader.erase',
       'clearCookies',
       'clearAppPin',
     ]));

@@ -148,6 +148,7 @@ class MainActivity : FlutterFragmentActivity() {
         )
     }
 
+    private val localReader by lazy { LocalReaderBridge(this) }
     private var pendingNotifPermissionResult: MethodChannel.Result? = null
     private var pendingPickFileResult: MethodChannel.Result? = null
     private var biometricInFlight = false
@@ -171,6 +172,7 @@ class MainActivity : FlutterFragmentActivity() {
         WatchInstaller(this).register(flutterEngine)
         WatchAutoJob.register(this, flutterEngine)
         NotificationReceiver.ensureChannel(applicationContext)
+        localReader.register(flutterEngine)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -677,6 +679,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        localReader.dispose()
         diagnostics?.dispose()
         diagnostics = null
         super.cleanUpFlutterEngine(flutterEngine)
@@ -685,6 +688,10 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == LocalReaderBridge.PICK) {
+            localReader.onActivityResult(resultCode, data)
+            return
+        }
         if (requestCode == REQ_PICK_TEXT_FILE) {
             val pending = pendingPickFileResult
             pendingPickFileResult = null

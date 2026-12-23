@@ -6,6 +6,7 @@ import 'package:meshup_app/main.dart';
 import 'package:meshup_app/core/models/app_settings.dart';
 import 'package:meshup_app/core/services/settings_service.dart';
 import 'package:meshup_app/features/frog_guide/companion/scene.dart';
+import 'package:meshup_app/features/frog_guide/companion/actor.dart';
 import 'package:meshup_app/features/frog_guide/target.dart';
 import 'package:meshup_app/ui/screens/home_shell.dart';
 import 'package:meshup_app/ui/screens/native_sections.dart';
@@ -27,7 +28,7 @@ void main() {
                 false,
               'saveSecureSession' ||
               'clearPrivatePins' ||
-        'deleteSecureSession' ||
+              'deleteSecureSession' ||
               'clearCookies' ||
               'clearDiaryCache' ||
               'setSecureScreen' =>
@@ -86,6 +87,30 @@ void main() {
     // and School section entry, not fake signals or real school accounts.
     await demo();
     await visit('homeworks');
+    await t.pump();
+    expect(find.byType(FrogActor), findsOneWidget);
+    final hit = find.byKey(const ValueKey('frog.actor.hit'));
+    final perch = find.byKey(const ValueKey('frog.perch.homework'));
+    final bounds = t.getRect(perch), bodyHit = t.getRect(hit);
+    expect(bounds.inflate(1).contains(bodyHit.center), isTrue);
+    expect(bounds.bottom, lessThan(t.getRect(tab('homeworks')).top));
+    await t.tap(hit);
+    await t.pumpAndSettle();
+    expect(find.text('Погладить'), findsOneWidget);
+    expect(find.byType(FrogActor), findsNothing);
+    await t.tap(find.text('Погладить'));
+    await t.pumpAndSettle();
+    await t.pump();
+    expect(
+        t.widget<FrogActor>(find.byType(FrogActor)).gesture, FrogGesture.happy);
+    await t.pump(const Duration(milliseconds: 1300));
+    await t.pump();
+    expect(
+        t.widget<FrogActor>(find.byType(FrogActor)).gesture, FrogGesture.idle);
+    // Re-enter this tab after the manual choice, so a fresh automatic cue can
+    // be observed; no manual action may replay a stale bubble.
+    await visit('school');
+    await visit('homeworks');
     await t.pump(const Duration(milliseconds: 2300));
     await t.pump();
     expect(find.byType(FrogScene), findsOneWidget);
@@ -129,6 +154,12 @@ void main() {
     expect(find.byType(FrogScene), findsNothing);
     await touch('Лягушка МЭШапа');
     await t.tap(find.text('Выключена'));
+    await t.pumpAndSettle();
+    expect(find.byType(FrogActor), findsNothing);
+    await touch('Читалка');
+    expect(find.text('Выбрать файл TXT / EPUB / FB2'), findsOneWidget);
+    expect(find.byType(FrogActor), findsNothing);
+    await t.pageBack();
     await t.pumpAndSettle();
     expect((await SettingsService().loadSettings()).frogPresence,
         FrogPresence.off);

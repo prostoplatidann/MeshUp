@@ -291,7 +291,7 @@ def patch_manifest() -> None:
 def install_kotlin_sources() -> None:
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "ru" / "meshup" / "meshup_app"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
-    for kt_file in ("MainActivity.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "WatchAutoJob.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt", "MiFitnessAccess.kt", "ShizukuShellService.kt"):
+    for kt_file in ("MainActivity.kt", "LocalReaderBridge.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "WatchAutoJob.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt", "MiFitnessAccess.kt", "ShizukuShellService.kt"):
         dst = kotlin_dir / kt_file
         shutil.copy2(OVERLAY_DIR / kt_file, dst)
         print("Installed", dst.relative_to(ROOT))
@@ -299,7 +299,7 @@ def install_kotlin_sources() -> None:
     java_dir = ANDROID_DIR / "app" / "src" / "main" / "java"
     policy_dir = java_dir / "ru" / "meshup" / "meshup_app"
     policy_dir.mkdir(parents=True, exist_ok=True)
-    for name in ("PinPenalty.java", "WatchShareGate.java", "PrivatePinCache.java"):
+    for name in ("PinPenalty.java", "WatchShareGate.java", "PrivatePinCache.java", "ReaderArchive.java"):
         shutil.copy2(OVERLAY_DIR / name, policy_dir / name)
     shutil.copytree(OVERLAY_DIR / "archive_patcher" / "src", java_dir, dirs_exist_ok=True)
     if java_dir.exists():

@@ -474,6 +474,7 @@ class _SectionState extends State<_SectionScreen> {
         tab != 2;
     return Scaffold(
         appBar: AppBar(title: ChromeTitle(ctrl, 'section-${tile.name}', tile == SchoolTileId.yearCalendar ? 'Календарь' : tile.title), actions: [
+          if(calendar && query.isEmpty) FrogMomentLane(ctrl:ctrl,place:FrogPlace.calendar,calendarDate:date,calendarLoading:busy,calendarError:errors.isNotEmpty),
           IconButton(
               tooltip: 'Обновить',
               icon: const Icon(Icons.refresh),
@@ -733,8 +734,7 @@ class _SectionState extends State<_SectionScreen> {
                                   ])),
                             ])),
                   const SizedBox(height: 8),
-                  if (calendar && query.isEmpty)
-                    FrogMomentLane(ctrl:ctrl,place:FrogPlace.calendar,calendarDate:date,calendarLoading:busy,calendarError:errors.isNotEmpty),
+                  if (calendar && query.isEmpty) const FrogCaption(place:FrogPlace.calendar),
                   if (calendar && rows.any((r) => r.kind == 'Год'))
                     _YearView(rows)
                   else if (tile == SchoolTileId.finalMarks && rows.isNotEmpty)

@@ -1,4 +1,6 @@
 import '../../features/frog_guide/target.dart';
+import '../../features/frog_guide/companion/events.dart';
+import '../../features/frog_guide/companion/lane.dart';
 import 'package:flutter/material.dart';
 import '../studio/studio_host.dart';
 import '../studio/studio_block.dart';
@@ -107,6 +109,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                 style: const TextStyle(
                     fontSize: 20, fontWeight: FontWeight.w800)),
         actions: [
+          if(!_searchOpen) FrogMomentLane(ctrl:ctrl,place:FrogPlace.homework),
           IconButton(
             tooltip: _searchOpen ? 'Закрыть поиск' : 'Поиск',
             icon: Icon(
@@ -159,6 +162,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
       ),
       body: StudioHost(ctrl:ctrl,area:'homeworks',local:[for(final dest in _homeworkTabs) StudioAction('filter.${dest.name}',dest.label,()=>ctrl.updateSettings(ctrl.settings.copyWith(homeworkFilter:dest,homeworkFilterLayout:layout==HomeworkFilterLayout.hidden?HomeworkFilterLayout.menu:layout)),priority:96)],onUnboundSwipe:layout==HomeworkFilterLayout.hidden?null:(side){final i=_homeworkTabs.indexOf(filter);select(_homeworkTabs[i<0?0:(i+(side==SwipeSide.left?1:-1)).clamp(0,_homeworkTabs.length-1)]);},child:Column(
         children: [
+          if(!_searchOpen) const FrogCaption(place:FrogPlace.homework),
           if (layout == HomeworkFilterLayout.panel)
             SizedBox(width: double.infinity, child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,

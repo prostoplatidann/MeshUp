@@ -1,4 +1,6 @@
 import '../../features/frog_guide/target.dart';
+import '../../features/frog_guide/companion/events.dart';
+import '../../features/frog_guide/companion/lane.dart';
 import 'package:flutter/material.dart';
 import '../../features/marks/goal_math.dart';
 import '../../features/marks/subject_goal_editor.dart';
@@ -172,6 +174,8 @@ class _MarksScreenState extends State<MarksScreen> {
         title: ChromeTitle(ctrl, 'marks', 'Оценки',
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         actions: [
+          if(!ctrl.hasAnyVirtualMarks || MediaQuery.sizeOf(context).width>=410)
+            FrogMomentLane(ctrl:ctrl,place:FrogPlace.grades),
           if (ctrl.hasAnyVirtualMarks)
             TextButton(
               onPressed: ctrl.clearAllVirtualMarks,
@@ -203,6 +207,7 @@ class _MarksScreenState extends State<MarksScreen> {
           ],
           child: Column(
             children: [
+              const FrogCaption(place:FrogPlace.grades),
               // Quiet tonal dual-mode switch: По предметам | По датам
               Container(
                 width: double.infinity,

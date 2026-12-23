@@ -9,6 +9,7 @@ import '../models/olympiad_models.dart';
 import '../models/pinned_material.dart';
 import 'native_bridge.dart';
 import 'account_privacy.dart';
+import '../../features/local_reader/reader_store.dart';
 
 class CachedDiarySnapshot {
   final StudentProfile? profile;
@@ -253,6 +254,7 @@ class SettingsService {
       }
     }
     await NativeBridge.clearPrivatePins();
+    await ReaderStore.eraseAccount();
     await _removeLegacyCache();
     await NativeBridge.clearDiaryCache();
     await NativeBridge.clearAndroidCookies();

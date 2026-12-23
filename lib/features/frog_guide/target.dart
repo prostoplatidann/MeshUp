@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'controller.dart';
 import 'companion/behavior.dart';
+import 'companion/board.dart';
+import '../../core/models/frog_presence.dart';
 import 'companion/events.dart';
 
 /// Nested pages explicitly opt in; WebViews, native pickers, dialogs and Studio
@@ -11,13 +13,17 @@ class FrogRoutes extends NavigatorObserver {
   VoidCallback? changed;
   void Function(String)? action;
   static const lesson = '/frog/lesson', olympiads = '/frog/olympiads';
-  static const calendar = '/frog/calendar';
-  FrogSurface? get companionSurface =>
-      top == null || (top!.isFirst && top!.settings.name == '/')
+  static const calendar = '/frog/calendar', reader = '/frog/reader';
+  int _departing = 0;
+  FrogSurface? get companionSurface => _departing > 0
+      ? null
+      : top == null || (top!.isFirst && top!.settings.name == '/')
           ? FrogSurface.diary
-          : top!.settings.name == calendar
-              ? FrogSurface.calendar
-              : null;
+          : switch (top!.settings.name) {
+              calendar => FrogSurface.calendar,
+              reader => FrogSurface.reader,
+              _ => null
+            };
   bool get allowed =>
       top == null ||
       (top!.isFirst && top!.settings.name == '/') ||
@@ -30,6 +36,16 @@ class FrogRoutes extends NavigatorObserver {
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    // The underlying route is current as soon as pop begins, but the outgoing
+    // dialog/page can still be visibly on top throughout its reverse animation.
+    if (route is TransitionRoute<dynamic>) {
+      _departing++;
+      changed?.call();
+      route.completed.whenComplete(() {
+        _departing--;
+        changed?.call();
+      });
+    }
     final event = switch (route.settings.name) {
       lesson => 'lesson.back',
       olympiads => 'olympiads.back',
@@ -54,6 +70,8 @@ class FrogScope extends InheritedWidget {
       required this.guide,
       required this.targets,
       this.director,
+      this.board,
+      this.lifeOptions = const FrogLifeOptions(),
       this.ambientSurface,
       this.canSpeak,
       this.ambientScaler,
@@ -61,6 +79,8 @@ class FrogScope extends InheritedWidget {
   final FrogController guide;
   final FrogRegistry targets;
   final FrogDirector? director;
+  final FrogBoard? board;
+  final FrogLifeOptions lifeOptions;
   final TextScaler? ambientScaler;
   final FrogSurface? ambientSurface;
   final bool Function(FrogSurface)? canSpeak;
@@ -80,6 +100,8 @@ class FrogScope extends InheritedWidget {
       guide != old.guide ||
       targets != old.targets ||
       director != old.director ||
+      board != old.board ||
+      lifeOptions != old.lifeOptions ||
       ambientSurface != old.ambientSurface ||
       ambientScaler != old.ambientScaler;
 }

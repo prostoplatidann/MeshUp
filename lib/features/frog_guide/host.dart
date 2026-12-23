@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'bubble.dart';
 import 'companion/behavior.dart';
+import 'companion/board.dart';
+import 'companion/lane.dart';
+import '../../core/models/frog_presence.dart';
 import 'companion/events.dart';
 import 'companion/local_behaviors.dart';
 import 'controller.dart';
@@ -21,12 +24,14 @@ class FrogHost extends StatefulWidget {
       required this.version,
       this.guideScaler,
       this.companionEnabled = false,
+      this.lifeOptions = const FrogLifeOptions(),
       this.director});
   final Widget child;
   final bool enabled, demo;
   final String version;
   final TextScaler? guideScaler;
   final bool companionEnabled;
+  final FrogLifeOptions lifeOptions;
   final FrogDirector? director;
   final FrogRoutes routes;
   @override
@@ -37,6 +42,7 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
   late final guide =
       FrogController(FrogProgressStore(demo: widget.demo), widget.version);
   final registry = FrogRegistry();
+  final board = FrogBoard();
   FrogDirector? localDirector;
   FrogDirector? get activeDirector => widget.director ?? localDirector;
   bool canSpeak(FrogSurface surface) =>
@@ -118,6 +124,7 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
     widget.routes.changed = null;
     widget.routes.action = null;
     activeDirector?.interrupt();
+    board.dispose();
     guide.removeListener(guideChanged);
     guide.dispose();
     super.dispose();
@@ -129,6 +136,8 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
     return FrogScope(
         guide: guide,
         targets: registry,
+        board: widget.enabled && widget.companionEnabled ? board : null,
+        lifeOptions: widget.lifeOptions,
         director: widget.enabled && widget.companionEnabled
             ? (widget.director ?? (localDirector ??= localFrogDirector()))
             : null,
@@ -142,6 +151,11 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
         ambientScaler: widget.guideScaler,
         child: Stack(fit: StackFit.expand, children: [
           widget.child,
+          if (widget.enabled &&
+              widget.companionEnabled &&
+              foreground &&
+              !keyboardOpen)
+            FrogStage(board: board),
           if (allowed)
             MediaQuery(
                 data: MediaQuery.of(context)

@@ -1,4 +1,6 @@
 import '../../features/frog_guide/target.dart';
+import '../../features/frog_guide/companion/events.dart';
+import '../../features/frog_guide/companion/lane.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../studio/studio_host.dart';
@@ -389,6 +391,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             ),
                           ),
                         ),
+                        FrogMomentLane(ctrl:ctrl,place:FrogPlace.schedule),
                         // The return-to-today button slides in and pushes the
                         // identity block smoothly instead of popping in.
                         AnimatedSize(
@@ -525,6 +528,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       ],
                     ),
                   ),
+                  const FrogCaption(place:FrogPlace.schedule),
                   // Compact week band: month switcher and seven days share one
                   // tonal group instead of a separate tall month row.
                   GestureDetector(

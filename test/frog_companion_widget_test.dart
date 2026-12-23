@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:meshup_app/features/frog_guide/host.dart';
 import 'package:meshup_app/features/frog_guide/target.dart';
-import 'package:meshup_app/features/frog_guide/sprite_player.dart';
+import 'package:meshup_app/features/frog_guide/companion/actor.dart';
 import 'package:meshup_app/features/frog_guide/companion/behavior.dart';
 import 'package:meshup_app/features/frog_guide/companion/events.dart';
 import 'package:meshup_app/features/frog_guide/companion/lane.dart';
@@ -75,6 +75,7 @@ class _Fixture {
           home: Scaffold(
               body: Column(children: [
             const Spacer(),
+            FrogCaption(place: place),
             Builder(builder: (c) {
               context = c;
               return FrogMomentLane(ctrl: model, place: place);
@@ -137,7 +138,7 @@ void main() {
     await f.wait(t, 3600);
     expect(f.recorder.seen.single.cue, FrogCue.waiting);
     expect(find.byType(FrogScene), findsOneWidget);
-    expect(t.widget<FrogSprite>(find.byType(FrogSprite)).pose, 'happy');
+    expect(t.widget<FrogActor>(find.byType(FrogActor)).reduceMotion, isTrue);
     await f.wait(t, 20000);
     expect(find.byType(FrogScene), findsOneWidget);
     expect(t.binding.transientCallbackCount, 0);
@@ -155,6 +156,7 @@ void main() {
     await t.pump();
     await f.wait(t, 5000);
     expect(f.recorder.seen, isEmpty);
+    expect(find.byType(FrogActor), findsNothing);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await t.pump();
     f.update(() => f.keyboard = true);

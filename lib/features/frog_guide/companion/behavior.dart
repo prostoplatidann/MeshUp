@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+
 import 'events.dart';
 
 /// Implementations must be side-effect free and must not read the diary.
@@ -20,6 +21,7 @@ class FrogTiming {
   Duration get dwell => const Duration(milliseconds: 2200);
   Duration get slowDwell => const Duration(milliseconds: 3500);
   Duration get visible => const Duration(seconds: 9);
+  Duration get providerTimeout => const Duration(milliseconds: 900);
   Duration get gap => const Duration(seconds: 55);
   Duration get sameCue => const Duration(minutes: 8);
   Duration get window => const Duration(minutes: 10);
@@ -50,12 +52,14 @@ class FrogDirector {
   Future<void>? _restored;
   Future<void> _restore() async {
     try {
-      final left = await readHush!.call();
+      final left = await readHush!.call().timeout(timing.providerTimeout);
       if (left > Duration.zero && left <= timing.dismissal) {
         final until = _now() + left;
         if (_hushedUntil == null || until > _hushedUntil!) _hushedUntil = until;
       }
-    } catch (_) {/* Optional preference; do not obstruct the diary. */}
+    } catch (_) {
+      /* Optional preference; do not obstruct the diary. */
+    }
   }
 
   final Duration Function() _now;
@@ -81,6 +85,13 @@ class FrogDirector {
     return () => s.elapsed;
   }
 
+  /// Explicit hush also governs the idle mascot, not just speech.
+  Future<Duration> remainingHush() async {
+    if (readHush != null) await (_restored ??= _restore());
+    final left = (_hushedUntil ?? Duration.zero) - _now();
+    return left > Duration.zero ? left : Duration.zero;
+  }
+
   bool eligible(FrogCue cue) {
     final at = _now(), last = _lastCue[cue];
     _shown.removeWhere((s) => at - s >= timing.window);
@@ -101,7 +112,8 @@ class FrogDirector {
     for (final rule in _modules) {
       List<FrogLine> lines;
       try {
-        lines = await rule.propose(event);
+        lines = await Future.sync(() => rule.propose(event))
+            .timeout(timing.providerTimeout);
       } catch (_) {
         if (!current()) return null;
         continue; // An optional feature must never break the diary.
@@ -122,9 +134,11 @@ class FrogDirector {
   void hush() {
     _hushedUntil = _now() + timing.dismissal;
     final persist = writeHush;
-    if (persist != null)
-      unawaited(Future.sync(() => persist(timing.dismissal))
-          .catchError((Object _) {}));
+    if (persist != null) {
+      unawaited(
+        Future.sync(() => persist(timing.dismissal)).catchError((Object _) {}),
+      );
+    }
   }
 
   FrogCapability? invitation(FrogLine line) => _capabilities[line.invite];

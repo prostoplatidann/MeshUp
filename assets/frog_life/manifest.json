@@ -1,0 +1,386 @@
+{
+  "schema_version": 1,
+  "canvas_px": [
+    704,
+    704
+  ],
+  "anchor_px": [
+    352,
+    616
+  ],
+  "coordinate_system": "top-left origin; x right, y down; anchor is bottom-center visible sprite, not a Flutter offset",
+  "paths_relative_to": "this manifest",
+  "scale_policy": "no source enlargement; device renderer preserves aspect ratio",
+  "animations": {
+    "jump": {
+      "loop": false,
+      "frames": [
+        {
+          "file": "jump/01.png",
+          "duration_ms": 180,
+          "content_bounds_px": [
+            134,
+            214,
+            571,
+            616
+          ]
+        },
+        {
+          "file": "jump/02.png",
+          "duration_ms": 120,
+          "content_bounds_px": [
+            121,
+            270,
+            584,
+            616
+          ]
+        },
+        {
+          "file": "jump/03.png",
+          "duration_ms": 240,
+          "content_bounds_px": [
+            134,
+            217,
+            571,
+            616
+          ]
+        },
+        {
+          "file": "jump/04.png",
+          "duration_ms": 160,
+          "content_bounds_px": [
+            118,
+            280,
+            587,
+            616
+          ]
+        }
+      ],
+      "source_batch": "jump",
+      "source_size_px": [
+        1254,
+        1254
+      ],
+      "source_sha256": "5d6ccd4e37e7ea8835de95d9f339f9253c23918f795d35585ede960090eae02a",
+      "notes": "Pose only; position/arc supplied by UI. 1 start, 2 crouch, 3 air, 4 land."
+    },
+    "rest": {
+      "loop": false,
+      "frames": [
+        {
+          "file": "rest/01.png",
+          "duration_ms": 220,
+          "content_bounds_px": [
+            122,
+            189,
+            582,
+            616
+          ]
+        },
+        {
+          "file": "rest/02.png",
+          "duration_ms": 220,
+          "content_bounds_px": [
+            109,
+            236,
+            596,
+            616
+          ]
+        },
+        {
+          "file": "rest/03.png",
+          "duration_ms": 900,
+          "content_bounds_px": [
+            99,
+            297,
+            606,
+            616
+          ]
+        },
+        {
+          "file": "rest/04.png",
+          "duration_ms": 500,
+          "content_bounds_px": [
+            97,
+            300,
+            607,
+            616
+          ]
+        }
+      ],
+      "source_batch": "rest",
+      "source_size_px": [
+        1254,
+        1254
+      ],
+      "source_sha256": "26f27f2f121e35530ceb9341acfbfae2ab7507bb46540b3245a567ceabeb51a4",
+      "notes": "Transition to relaxed position. Hold rest_hold afterward; reverse transition only if visual test passes."
+    },
+    "rest_hold": {
+      "loop": true,
+      "frames": [
+        {
+          "file": "rest/03.png",
+          "duration_ms": 3000,
+          "content_bounds_px": [
+            99,
+            297,
+            606,
+            616
+          ]
+        }
+      ],
+      "source_batch": "rest",
+      "source_size_px": [
+        1254,
+        1254
+      ],
+      "source_sha256": "26f27f2f121e35530ceb9341acfbfae2ab7507bb46540b3245a567ceabeb51a4"
+    },
+    "music": {
+      "loop": true,
+      "frames": [
+        {
+          "file": "music/01.png",
+          "duration_ms": 500,
+          "content_bounds_px": [
+            119,
+            166,
+            585,
+            616
+          ]
+        },
+        {
+          "file": "music/02.png",
+          "duration_ms": 420,
+          "content_bounds_px": [
+            106,
+            175,
+            598,
+            616
+          ]
+        },
+        {
+          "file": "music/03.png",
+          "duration_ms": 420,
+          "content_bounds_px": [
+            112,
+            161,
+            592,
+            616
+          ]
+        },
+        {
+          "file": "music/04.png",
+          "duration_ms": 500,
+          "content_bounds_px": [
+            110,
+            157,
+            595,
+            616
+          ]
+        }
+      ],
+      "source_batch": "music",
+      "source_size_px": [
+        1254,
+        1254
+      ],
+      "source_sha256": "cf8b90cffbfce289b41a718e5661d5f4fa31ec6a2567ff866665b6fbdc2c6c80"
+    },
+    "read": {
+      "loop": true,
+      "frames": [
+        {
+          "file": "read/01.png",
+          "duration_ms": 1500,
+          "content_bounds_px": [
+            103,
+            155,
+            602,
+            616
+          ]
+        },
+        {
+          "file": "read/02.png",
+          "duration_ms": 130,
+          "content_bounds_px": [
+            103,
+            155,
+            601,
+            616
+          ]
+        },
+        {
+          "file": "read/03.png",
+          "duration_ms": 450,
+          "content_bounds_px": [
+            101,
+            155,
+            603,
+            616
+          ]
+        },
+        {
+          "file": "read/04.png",
+          "duration_ms": 1500,
+          "content_bounds_px": [
+            103,
+            155,
+            601,
+            616
+          ]
+        }
+      ],
+      "source_batch": "reading",
+      "source_size_px": [
+        1254,
+        1254
+      ],
+      "source_sha256": "50f69b8d223e6b3a4c31030f981e98cbcb110653a9fc7337b65f496796314aec"
+    },
+    "idle": {
+      "loop": true,
+      "frames": [
+        {
+          "file": "idle/01.png",
+          "duration_ms": 1500,
+          "content_bounds_px": [
+            103,
+            185,
+            602,
+            616
+          ]
+        }
+      ],
+      "source_batch": "emotions",
+      "source_size_px": [
+        1254,
+        1254
+      ],
+      "source_sha256": "9fa5164d84fca277678833915d35d03a76e686821adb333a6eecdb4df604fbe1"
+    },
+    "happy": {
+      "loop": false,
+      "frames": [
+        {
+          "file": "happy/01.png",
+          "duration_ms": 900,
+          "content_bounds_px": [
+            102,
+            186,
+            603,
+            616
+          ]
+        }
+      ],
+      "source_batch": "emotions",
+      "source_size_px": [
+        1254,
+        1254
+      ],
+      "source_sha256": "9fa5164d84fca277678833915d35d03a76e686821adb333a6eecdb4df604fbe1"
+    },
+    "sad": {
+      "loop": false,
+      "frames": [
+        {
+          "file": "sad/01.png",
+          "duration_ms": 900,
+          "content_bounds_px": [
+            103,
+            185,
+            602,
+            616
+          ]
+        }
+      ],
+      "source_batch": "emotions",
+      "source_size_px": [
+        1254,
+        1254
+      ],
+      "source_sha256": "9fa5164d84fca277678833915d35d03a76e686821adb333a6eecdb4df604fbe1"
+    },
+    "surprised": {
+      "loop": false,
+      "frames": [
+        {
+          "file": "surprised/01.png",
+          "duration_ms": 900,
+          "content_bounds_px": [
+            111,
+            154,
+            594,
+            616
+          ]
+        }
+      ],
+      "source_batch": "emotions",
+      "source_size_px": [
+        1254,
+        1254
+      ],
+      "source_sha256": "9fa5164d84fca277678833915d35d03a76e686821adb333a6eecdb4df604fbe1"
+    },
+    "pixel_idle": {
+      "loop": true,
+      "frames": [
+        {
+          "file": "pixel_idle/01.png",
+          "duration_ms": 1100,
+          "content_bounds_px": [
+            100,
+            188,
+            604,
+            616
+          ]
+        },
+        {
+          "file": "pixel_idle/02.png",
+          "duration_ms": 900,
+          "content_bounds_px": [
+            102,
+            179,
+            603,
+            616
+          ]
+        },
+        {
+          "file": "pixel_idle/03.png",
+          "duration_ms": 150,
+          "content_bounds_px": [
+            97,
+            183,
+            607,
+            616
+          ]
+        },
+        {
+          "file": "pixel_idle/04.png",
+          "duration_ms": 950,
+          "content_bounds_px": [
+            96,
+            182,
+            608,
+            616
+          ]
+        }
+      ],
+      "source_batch": "pixel",
+      "source_size_px": [
+        1254,
+        1254
+      ],
+      "source_sha256": "19716f4f429316aa6faaa3082435a1c13626b6803cb98502f4deb6c44643ad11",
+      "notes": "Generated pixel-style illustration, not a verified native 48x48 fixed palette. Do not bilinearly resample if crisp pixel edges desired."
+    }
+  },
+  "aliases": {
+    "reading": "read"
+  },
+  "theme_fallback": {
+    "pixel": "pixel_idle"
+  },
+  "source_policy": "New generated 2x2 batches, native pixel crops, no old collage-derived frames."
+}
