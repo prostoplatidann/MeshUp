@@ -12,6 +12,8 @@ class FrogRoutes extends NavigatorObserver {
   Route<dynamic>? top;
   VoidCallback? changed;
   void Function(String)? action;
+  VoidCallback? afterLesson;
+  int _revision = 0;
   static const lesson = '/frog/lesson', olympiads = '/frog/olympiads';
   static const calendar = '/frog/calendar', reader = '/frog/reader';
   int _departing = 0;
@@ -30,6 +32,7 @@ class FrogRoutes extends NavigatorObserver {
       [lesson, olympiads].contains(top!.settings.name);
   @override
   void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    _revision++;
     top = topRoute;
     changed?.call();
   }
@@ -44,6 +47,18 @@ class FrogRoutes extends NavigatorObserver {
       route.completed.whenComplete(() {
         _departing--;
         changed?.call();
+        // Only a completed return from this real card to its own root can react.
+        if (route.settings.name == lesson &&
+            identical(top, previousRoute) &&
+            previousRoute?.settings.name == '/' &&
+            companionSurface == FrogSurface.diary) {
+          final generation = _revision;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (generation == _revision &&
+                identical(top, previousRoute) &&
+                companionSurface == FrogSurface.diary) afterLesson?.call();
+          });
+        }
       });
     }
     final event = switch (route.settings.name) {
@@ -92,7 +107,13 @@ class FrogScope extends InheritedWidget {
   /// Called from the original action, not a second hit region or pointer listener.
   static void act(BuildContext c, String id) {
     final s = c.getInheritedWidgetOfExactType<FrogScope>();
-    if (s?.targets.acceptsActions == true) s!.guide.action(id);
+    if (s?.targets.acceptsActions != true) return;
+    s!.guide.action(id);
+    if (id == 'calculator.open' &&
+        !s.guide.busy &&
+        s.canSpeak?.call(FrogSurface.diary) == true) {
+      s.board?.interaction(FrogPlace.grades, FrogCue.calculatorOpened);
+    }
   }
 
   @override

@@ -1,4 +1,5 @@
 import '../../features/frog_guide/target.dart';
+import '../../features/local_reader/reader.dart';
 import 'diary_guide.dart';
 import '../widgets/section_fade.dart';
 import '../studio/studio_pick.dart';
@@ -54,6 +55,13 @@ import 'settings_screen.dart';
         icon: Icons.school_outlined,
         selectedIcon: Icons.school_rounded,
       );
+    case NavTabId.reader:
+      return (
+        label: 'Читалка',
+        description: 'Русская классика, свои книги, закладки и чтение офлайн',
+        icon: Icons.auto_stories_outlined,
+        selectedIcon: Icons.auto_stories_rounded,
+      );
     case NavTabId.profile:
       return (
         label: 'Профиль',
@@ -99,12 +107,12 @@ class HomeShellState extends State<HomeShell> {
     AppDiagnostics.instance.recordTab(target);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ListenableBuilder(listenable: widget.ctrl,builder: (context,_)=>_buildScreenFor(target)),
+        builder: (_) => ListenableBuilder(listenable: widget.ctrl,builder: (context,_)=>_buildScreenFor(target,embedded:false)),
       ),
     );
   }
 
-  Widget _buildScreenFor(NavTabId id) {
+  Widget _buildScreenFor(NavTabId id, {bool embedded = true}) {
     final ctrl = widget.ctrl;
     switch (id) {
       case NavTabId.schedule:
@@ -144,6 +152,8 @@ class HomeShellState extends State<HomeShell> {
             ),
           ),
         );
+      case NavTabId.reader:
+        return LocalReaderLibrary(key: const ValueKey('tab_reader'), ctrl: ctrl, embedded: embedded);
       case NavTabId.profile:
         return SettingsScreen(
           key: const ValueKey('tab_profile'),
@@ -360,8 +370,8 @@ class HomeShellState extends State<HomeShell> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 4),
+                          padding: EdgeInsets.symmetric(
+                              horizontal: tabs.length > 5 ? 7 : 16, vertical: 4),
                           decoration: BoxDecoration(
                             color: selected ? indicator : Colors.transparent,
                             borderRadius: BorderRadius.circular(16),

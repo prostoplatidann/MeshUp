@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../../../core/models/frog_presence.dart';
 import '../../../state/app_controller.dart';
 import '../target.dart';
-import '../../local_reader/reader.dart';
+import 'preferences.dart';
 import 'actor.dart';
 import 'board.dart';
 import 'diary_signals.dart';
@@ -16,8 +15,6 @@ FrogSurface _surface(FrogPlace place) => switch (place) {
       FrogPlace.reader => FrogSurface.reader,
       _ => FrogSurface.diary
     };
-
-enum _Choice { pat, jump, rest, read, music, library, skin, hide, off }
 
 /// A passive, clear patch inside an existing toolbar, never a second pet. The
 /// shell owns the only rendered actor. Transparent space remains pass-through.
@@ -42,7 +39,7 @@ class FrogMomentLane extends StatefulWidget {
 class _PerchState extends State<FrogMomentLane> {
   late FrogDock site;
   FrogBoard? lastBoard;
-  bool active = false, menuOpen = false;
+  bool active = false;
   int revision = 0;
   bool get allowedNow {
     if (!mounted || !active) return false;
@@ -53,8 +50,15 @@ class _PerchState extends State<FrogMomentLane> {
         s?.canSpeak?.call(_surface(widget.place)) == true;
   }
 
-  FrogDock _newSite() =>
-      FrogDock(widget.place, () => allowedNow, () => unawaited(_open()));
+  FrogDock _newSite() => FrogDock(widget.place, () => allowedNow, () {
+        final board = lastBoard;
+        if (allowedNow &&
+            board != null &&
+            board.dock == site &&
+            board.visible) {
+          unawaited(showFrogPreferences(context, widget.ctrl));
+        }
+      });
   @override
   void initState() {
     super.initState();
@@ -77,108 +81,6 @@ class _PerchState extends State<FrogMomentLane> {
     revision++;
     lastBoard?.detach(site);
     super.dispose();
-  }
-
-  Future<void> _open() async {
-    final origin = site, board = lastBoard, ctrl = widget.ctrl;
-    if (menuOpen || !allowedNow || board == null || !board.visible) return;
-    menuOpen = true;
-    _Choice? pick;
-    ModalRoute<dynamic>? menuRoute;
-    try {
-      pick = await showModalBottomSheet<_Choice>(
-          context: context,
-          showDragHandle: true,
-          isScrollControlled: true,
-          builder: (sheet) {
-            menuRoute = ModalRoute.of(sheet);
-            final actions = <(_Choice, IconData, String)>[
-              (_Choice.pat, Icons.favorite_border_rounded, 'Погладить'),
-              (_Choice.jump, Icons.trending_up_rounded, 'Прыгнуть'),
-              (_Choice.rest, Icons.weekend_outlined, 'Отдохнуть'),
-              (_Choice.read, Icons.menu_book_outlined, 'Почитать на месте'),
-              (_Choice.music, Icons.headphones_outlined, 'Надеть наушники'),
-              if (widget.place != FrogPlace.reader)
-                (
-                  _Choice.library,
-                  Icons.local_library_outlined,
-                  'Открыть читалку'
-                ),
-              (
-                _Choice.skin,
-                Icons.texture_rounded,
-                ctrl.settings.frogLife.pixel
-                    ? 'Обычный облик'
-                    : 'Пиксельный облик'
-              ),
-              (_Choice.hide, Icons.snooze_rounded, 'Скрыть на 10 минут'),
-              (_Choice.off, Icons.visibility_off_outlined, 'Выключить лягушку')
-            ];
-            return SafeArea(
-                child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-                    child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Лягушка МЭШапа',
-                              style: Theme.of(sheet).textTheme.titleLarge),
-                          const SizedBox(height: 8),
-                          Wrap(spacing: 8, runSpacing: 4, children: [
-                            for (final (id, icon, label) in actions)
-                              ActionChip(
-                                  avatar: Icon(icon, size: 18),
-                                  label: Text(label),
-                                  onPressed: () => Navigator.pop(sheet, id))
-                          ]),
-                          const SizedBox(height: 6),
-                          Text('Наушники — только поза, без звука.',
-                              style: Theme.of(sheet).textTheme.bodySmall),
-                        ])));
-          });
-      await menuRoute?.completed;
-      if (pick == null || !mounted || site != origin || lastBoard != board)
-        return;
-      // The menu itself is a private modal. Revalidate only after its pop, never
-      // carry a manual action to another account, tab, or newly covering route.
-      for (var i = 0;
-          i < 3 && mounted && (board.dock != origin || !board.visible);
-          i++) {
-        WidgetsBinding.instance.scheduleFrame();
-        await WidgetsBinding.instance.endOfFrame;
-      }
-      if (!mounted ||
-          site != origin ||
-          board.dock != origin ||
-          !allowedNow ||
-          !board.visible) return;
-      switch (pick) {
-        case _Choice.off:
-          await ctrl.updateSettings(
-              ctrl.settings.copyWith(frogPresence: FrogPresence.off));
-        case _Choice.skin:
-          await ctrl.updateSettings(ctrl.settings.copyWith(
-              frogLife: ctrl.settings.frogLife
-                  .copyWith(pixel: !ctrl.settings.frogLife.pixel)));
-        case _Choice.hide:
-          board.hideForTenMinutes();
-        case _Choice.library:
-          if (widget.place != FrogPlace.reader)
-            await openLocalReader(context, ctrl);
-        case _Choice.pat:
-          board.manual(origin, FrogGesture.happy);
-        case _Choice.jump:
-          board.manual(origin, FrogGesture.hop);
-        case _Choice.rest:
-          board.manual(origin, FrogGesture.rest);
-        case _Choice.read:
-          board.manual(origin, FrogGesture.read);
-        case _Choice.music:
-          board.manual(origin, FrogGesture.music);
-      }
-    } finally {
-      menuOpen = false;
-    }
   }
 
   @override
@@ -221,13 +123,14 @@ class _PerchState extends State<FrogMomentLane> {
             return const SizedBox.shrink();
           }
           final prefs = scope.lifeOptions;
-          final obs = prefs.quiet
+          final obs = prefs.quiet || !board!.acceptsObservations
               ? null
               : widget.place == FrogPlace.reader
                   ? FrogObservation.reader(widget.chapterTick > 0
                       ? FrogCue.chapterCompleted
                       : FrogCue.readerOpened)
                   : readFrogObservation(widget.ctrl, widget.place,
+                      gradeReactions: prefs.gradeReactions,
                       calendarDate: widget.calendarDate,
                       calendarLoading: widget.calendarLoading,
                       calendarError: widget.calendarError);
@@ -253,6 +156,7 @@ class _PerchState extends State<FrogMomentLane> {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted && id == revision && allowedNow) {
                 board!.engage(site, dir!, obs, prefs, mq.accessibleNavigation,
+                    landscape: mq.orientation == Orientation.landscape,
                     pulse: widget.place == FrogPlace.reader
                         ? widget.chapterTick
                         : 0);
@@ -279,7 +183,7 @@ class FrogStage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
       listenable: board,
       builder: (ctx, _) {
-        final d = board.dock;
+        final d = board.dock, serial = board.performance;
         if (d == null || !board.visible) return const SizedBox.shrink();
         return Stack(fit: StackFit.expand, children: [
           Positioned(
@@ -295,10 +199,14 @@ class FrogStage extends StatelessWidget {
                           gesture: board.gesture,
                           pixel: board.options.pixel,
                           reduceMotion: board.options.reduceMotion ||
+                              board.options.quiet ||
                               MediaQuery.disableAnimationsOf(ctx) ||
                               MediaQuery.accessibleNavigationOf(ctx),
-                          performance: board.performance,
-                          onTap: d.openMenu)))),
+                          performance: serial,
+                          onPerformanceComplete: () =>
+                              board.completed(d, serial),
+                          onTap: () => board.greet(d),
+                          onLongPress: d.openSettings)))),
         ]);
       });
 }

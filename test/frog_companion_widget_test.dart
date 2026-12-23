@@ -191,6 +191,8 @@ void main() {
       (t) async {
     final f = _Fixture(t);
     await f.start(t);
+    f.update(() => f.model.offline = true);
+    await t.pump();
     final g = FrogScope.read(f.context)!;
     await g.manual('intro');
     await t.pump();
@@ -199,7 +201,7 @@ void main() {
     expect(find.byType(FrogScene), findsNothing);
     g.pause();
     await t.pump();
-    await f.wait(t);
+    await f.wait(t, 3600);
     expect(find.byType(FrogScene), findsOneWidget);
     f.update(() => f.ambient = false);
     await t.pump();

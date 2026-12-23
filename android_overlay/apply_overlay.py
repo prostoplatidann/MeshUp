@@ -220,7 +220,7 @@ def patch_manifest() -> None:
 
     paths = manifest_path.parent / "res" / "xml" / "meshup_updates.xml"
     paths.parent.mkdir(parents=True, exist_ok=True)
-    paths.write_text('<paths><cache-path name="updates" path="updates/" /><cache-path name="watch" path="watch/" /><cache-path name="pins" path="meshup_pins_v2/" /></paths>', encoding="utf-8")
+    paths.write_text('<paths><cache-path name="updates" path="updates/" /><cache-path name="watch" path="watch/" /><cache-path name="pins" path="meshup_pins_v2/" /><cache-path name="readerpreview" path="meshup_reader_preview/" /></paths>', encoding="utf-8")
     if ".UpdateFileProvider" not in text:
         provider = """
         <provider android:name="ru.meshup.meshup_app.UpdateFileProvider"
@@ -291,7 +291,7 @@ def patch_manifest() -> None:
 def install_kotlin_sources() -> None:
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "ru" / "meshup" / "meshup_app"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
-    for kt_file in ("MainActivity.kt", "LocalReaderBridge.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "WatchAutoJob.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt", "MiFitnessAccess.kt", "ShizukuShellService.kt"):
+    for kt_file in ("MainActivity.kt", "LocalReaderBridge.kt", "FrogMediaPresence.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "WatchAutoJob.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt", "MiFitnessAccess.kt", "ShizukuShellService.kt"):
         dst = kotlin_dir / kt_file
         shutil.copy2(OVERLAY_DIR / kt_file, dst)
         print("Installed", dst.relative_to(ROOT))

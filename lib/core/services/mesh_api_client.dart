@@ -589,6 +589,22 @@ class MeshApiClient {
       final idStr = _cleanNullable(ev['id']);
       final sourceIdStr = _cleanNullable(ev['source_id']);
 
+      // Fresh timetable comparisons require explicit PLAN and same-day wire
+      // timestamps; the normal UI still tolerates legacy fallback fields.
+      final explicitDateTime = RegExp(
+        r'^\d{4}-\d{2}-\d{2}[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:0\d|1[0-4]):?[0-5]\d)?$',
+      );
+      final explicitClock = RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$');
+      final explicitTimes =
+          (explicitDateTime.hasMatch(startIso) &&
+              explicitDateTime.hasMatch(finishIso) &&
+              startIso.substring(0, 10) == finishIso.substring(0, 10)) ||
+          (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(rawDate) &&
+              startIso.isEmpty && finishIso.isEmpty &&
+              explicitClock.hasMatch(startTime) && explicitClock.hasMatch(endTime));
+      final officialTimetableEvidence =
+          _cleanNullable(ev['source']) == 'PLAN' && explicitTimes;
+
       lessons.add(
         LessonItem(
           id: idStr.isNotEmpty ? idStr : sourceIdStr,
@@ -617,6 +633,7 @@ class MeshApiClient {
           hwCountLearn: countLearn,
           attachments: attachments,
           marks: marksList,
+          officialTimetableEvidence: officialTimetableEvidence,
         ),
       );
     }

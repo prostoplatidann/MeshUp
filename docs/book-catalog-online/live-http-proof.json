@@ -1,0 +1,30 @@
+[
+  {
+    "id": "search",
+    "status": 200,
+    "size": 1180,
+    "sha256": "d301eca9122d9c082af7e645f73d2c0fe1d2e66b6aa9038541fd6aa1bc00f4ef",
+    "url": "https://ru.wikisource.org/w/api.php?format=json&formatversion=2&action=query&list=search&srnamespace=0&srlimit=10&srprop=&sroffset=0&srsearch=%D0%9A%D0%B0%D0%BF%D0%B8%D1%82%D0%B0%D0%BD%D1%81%D0%BA%D0%B0%D1%8F+%D0%B4%D0%BE%D1%87%D0%BA%D0%B0+%D0%9F%D1%83%D1%88%D0%BA%D0%B8%D0%BD"
+  },
+  {
+    "id": "captain1978",
+    "status": 200,
+    "size": 503270,
+    "sha256": "fddf377e0a3c035f885525bedbc14c717dbce403946896e2262c6ce6f5f22ffe",
+    "url": "https://ru.wikisource.org/w/api.php?format=json&formatversion=2&action=parse&oldid=5811443&prop=text%7Crevid"
+  },
+  {
+    "id": "father",
+    "status": 200,
+    "size": 778296,
+    "sha256": "6d79f0a709cc1195a07f223cba8109685aea833e080a490251cd26c190a5fdd5",
+    "url": "https://ru.wikisource.org/w/api.php?format=json&formatversion=2&action=parse&oldid=5765400&prop=text%7Crevid"
+  },
+  {
+    "id": "kashtanka",
+    "status": 200,
+    "size": 91788,
+    "sha256": "b8b03f956a3cb86309bece83d6c5006d1da4eef302b896c532cd5cd275e5fe01",
+    "url": "https://ru.wikisource.org/w/api.php?format=json&formatversion=2&action=parse&oldid=5628147&prop=text%7Crevid"
+  }
+]

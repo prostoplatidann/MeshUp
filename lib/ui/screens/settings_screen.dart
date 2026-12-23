@@ -246,6 +246,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         );
         return;
+      case NavTabId.reader:
+        unawaited(openLocalReader(context, ctrl));
+        return;
       case NavTabId.profile:
         return;
     }
@@ -331,7 +334,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         if (DiaryGuide.sessionAvailable(ctrl))
           _MenuTile(icon:Icons.auto_stories_outlined,iconColor:cs.primary,title:'Читалка',
-            subtitle:'Свои книги на устройстве · TXT, EPUB, FB2',keywords:'читалка книги библиотека офлайн импорт открыть книгу текст',
+            subtitle:'Каталог русской классики · своя полка и файлы TXT, EPUB, FB2',keywords:'читалка книги библиотека офлайн импорт открыть книгу текст',
             onTap:()=>openLocalReader(context,ctrl)),
         if (DiaryGuide.available(ctrl))
           _MenuTile(
@@ -777,6 +780,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 (t) =>
                     t != NavTabId.profile &&
                     t != NavTabId.events &&
+                            t != NavTabId.reader &&
                     !s.navTabs.contains(t),
               )) ...[
             const _GroupCaption('СКРЫТЫЕ С ПАНЕЛИ РАЗДЕЛЫ'),
@@ -789,6 +793,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         (t) =>
                             t != NavTabId.profile &&
                             t != NavTabId.events &&
+                            t != NavTabId.reader &&
                             !s.navTabs.contains(t),
                       )
                       .indexed) ...[
@@ -813,6 +818,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   (t) =>
                       t != NavTabId.profile &&
                       t != NavTabId.events &&
+                            t != NavTabId.reader &&
                       !s.navTabs.contains(t),
                 )) ...[
               const _GroupCaption('СКРЫТЫЕ С ПАНЕЛИ РАЗДЕЛЫ'),
@@ -825,6 +831,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           (t) =>
                               t != NavTabId.profile &&
                               t != NavTabId.events &&
+                            t != NavTabId.reader &&
                               !s.navTabs.contains(t),
                         )
                         .indexed) ...[

@@ -11,6 +11,9 @@ class PinnedMaterial {
   final String originalFileName;
   final String url;
   final String localUri;
+
+  /// Local-only profile/student hash for explicitly pinned reader files.
+  final String readerOwnerHash;
   final String mimeType;
   final String sourceDateIso;
   final String teacherName;
@@ -24,6 +27,7 @@ class PinnedMaterial {
     this.originalFileName = '',
     this.url = '',
     this.localUri = '',
+    this.readerOwnerHash = '',
     this.mimeType = '',
     this.sourceDateIso = '',
     this.teacherName = '',
@@ -55,8 +59,10 @@ class PinnedMaterial {
     final lowerMime = mimeType.toLowerCase();
     if (lowerMime.contains('pdf')) return 'PDF';
     if (lowerMime.contains('word')) return 'DOC';
-    if (lowerMime.contains('sheet') || lowerMime.contains('excel')) return 'XLS';
-    if (lowerMime.contains('presentation') || lowerMime.contains('powerpoint')) {
+    if (lowerMime.contains('sheet') || lowerMime.contains('excel'))
+      return 'XLS';
+    if (lowerMime.contains('presentation') ||
+        lowerMime.contains('powerpoint')) {
       return 'PPT';
     }
     if (lowerMime.startsWith('image/')) return 'IMG';
@@ -69,7 +75,8 @@ class PinnedMaterial {
     var s = rawSubject.trim().toLowerCase().replaceAll('ё', 'е');
     // Remove trailing subgroup suffixes like "(1 гр.)", "(группа 2)", "[подгр. 1]"
     s = s.replaceAll(
-      RegExp(r'[\(\[]\s*(?:\d+\s*(?:гр|группа|подгр|подгруппа)\.?|(?:гр|группа|подгр|подгруппа)\.?\s*\d+)\s*[\)\]]$'),
+      RegExp(
+          r'[\(\[]\s*(?:\d+\s*(?:гр|группа|подгр|подгруппа)\.?|(?:гр|группа|подгр|подгруппа)\.?\s*\d+)\s*[\)\]]$'),
       '',
     );
     s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -101,6 +108,7 @@ class PinnedMaterial {
     String? title,
     String? url,
     String? localUri,
+    String? readerOwnerHash,
     String? mimeType,
   }) {
     return PinnedMaterial(
@@ -111,6 +119,7 @@ class PinnedMaterial {
       originalFileName: originalFileName,
       url: url ?? this.url,
       localUri: localUri ?? this.localUri,
+      readerOwnerHash: readerOwnerHash ?? this.readerOwnerHash,
       mimeType: mimeType ?? this.mimeType,
       sourceDateIso: sourceDateIso,
       teacherName: teacherName,
@@ -122,9 +131,15 @@ class PinnedMaterial {
   // backup keeps plain diary links only; the user can re-pin other originals.
   String get _portableUrl {
     final u = Uri.tryParse(url);
-    return u != null && u.scheme == 'https' && u.host == 'school.mos.ru' &&
-        u.port == 443 && u.userInfo.isEmpty && !u.hasQuery && !u.hasFragment
-        ? url : '';
+    return u != null &&
+            u.scheme == 'https' &&
+            u.host == 'school.mos.ru' &&
+            u.port == 443 &&
+            u.userInfo.isEmpty &&
+            !u.hasQuery &&
+            !u.hasFragment
+        ? url
+        : '';
   }
 
   Map<String, dynamic> toJson({bool includeLocalUri = true}) => {
@@ -135,6 +150,9 @@ class PinnedMaterial {
         'originalFileName': originalFileName,
         'url': includeLocalUri ? url : _portableUrl,
         if (includeLocalUri && localUri.isNotEmpty) 'localUri': localUri,
+        if (includeLocalUri &&
+            RegExp(r'^[0-9a-f]{64}$').hasMatch(readerOwnerHash))
+          'readerOwnerHash': readerOwnerHash,
         'mimeType': mimeType,
         'sourceDateIso': sourceDateIso,
         'teacherName': teacherName,
@@ -155,6 +173,10 @@ class PinnedMaterial {
     final rawLocal =
         allowLocalUri ? (json['localUri'] ?? '').toString().trim() : '';
     final safeLocal = rawLocal == privateCopy ? privateCopy : '';
+    final rawOwner =
+        allowLocalUri ? (json['readerOwnerHash'] ?? '').toString() : '';
+    final safeOwner =
+        RegExp(r'^[0-9a-f]{64}$').hasMatch(rawOwner) ? rawOwner : '';
     final rawDate = (json['sourceDateIso'] ?? '').toString().trim();
     final cleanDate =
         RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(rawDate) ? rawDate : '';
@@ -173,6 +195,7 @@ class PinnedMaterial {
           rawOrig.length > 180 ? rawOrig.substring(0, 180) : rawOrig,
       url: cleanUrl,
       localUri: safeLocal,
+      readerOwnerHash: safeOwner,
       mimeType: (json['mimeType'] ?? '').toString().trim(),
       sourceDateIso: cleanDate,
       teacherName: (json['teacherName'] ?? '').toString().trim(),

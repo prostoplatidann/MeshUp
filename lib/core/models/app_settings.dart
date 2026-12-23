@@ -187,6 +187,7 @@ enum NavTabId {
   events,
   school,
   profile,
+  reader,
 }
 
 /// Small decorative blocks have independent switches; hiding a badge does not

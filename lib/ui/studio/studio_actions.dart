@@ -38,7 +38,8 @@ List<StudioAction> rankedActions(BuildContext context,
         NavTabId.homeworks: 'Задания',
         NavTabId.schedule: 'Расписание',
         NavTabId.events: 'События',
-        NavTabId.profile: 'Профиль'
+        NavTabId.profile: 'Профиль',
+        NavTabId.reader: 'Читалка'
       }.entries)
         if (!area.startsWith('${entry.key.name}.') && area != entry.key.name)
           StudioAction('nav.${entry.key.name}', 'Перейти в «${entry.value}»',

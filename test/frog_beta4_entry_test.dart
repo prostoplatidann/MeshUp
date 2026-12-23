@@ -47,8 +47,15 @@ void main() {
         .copyWith(pixel: true, quiet: true, reduceMotion: true, speech: false);
     final stored =
         AppSettings(frogLife: opts, frogPresence: FrogPresence.off).toJson();
-    expect(stored['frogLife'],
-        {'pixel': true, 'quiet': true, 'reduceMotion': true, 'speech': false});
+    expect(stored['frogLife'], {
+      'pixel': true,
+      'quiet': true,
+      'reduceMotion': true,
+      'speech': false,
+      'gradeReactions': true,
+      'mediaReactions': false,
+      'lively': true
+    });
     final loaded = AppSettings.fromJson(stored);
     expect(loaded.frogLife, opts);
     expect(loaded.frogPresence, FrogPresence.off);
@@ -101,6 +108,21 @@ void main() {
     expect(find.byType(FrogScene), findsOneWidget);
     expect(t.widget<FrogScene>(find.byType(FrogScene)).line.text,
         isNot(contains('fixture-')));
+    // Withdraw grade reactions even while a real mark is being displayed.
+    refresh(() => options = options.copyWith(gradeReactions: false));
+    await t.pump();
+    await t.pump();
+    expect(find.byType(FrogScene), findsNothing);
+    ctrl.mark('fixture-while-off', 2, DateTime.now().toUtc());
+    await t.pump();
+    await t.pump(const Duration(seconds: 3));
+    await t.pump();
+    expect(find.byType(FrogScene), findsNothing);
+    refresh(() => options = options.copyWith(gradeReactions: true));
+    await t.pump();
+    await t.pump(const Duration(seconds: 3));
+    expect(find.byType(FrogScene), findsNothing,
+        reason: 'enabling establishes a fresh baseline without replay');
     refresh(() => options = options.copyWith(
         quiet: true, pixel: true, reduceMotion: true, speech: false));
     await t.pump();

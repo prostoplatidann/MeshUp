@@ -55,8 +55,8 @@ class NavigationCustomizationPage extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: activeTabs.length > 5 ? 5 : 12,
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
@@ -124,7 +124,7 @@ class NavigationCustomizationPage extends StatelessWidget {
                         ),
                       ),
                       _SelectChip(
-                        label: 'Все 6 вкладок',
+                        label: 'Все ${NavTabId.values.length} вкладок',
                         selected: _sameList(activeTabs, NavTabId.values),
                         onTap: () => ctrl.applyNavPreset(NavTabId.values),
                       ),

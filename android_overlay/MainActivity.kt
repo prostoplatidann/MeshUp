@@ -87,6 +87,10 @@ class MainActivity : FlutterFragmentActivity() {
         internal fun watchSession(context: Context): String? =
             readEntry(context, SESSION_KEY_ALIAS, VAULT_PREFS, VAULT_SESSION_KEY)
 
+        // An unreadable or malformed encrypted entry is NOT an empty vault.
+        internal fun readerDemoVaultEmpty(context: Context): Boolean =
+            !context.getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE).contains(VAULT_SESSION_KEY)
+
         private fun readEntry(applicationContext: Context,
             keyAlias: String,
             prefsName: String,
@@ -173,6 +177,7 @@ class MainActivity : FlutterFragmentActivity() {
         WatchAutoJob.register(this, flutterEngine)
         NotificationReceiver.ensureChannel(applicationContext)
         localReader.register(flutterEngine)
+        FrogMediaPresence.register(this, flutterEngine)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -194,6 +199,7 @@ class MainActivity : FlutterFragmentActivity() {
                 // ---------------- SESSION KEYSTORE VAULT ----------------
                 "saveSecureSession" -> {
                     val payload = call.argument<String>("payload") ?: ""
+                    localReader.onSessionChanging(payload)
                     try {
                         WatchAutoJob.accountChanged(this, payload)
                         // Revoke the previous owner even if the vault write subsequently fails.
@@ -229,6 +235,7 @@ class MainActivity : FlutterFragmentActivity() {
 
                 "watchStopSharing" -> { WatchSyncBridge.stopSharing(); result.success(true) }
                 "deleteSecureSession" -> {
+                    localReader.revokeAttachmentAccess()
                     WatchSyncBridge.session(null)
                     WatchAutoJob.disable(this)
                     try {
@@ -680,6 +687,7 @@ class MainActivity : FlutterFragmentActivity() {
     @Deprecated("Deprecated in Java")
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         localReader.dispose()
+        FrogMediaPresence.unregister(flutterEngine)
         diagnostics?.dispose()
         diagnostics = null
         super.cleanUpFlutterEngine(flutterEngine)

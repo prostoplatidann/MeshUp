@@ -1,0 +1,6 @@
+# These curated UTF-8 bytes have verified SHA-256 values in the reader.
+# Keep the signed app and developer checkouts identical on Windows and Unix.
+assets/books/*.txt text eol=lf
+assets/books/catalog.json text eol=lf
+assets/frog_life/manifest.json text eol=lf
+test/fixtures/online_*.txt text eol=lf

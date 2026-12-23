@@ -1,41 +1,65 @@
-/// A local app preference, not an account, analytics or notification setting.
+/// Device-local, independent from the school account or analytics.
 enum FrogPresence {
-  companion('Иногда рядом', 'Короткие появления и знакомство с приложением'),
+  companion(
+      'Иногда рядом', 'Лягушка сама выбирает занятия в открытом дневнике'),
   guideOnly('Только знакомство', 'Без контекстных появлений в дневнике'),
   off('Выключена', 'Без лягушки, анимаций и предложений знакомства');
 
   const FrogPresence(this.label, this.hint);
   final String label, hint;
-
   static FrogPresence decode(Object? raw) {
-    if (raw == null) return companion; // Upgrade from beta.2.
+    if (raw == null) return companion;
     for (final item in values) {
       if (item.name == raw) return item;
     }
-    return off; // Unknown future values must not accidentally turn it on.
+    return off;
   }
 }
 
-/// Device-local visual preferences. No books, marks, identity or history.
+/// Preferences only. No account data, media playback history or diary records.
 class FrogLifeOptions {
-  const FrogLifeOptions(
-      {this.speech = true,
-      this.reduceMotion = false,
-      this.quiet = false,
-      this.pixel = false});
-  final bool speech, reduceMotion, quiet, pixel;
-  FrogLifeOptions copyWith(
-          {bool? speech, bool? reduceMotion, bool? quiet, bool? pixel}) =>
+  const FrogLifeOptions({
+    this.speech = true,
+    this.reduceMotion = false,
+    this.quiet = false,
+    this.pixel = false,
+    this.gradeReactions = true,
+    this.mediaReactions = false,
+    this.lively = true,
+  });
+  final bool speech,
+      reduceMotion,
+      quiet,
+      pixel,
+      gradeReactions,
+      mediaReactions,
+      lively;
+  FrogLifeOptions copyWith({
+    bool? speech,
+    bool? reduceMotion,
+    bool? quiet,
+    bool? pixel,
+    bool? gradeReactions,
+    bool? mediaReactions,
+    bool? lively,
+  }) =>
       FrogLifeOptions(
-          speech: speech ?? this.speech,
-          reduceMotion: reduceMotion ?? this.reduceMotion,
-          quiet: quiet ?? this.quiet,
-          pixel: pixel ?? this.pixel);
+        speech: speech ?? this.speech,
+        reduceMotion: reduceMotion ?? this.reduceMotion,
+        quiet: quiet ?? this.quiet,
+        pixel: pixel ?? this.pixel,
+        gradeReactions: gradeReactions ?? this.gradeReactions,
+        mediaReactions: mediaReactions ?? this.mediaReactions,
+        lively: lively ?? this.lively,
+      );
   Map<String, bool> toJson() => {
         'speech': speech,
         'reduceMotion': reduceMotion,
         'quiet': quiet,
-        'pixel': pixel
+        'pixel': pixel,
+        'gradeReactions': gradeReactions,
+        'mediaReactions': mediaReactions,
+        'lively': lively,
       };
   static FrogLifeOptions decode(Object? value) {
     if (value is! Map) return const FrogLifeOptions();
@@ -43,7 +67,11 @@ class FrogLifeOptions {
         speech: value['speech'] != false,
         reduceMotion: value['reduceMotion'] == true,
         quiet: value['quiet'] == true,
-        pixel: value['pixel'] == true);
+        pixel: value['pixel'] == true,
+        gradeReactions: value['gradeReactions'] != false,
+        // Never enable a system playback check on an upgrade or malformed value.
+        mediaReactions: value['mediaReactions'] == true,
+        lively: value['lively'] != false);
   }
 
   @override
@@ -52,7 +80,11 @@ class FrogLifeOptions {
       speech == other.speech &&
       reduceMotion == other.reduceMotion &&
       quiet == other.quiet &&
-      pixel == other.pixel;
+      pixel == other.pixel &&
+      gradeReactions == other.gradeReactions &&
+      mediaReactions == other.mediaReactions &&
+      lively == other.lively;
   @override
-  int get hashCode => Object.hash(speech, reduceMotion, quiet, pixel);
+  int get hashCode => Object.hash(speech, reduceMotion, quiet, pixel,
+      gradeReactions, mediaReactions, lively);
 }

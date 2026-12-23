@@ -22,11 +22,12 @@ class FrogTiming {
   Duration get slowDwell => const Duration(milliseconds: 3500);
   Duration get visible => const Duration(seconds: 9);
   Duration get providerTimeout => const Duration(milliseconds: 900);
-  Duration get gap => const Duration(seconds: 55);
-  Duration get sameCue => const Duration(minutes: 8);
+  Duration get gap => const Duration(seconds: 90);
+  Duration get sameCue => const Duration(minutes: 12);
+  Duration get gradeGap => const Duration(minutes: 4);
   Duration get window => const Duration(minutes: 10);
   Duration get dismissal => const Duration(minutes: 10);
-  int get limit => 3;
+  int get limit => 2;
 }
 
 /// Ephemeral arbitration for ONE account/demo host. No stream subscriptions,
@@ -40,10 +41,10 @@ class FrogDirector {
     this.writeHush,
     Duration Function()? now,
     Random? random,
-  })  : _modules = List.unmodifiable(modules),
-        _capabilities = Map.unmodifiable(capabilities),
-        _now = now ?? _monotonic(),
-        _random = random ?? Random();
+  }) : _modules = List.unmodifiable(modules),
+       _capabilities = Map.unmodifiable(capabilities),
+       _now = now ?? _monotonic(),
+       _random = random ?? Random();
   final List<FrogBehavior> _modules;
   final Map<String, FrogCapability> _capabilities;
   final FrogTiming timing;
@@ -79,7 +80,7 @@ class FrogDirector {
 
   final _lastCue = <FrogCue, Duration>{};
   final _cursor = <FrogCue, int>{};
-  Duration? _hushedUntil;
+  Duration? _hushedUntil, _lastGrade;
   static Duration Function() _monotonic() {
     final s = Stopwatch()..start();
     return () => s.elapsed;
@@ -98,7 +99,10 @@ class FrogDirector {
     return (_hushedUntil == null || at >= _hushedUntil!) &&
         _shown.length < timing.limit &&
         (_shown.isEmpty || at - _shown.last >= timing.gap) &&
-        (last == null || at - last >= timing.sameCue);
+        (last == null || at - last >= timing.sameCue) &&
+        (!cue.isGradeReaction ||
+            _lastGrade == null ||
+            at - _lastGrade! >= timing.gradeGap);
   }
 
   /// Re-check the screen, lifecycle, guide and cooldown after EVERY async reply.
@@ -126,6 +130,7 @@ class FrogDirector {
       final at = _now();
       _shown.add(at);
       _lastCue[event.cue] = at;
+      if (event.cue.isGradeReaction) _lastGrade = at;
       return lines[i];
     }
     return null;

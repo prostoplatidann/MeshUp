@@ -1,4 +1,5 @@
 import '../../../core/models/mesh_models.dart';
+import '../../../core/models/schedule_freshness.dart';
 import '../../../core/models/native_section.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../state/app_controller.dart';
@@ -16,6 +17,7 @@ class FrogObservation {
     this._owner,
     this._marks,
     this._at,
+    this._schedule,
   ]);
 
   factory FrogObservation.reader(FrogCue cue) {
@@ -30,13 +32,15 @@ class FrogObservation {
   final int? _owner;
   final Map<int, _MarkClue>? _marks;
   final DateTime? _at;
+  final ScheduleFreshStamp? _schedule;
 
   @override
   bool operator ==(Object other) {
     if (other is! FrogObservation ||
         other.event != event ||
         other.markCount != markCount ||
-        other._owner != _owner) {
+        other._owner != _owner ||
+        other._schedule != _schedule) {
       return false;
     }
     final a = _marks, b = other._marks;
@@ -49,6 +53,7 @@ class FrogObservation {
         event,
         markCount,
         _owner,
+        _schedule,
         _marks == null
             ? null
             : Object.hashAllUnordered(
@@ -127,10 +132,12 @@ FrogObservation _grades(AppController ctrl, DateTime observedAt) {
   );
   bool valid = true;
   for (final s in subjectRows) {
-    final active = s.periods.where((p) =>
-        _validDay(p.startIso) &&
-        _validDay(p.endIso) &&
-        p.containsDate(observedAt));
+    final active = s.periods.where(
+      (p) =>
+          _validDay(p.startIso) &&
+          _validDay(p.endIso) &&
+          p.containsDate(observedAt),
+    );
     final activePeriod = active.length == 1 ? active.single : null;
     void add(MarkItem m, bool relevant) {
       if (m.isVirtual || !valid) return;
@@ -237,10 +244,23 @@ FrogObservation readFrogObservation(
   bool calendarError = false,
   DateTime? now,
   FrogCue readerCue = FrogCue.readerOpened,
+  bool gradeReactions = true,
 }) {
   if (place == FrogPlace.reader) return FrogObservation.reader(readerCue);
-  FrogObservation obs(FrogCue cue) =>
-      FrogObservation._((place: place, cue: cue), null);
+  FrogObservation obs(FrogCue cue) => FrogObservation._(
+      (place: place, cue: cue),
+      null,
+      null,
+      null,
+      null,
+      place == FrogPlace.schedule
+          ? ctrl.freshScheduleStamp(ctrl.selectedDate)
+          : null);
+  // Opt-out always invalidates a grade baseline, including while loading.
+  // Never reach ctrl.subjects or other grade data before this guard.
+  if (place == FrogPlace.grades && !gradeReactions) {
+    return obs(FrogCue.grades);
+  }
   final schedule = place == FrogPlace.schedule,
       calendar = place == FrogPlace.calendar;
   final observedAt = now ?? DateTime.now();
@@ -303,8 +323,14 @@ class FrogEventTracker {
   DateTime? _lastAt;
   Set<int> _previous = {};
   final Set<int> _seen = {};
+  ScheduleFreshStamp? _schedulePrevious;
 
   void reset() {
+    _schedulePrevious = null;
+    _resetGrades();
+  }
+
+  void _resetGrades() {
     _owner = null;
     _lastAt = null;
     _previous.clear();
@@ -313,6 +339,31 @@ class FrogEventTracker {
 
   FrogEvent observe(FrogObservation snapshot) {
     final e = snapshot.event;
+    if (e.place == FrogPlace.schedule) {
+      _resetGrades();
+      final stamp = snapshot._schedule, previous = _schedulePrevious;
+      final same = stamp != null &&
+          previous != null &&
+          stamp.epoch == previous.epoch &&
+          stamp.dayToken == previous.dayToken;
+      if (e.cue == FrogCue.waiting) {
+        if (!same) _schedulePrevious = null;
+        return e;
+      }
+      if (e.cue == FrogCue.unavailable || stamp == null) {
+        _schedulePrevious = null;
+        return e;
+      }
+      _schedulePrevious = stamp;
+      if (same &&
+          stamp.changed &&
+          stamp.revision != previous.revision &&
+          stamp.previousRevision == previous.revision) {
+        return (place: FrogPlace.schedule, cue: FrogCue.scheduleChanged);
+      }
+      return e;
+    }
+    _schedulePrevious = null;
     if (e.place == FrogPlace.grades && e.cue == FrogCue.waiting) return e;
     final marks = snapshot._marks, at = snapshot._at;
     if (marks == null ||

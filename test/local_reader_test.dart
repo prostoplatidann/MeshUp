@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -5,8 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meshup_app/core/models/auth_session.dart';
+import 'package:meshup_app/core/models/app_settings.dart';
+import 'package:meshup_app/ui/studio/tab_destinations.dart';
 import 'package:meshup_app/core/services/settings_service.dart';
 import 'package:meshup_app/features/local_reader/reader.dart';
+import 'package:meshup_app/features/frog_guide/target.dart';
 import 'package:meshup_app/features/local_reader/reader_model.dart';
 import 'package:meshup_app/features/local_reader/reader_store.dart';
 import 'package:meshup_app/state/app_controller.dart';
@@ -38,10 +42,35 @@ class FixtureController extends AppController {
       personGuid: 'local-fixture');
   @override
   AuthSession? get session => fixture;
+  bool fixtureLocked = false;
+  @override
+  bool get isAppLocked => fixtureLocked;
+  void setLocked(bool locked) {
+    fixtureLocked = locked;
+    notifyListeners();
+  }
+
+  bool readerTabEnabled = false;
+  @override
+  List<NavTabId> get activeNavTabs => readerTabEnabled
+      ? [...super.activeNavTabs, NavTabId.reader]
+      : super.activeNavTabs;
   void changeAccount() {
     fixture = fixture!.copyWith(studentId: 3, personGuid: 'second-fixture');
     notifyListeners();
   }
+}
+
+Future<void> tapAndWaitForAsset(
+    WidgetTester tester, Finder trigger, Finder completed) async {
+  await tester.runAsync(() async {
+    await tester.tap(trigger);
+    for (var i = 0; i < 100 && completed.evaluate().isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await tester.pump();
+    }
+  });
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -122,11 +151,18 @@ void main() {
     await tester.tap(find.text('Читать'));
     await tester.pumpAndSettle();
     expect(calls.map((c) => c.method), ['load']);
-    expect(find.text('Пример.epub'), findsOneWidget);
-    await tester.tap(find.text('Выбрать файл TXT / EPUB / FB2'));
+    await tester.ensureVisible(find.text('Моя полка · 1'));
+    await tester.tap(find.text('Моя полка · 1'));
+    await tester.pumpAndSettle();
+    final import = find.text('Выбрать файл TXT / EPUB / FB2');
+    await tester.ensureVisible(import);
+    await tester.tap(import);
     await tester.pumpAndSettle();
     expect(calls.map((c) => c.method), ['load', 'pick']);
-    await tester.tap(find.text('Пример.epub'));
+    // Header and shelf card can show the same title; open the actual card.
+    final bookTile = find.text('Пример.epub').last;
+    await tester.ensureVisible(bookTile);
+    await tester.tap(bookTile);
     await tester.pumpAndSettle();
     expect(find.textContaining('Синтетический текст.'), findsOneWidget);
     await tester.tap(find.byTooltip('Закладка'));
@@ -186,8 +222,13 @@ void main() {
     await tester.tap(find.text('Читать'));
     await tester.pumpAndSettle();
     expect(picks, 0);
+    await tester.ensureVisible(find.text('Моя полка · 0'));
+    await tester.tap(find.text('Моя полка · 0'));
+    await tester.pumpAndSettle();
+    final import = find.text('Выбрать файл TXT / EPUB / FB2');
+    await tester.ensureVisible(import);
     await tester.runAsync(() async {
-      await tester.tap(find.text('Выбрать файл TXT / EPUB / FB2'));
+      await tester.tap(import);
       for (var i = 0; i < 100 && payload == null; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
@@ -195,12 +236,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(picks, 1);
     expect(ReaderShelf.decode(payload).books.single.name, 'Локальный.txt');
-    await tester.tap(find.byTooltip('Удалить книгу'));
+    final actions = find.byTooltip('Действия с книгой');
+    await tester.ensureVisible(actions);
+    await tester.tap(actions);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Удалить с полки'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Удалить'));
     await tester.pumpAndSettle();
     expect(ReaderShelf.decode(payload).books, isEmpty);
-    expect(find.text('На полке пока нет книг'), findsOneWidget);
+    expect(find.text('Полка ждёт первую книгу'), findsOneWidget);
   });
 
   test(
@@ -258,5 +303,366 @@ void main() {
     expect((await b.load()).books, isEmpty);
     await ReaderStore.eraseAccount();
     expect(owners, isEmpty);
+  });
+  testWidgets('Only one owner library instance may load and write a shelf',
+      (tester) async {
+    final ctrl = FixtureController();
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(reader, (call) async {
+      calls.add(call);
+      if (call.method == 'load') return ReaderShelf().encode();
+      return true;
+    });
+    addTearDown(ctrl.dispose);
+    addTearDown(() => messenger.setMockMethodCallHandler(reader, null));
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Row(children: [
+      Expanded(child: LocalReaderLibrary(ctrl: ctrl, embedded: true)),
+      Expanded(child: LocalReaderLibrary(ctrl: ctrl, embedded: true))
+    ]))));
+    await tester.pumpAndSettle();
+    expect(calls.map((c) => c.method), ['load']);
+    expect(find.text('Полка уже открыта во вкладке книг'), findsOneWidget);
+  });
+
+  test('Catalog edition identity stays with an explicit shelf entry', () {
+    final parsed = parseReaderFile(txt('Нейтральное издание'));
+    final book = ReaderBook(parsed.name, parsed.chapters,
+        catalogEditionId: 'edition.demo-1');
+    final restored =
+        ReaderShelf.decode(ReaderShelf(books: [book]).encode()).books.single;
+    expect(restored.catalogEditionId, 'edition.demo-1');
+    final ordinary =
+        ReaderShelf.decode(ReaderShelf(books: [parsed]).encode()).books.single;
+    expect(ordinary.catalogEditionId, isNull);
+  });
+  testWidgets(
+      'Active optional reader tab is selected rather than opening a second library route',
+      (tester) async {
+    final ctrl = FixtureController()..readerTabEnabled = true;
+    final destinations = <NavTabId>[];
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(reader, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(ctrl.dispose);
+    addTearDown(() => messenger.setMockMethodCallHandler(reader, null));
+    await tester.pumpWidget(TabDestinations(
+        open: destinations.add,
+        child: MaterialApp(
+            home: Builder(
+                builder: (context) => Scaffold(
+                    body: TextButton(
+                        onPressed: () => openLocalReader(context, ctrl),
+                        child: const Text('Открыть читалку')))))));
+    await tester.tap(find.text('Открыть читалку'));
+    await tester.pumpAndSettle();
+    expect(destinations, [NavTabId.reader]);
+    expect(calls, isEmpty);
+    expect(find.text('Открыть читалку'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Actual local catalogue reader returns to detail, saves only on explicit shelf action, resumes progress',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final ctrl = FixtureController();
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(reader, (call) async {
+      calls.add(call);
+      if (call.method == 'load') return ReaderShelf().encode();
+      return true;
+    });
+    addTearDown(ctrl.dispose);
+    addTearDown(() => messenger.setMockMethodCallHandler(reader, null));
+    await tester.pumpWidget(MaterialApp(home: LocalReaderLibrary(ctrl: ctrl)));
+    await tester.pumpAndSettle();
+    final input = find.byKey(const ValueKey('catalog_search'));
+    await tester.ensureVisible(input);
+    await tester.enterText(input, 'парус');
+    await tester.pumpAndSettle();
+    final edition = find.text('Парус').last;
+    await tester.ensureVisible(edition);
+    await tester.tap(edition);
+    await tester.pumpAndSettle();
+    final read = find.widgetWithText(FilledButton, 'Читать');
+    await tester.ensureVisible(read);
+    await tapAndWaitForAsset(tester, read, find.textContaining('Белеет парус'));
+    expect(find.textContaining('Белеет парус'), findsOneWidget);
+    expect(
+        find.text('Временное чтение · не сохранено на полку'), findsOneWidget);
+    await tester.tap(find.byTooltip('Закладка'));
+    await tester.pumpAndSettle();
+    expect(calls.map((c) => c.method), ['load']);
+    await tester.pageBack();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    await tester.pumpAndSettle();
+    final add = find.widgetWithText(OutlinedButton, 'На мою полку');
+    await tester.ensureVisible(add);
+    expect(tester.widget<OutlinedButton>(add).onPressed, isNotNull);
+    await tapAndWaitForAsset(tester, add, find.text('Уже на полке'));
+    expect(calls.map((c) => c.method), ['load', 'save']);
+    expect(find.text('Уже на полке'), findsOneWidget);
+    final savedShelf =
+        ReaderShelf.decode(calls.last.arguments['payload'] as String);
+    expect(savedShelf.lastReadIndex, isNull);
+    final saved = savedShelf.books.single;
+    expect(saved.catalogEditionId, 'parus-5148434');
+    expect(saved.bookmarks, isEmpty);
+    final resume = find.widgetWithText(FilledButton, 'Продолжить чтение');
+    await tester.ensureVisible(resume);
+    await tester.tap(resume);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Белеет парус'), findsOneWidget);
+    expect(find.text('Временное чтение · не сохранено на полку'), findsNothing);
+    await tester.tap(find.byTooltip('Закладка'));
+    await tester.pumpAndSettle();
+    final updatedShelf =
+        ReaderShelf.decode(calls.last.arguments['payload'] as String);
+    expect(updatedShelf.lastReadIndex, 0);
+    final updated = updatedShelf.books.single;
+    expect(updated.catalogEditionId, saved.catalogEditionId);
+    expect(updated.bookmarks, {'0:0'});
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Уже на полке'), findsOneWidget);
+  });
+  test(
+      'Old shelves migrate with no invented reading history; invalid pointer is discarded',
+      () {
+    final book = parseReaderFile(txt('Нейтральное содержание'));
+    final old = jsonEncode({
+      'books': [book.toJson()],
+      'theme': 0,
+      'scale': 1
+    });
+    final restored = ReaderShelf.decode(old);
+    expect(restored.books.length, 1);
+    expect(restored.lastReadIndex, isNull);
+    expect(restored.continueBook, isNull);
+    final invalid = ReaderShelf.decode(jsonEncode({
+      'books': [book.toJson()],
+      'theme': 0,
+      'scale': 1,
+      'lastReadIndex': 8
+    }));
+    expect(invalid.books.length, 1);
+    expect(invalid.continueBook, isNull);
+  });
+
+  testWidgets(
+      'Last-read tracks actual saved opens, survives JSON, adjusts index on deletion and restores on failed deletion',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final ctrl = FixtureController();
+    final first = parseReaderFile({
+      'name': 'Первый.txt',
+      'bytes': bytes('Первое нейтральное содержание')
+    });
+    final second = parseReaderFile({
+      'name': 'Второй.txt',
+      'bytes': bytes('Второе нейтральное содержание')
+    });
+    var stored = ReaderShelf(books: [first, second]).encode();
+    var failNextSave = false;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(reader, (call) async {
+      calls.add(call);
+      if (call.method == 'load') return stored;
+      if (call.method == 'save') {
+        if (failNextSave) {
+          failNextSave = false;
+          return false;
+        }
+        stored = call.arguments['payload'] as String;
+        return true;
+      }
+      return null;
+    });
+    addTearDown(ctrl.dispose);
+    addTearDown(() => messenger.setMockMethodCallHandler(reader, null));
+    await tester.pumpWidget(MaterialApp(home: LocalReaderLibrary(ctrl: ctrl)));
+    await tester.pumpAndSettle();
+    expect(ReaderShelf.decode(stored).continueBook, isNull);
+    await tester.ensureVisible(find.text('Моя полка · 2'));
+    await tester.tap(find.text('Моя полка · 2'));
+    await tester.pumpAndSettle();
+    final firstTile = find.text('Первый.txt').last;
+    await tester.ensureVisible(firstTile);
+    await tester.tap(firstTile);
+    await tester.pumpAndSettle();
+    expect(
+        find.textContaining('Первое нейтральное содержание'), findsOneWidget);
+    expect(ReaderShelf.decode(stored).continueBook?.name, 'Первый.txt');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final secondTile = find.text('Второй.txt').last;
+    await tester.ensureVisible(secondTile);
+    await tester.tap(secondTile);
+    await tester.pumpAndSettle();
+    expect(
+        find.textContaining('Второе нейтральное содержание'), findsOneWidget);
+    expect(ReaderShelf.decode(stored).lastReadIndex, 1);
+    expect(ReaderShelf.decode(stored).continueBook?.name, 'Второй.txt');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Продолжить чтение'), findsOneWidget);
+    final continueButton = find.widgetWithText(FilledButton, 'Продолжить');
+    await tester.ensureVisible(continueButton);
+    await tester.tap(continueButton);
+    await tester.pumpAndSettle();
+    expect(
+        find.textContaining('Второе нейтральное содержание'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    Future<void> deleteFirst() async {
+      final action = find.byTooltip('Действия с книгой').first;
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Удалить с полки'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Удалить'));
+      await tester.pumpAndSettle();
+    }
+
+    failNextSave = true;
+    await deleteFirst();
+    expect(ReaderShelf.decode(stored).books.length, 2);
+    expect(ReaderShelf.decode(stored).lastReadIndex, 1);
+    await deleteFirst();
+    expect(ReaderShelf.decode(stored).books.length, 1);
+    expect(ReaderShelf.decode(stored).lastReadIndex, 0);
+    expect(ReaderShelf.decode(stored).continueBook?.name, 'Второй.txt');
+    await deleteFirst();
+    expect(ReaderShelf.decode(stored).books, isEmpty);
+    expect(ReaderShelf.decode(stored).lastReadIndex, isNull);
+  });
+  testWidgets(
+      'Unvisited hidden reader tab and PIN lock never load shelf; first visible unlocked visit loads exactly once',
+      (tester) async {
+    final ctrl = FixtureController();
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(reader, (call) async {
+      calls.add(call);
+      return call.method == 'load' ? ReaderShelf().encode() : true;
+    });
+    addTearDown(ctrl.dispose);
+    addTearDown(() => messenger.setMockMethodCallHandler(reader, null));
+    late StateSetter refresh;
+    var visible = false;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: StatefulBuilder(builder: (context, setState) {
+      refresh = setState;
+      return FrogArea(
+          visible: visible,
+          child: LocalReaderLibrary(ctrl: ctrl, embedded: true));
+    }))));
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty);
+    ctrl.setLocked(true);
+    refresh(() => visible = true);
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty);
+    ctrl.setLocked(false);
+    await tester.pumpAndSettle();
+    expect(calls.map((c) => c.method), ['load']);
+    refresh(() => visible = false);
+    await tester.pumpAndSettle();
+    refresh(() => visible = true);
+    await tester.pumpAndSettle();
+    expect(calls.map((c) => c.method), ['load']);
+  });
+
+  testWidgets(
+      'Late shelf result from before PIN lock cannot insert after quick unlock',
+      (tester) async {
+    final ctrl = FixtureController();
+    final loads = <Completer<String>>[];
+    final owners = <String>[];
+    messenger.setMockMethodCallHandler(reader, (call) async {
+      if (call.method != 'load') return true;
+      owners.add(call.arguments['owner'] as String);
+      final pending = Completer<String>();
+      loads.add(pending);
+      return await pending.future;
+    });
+    addTearDown(ctrl.dispose);
+    addTearDown(() => messenger.setMockMethodCallHandler(reader, null));
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: FrogArea(
+                visible: true,
+                child: LocalReaderLibrary(ctrl: ctrl, embedded: true)))));
+    await tester.pump();
+    expect(loads.length, 1);
+    ctrl.setLocked(true);
+    await tester.pump();
+    ctrl.setLocked(false);
+    await tester.pump();
+    await tester.pump();
+    expect(loads.length, 2);
+    expect(owners[0], owners[1]);
+    loads[0].complete(ReaderShelf(books: [
+      parseReaderFile(
+          {'name': 'Устаревший.txt', 'bytes': bytes('Старое содержание')})
+    ]).encode());
+    await tester.pump();
+    expect(find.text('Устаревший.txt'), findsNothing);
+    loads[1].complete(ReaderShelf(books: [
+      parseReaderFile(
+          {'name': 'Актуальный.txt', 'bytes': bytes('Новое содержание')})
+    ]).encode());
+    await tester.pumpAndSettle();
+    expect(find.text('Устаревший.txt'), findsNothing);
+    expect(find.text('Актуальный.txt'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Late shelf result from old student is discarded after owner switch',
+      (tester) async {
+    final ctrl = FixtureController();
+    final loads = <Completer<String>>[];
+    final owners = <String>[];
+    messenger.setMockMethodCallHandler(reader, (call) async {
+      if (call.method != 'load') return true;
+      owners.add(call.arguments['owner'] as String);
+      final pending = Completer<String>();
+      loads.add(pending);
+      return await pending.future;
+    });
+    addTearDown(ctrl.dispose);
+    addTearDown(() => messenger.setMockMethodCallHandler(reader, null));
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: FrogArea(
+                visible: true,
+                child: LocalReaderLibrary(ctrl: ctrl, embedded: true)))));
+    await tester.pump();
+    expect(loads.length, 1);
+    ctrl.changeAccount();
+    await tester.pump();
+    await tester.pump();
+    expect(loads.length, 2);
+    expect(owners[0], isNot(owners[1]));
+    loads[0].complete(ReaderShelf(books: [
+      parseReaderFile(
+          {'name': 'Старый ученик.txt', 'bytes': bytes('Старое содержание')})
+    ]).encode());
+    await tester.pump();
+    expect(find.text('Старый ученик.txt'), findsNothing);
+    loads[1].complete(ReaderShelf(books: [
+      parseReaderFile(
+          {'name': 'Текущий ученик.txt', 'bytes': bytes('Новое содержание')})
+    ]).encode());
+    await tester.pumpAndSettle();
+    expect(find.text('Старый ученик.txt'), findsNothing);
+    expect(find.text('Текущий ученик.txt'), findsOneWidget);
   });
 }

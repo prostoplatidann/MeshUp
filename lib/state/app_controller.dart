@@ -11,6 +11,7 @@ import '../core/models/app_settings.dart';
 import '../core/models/auth_session.dart';
 import '../core/models/custom_event.dart';
 import '../core/models/mesh_models.dart';
+import '../core/models/schedule_freshness.dart';
 import '../core/models/native_section.dart';
 import '../core/models/olympiad_models.dart';
 import '../core/models/pinned_material.dart';
@@ -24,6 +25,8 @@ import '../core/services/watch_schedule_exporter.dart';
 import '../core/utils/date_utils.dart';
 import '../core/utils/filename_formatter.dart';
 import '../core/utils/virtual_marks_math.dart';
+import '../features/local_reader/reader_model.dart';
+import '../features/local_reader/reader_store.dart';
 
 class DownloadOutcome {
   final String formattedName;
@@ -54,6 +57,100 @@ class AppController extends ChangeNotifier {
 
   final _nativeFeeds = <String, SectionSnapshot>{};
   int _nativeEpoch = 0;
+  int _readerAttachmentEpoch = 0;
+  void _invalidateReaderAttachmentAccess() {
+    _readerAttachmentEpoch++;
+    unawaited(ReaderStore.revokeAttachmentAccess());
+  }
+
+  /// Short-lived UI capability, never an auth token or external URL.
+  int? get readerAttachmentTicket {
+    final s=session;
+    if(s==null || !s.isAuthenticated || signOut!=SignOutState.idle || isAppLocked) return null;
+    if(!s.isDemo && (s.profileId<=0 || s.studentId<=0 || s.personGuid.isEmpty)) return null;
+    return _readerAttachmentEpoch;
+  }
+
+  String? _readerPinFormat(PinnedMaterial pin) => readerAttachmentFormat(
+      pin.originalFileName.isNotEmpty ? pin.originalFileName : pin.effectiveFileName);
+
+  bool _isReaderPin(PinnedMaterial pin) =>
+      _readerPinFormat(pin)!=null || pin.readerOwnerHash.isNotEmpty;
+
+  // Native cache id for new reader pins also contains the owner. Never reuse
+  // a pre-beta5 id or cache across students, even if a filename matches.
+  String _pinCacheId(PinnedMaterial pin) =>
+      _isReaderPin(pin) && pin.readerOwnerHash.isNotEmpty
+          ? 'reader:${pin.readerOwnerHash}:${pin.id}' : pin.id;
+
+  PinnedMaterial? _readerOwnedPin(PinnedMaterial item) {
+    final owner=readerOwnerForSession(session);
+    if(owner==null || item.readerOwnerHash!=owner || _readerPinFormat(item)==null) return null;
+    final source=isDemo ? _demoPinnedMaterials : _pinnedMaterials;
+    final sameId=source.where((p)=>p.id==item.id).toList();
+    if(sameId.length!=1) return null;
+    final saved=sameId.single;
+    if(saved.readerOwnerHash!=owner || saved.url!=item.url ||
+        saved.subjectKey!=item.subjectKey || saved.originalFileName!=item.originalFileName ||
+        _readerPinFormat(saved)!=_readerPinFormat(item)) return null;
+    return saved;
+  }
+
+  /// Legacy/imported reader pins have no trusted owner; re-pin the original
+  /// from the selected student's lesson rather than trying to rebind a cache.
+  bool canReadPinnedAttachment(PinnedMaterial item) =>
+      readerAttachmentTicket!=null && _readerOwnedPin(item)!=null;
+
+  bool readerAttachmentCurrent(int ticket,{PinnedMaterial? pinned}) =>
+      readerAttachmentTicket==ticket && (pinned==null || _readerOwnedPin(pinned)!=null);
+
+  /// No save, pin creation, public Downloads or external VIEW. Caller must
+  /// explicitly choose how to open the result before requesting these bytes.
+  Future<Uint8List> readReaderAttachment(int ticket, {
+    required String owner,
+    required String format,
+    LessonAttachment? attachment,
+    PinnedMaterial? pinned,
+  }) async {
+    final s=session;
+    bool valid() => readerAttachmentCurrent(ticket,pinned:pinned) &&
+        owner==readerOwnerForSession(s) && owner==readerOwnerForSession(session) &&
+        (s?.isDemo!=true || identical(s,session));
+    if(s==null || !valid() ||
+        (attachment==null)==(pinned==null) ||
+        !const {'txt','epub','fb2'}.contains(format)) {
+      throw const MeshApiException('Материал недоступен');
+    }
+    final stored=pinned==null ? null : _readerOwnedPin(pinned);
+    if(pinned!=null && stored==null) throw const MeshApiException('Закрепите файл из урока заново');
+    final original=attachment?.name ?? (stored!.originalFileName.isNotEmpty
+      ? stored.originalFileName : stored.effectiveFileName);
+    if(readerAttachmentFormat(original)!=format) throw const MeshApiException('Формат изменился');
+    final limit=readerAttachmentLimit(format);
+    Uint8List? bytes;
+    if(s.isDemo) {
+      // Benign text/FB2 fixtures; demo has no actual EPUB attachment.
+      if(format=='txt') bytes=Uint8List.fromList(utf8.encode('Демонстрационный текст МЭШапа.'));
+      else if(format=='fb2') bytes=Uint8List.fromList(utf8.encode(
+        '<FictionBook><body><section><title><p>Демо</p></title><p>Демонстрационный текст МЭШапа.</p></section></body></FictionBook>'));
+      else throw const MeshApiException('В демо нет EPUB-вложения');
+    } else {
+      if(stored?.hasOfflineCopy==true) {
+        bytes=await ReaderStore.readAttachmentPin(owner,stored!.id,limit);
+        if(!valid()) throw const MeshApiException('Материал недоступен');
+      }
+      if(bytes==null) {
+        if(!valid()) throw const MeshApiException('Материал недоступен');
+        final url=attachment?.url ?? stored!.url;
+        if(url.isEmpty) throw const MeshApiException('Нет исходной ссылки');
+        bytes=await _api.downloadFileBytes(s,url,limit:limit);
+      }
+    }
+    if(!valid() || bytes.isEmpty || bytes.length>limit) {
+      throw const MeshApiException('Материал недоступен или превышает ограничение');
+    }
+    return bytes;
+  }
   int _watchConsentEpoch = 0;
   int get watchConsentEpoch => _watchConsentEpoch;
   List<SchoolVisit> _visits = const [];
@@ -63,6 +160,8 @@ class AppController extends ChangeNotifier {
   bool loadingVisits = false;
   void _resetNativeData() {
     _nativeEpoch++;
+    _frogSchedule.invalidate();
+    _invalidateReaderAttachmentAccess();
     _isOlympiadsLoading = false;
     _isLoadingMoreCatalog = false;
     _isLoading = false;
@@ -181,6 +280,23 @@ class AppController extends ChangeNotifier {
     _date.dispose();
     super.dispose();
   }
+  final _frogSchedule = ScheduleFreshness();
+  int _frogDateSelection = 0;
+  bool get _frogScheduleAllowed =>
+      isAuthenticated && !isDemo && !isAppLocked &&
+      signOut == SignOutState.idle &&
+      _settings.frogPresence == FrogPresence.companion &&
+      !_settings.frogLife.quiet;
+  ScheduleFreshStamp? freshScheduleStamp(DateTime day) {
+    if (!_frogScheduleAllowed ||
+        MeshDateUtils.toIsoDate(day) != selectedIso) return null;
+    return _frogSchedule.stamp(day, _frogDateSelection);
+  }
+
+  bool _isSelectedWeek(DateTime monday) =>
+      MeshDateUtils.toIsoDate(monday) ==
+      MeshDateUtils.toIsoDate(MeshDateUtils.mondayOf(_selectedDate));
+
   final Map<String, List<LessonItem>> _lessonsByDate = {};
   final Set<String> _loadedWeeks = {};
   final Set<String> _loadingWeeks = {};
@@ -276,14 +392,16 @@ class AppController extends ChangeNotifier {
   List<CustomEvent> get customEvents => List.unmodifiable(_customEvents);
 
   // Subject-scoped pinned reference materials
-  List<PinnedMaterial> get pinnedMaterials =>
-      List.unmodifiable(isDemo ? _demoPinnedMaterials : _pinnedMaterials);
+  List<PinnedMaterial> get pinnedMaterials {
+    final owner=readerOwnerForSession(session);
+    final source=isDemo ? _demoPinnedMaterials : _pinnedMaterials;
+    return List.unmodifiable(source.where((p)=>p.readerOwnerHash.isEmpty || p.readerOwnerHash==owner));
+  }
 
   List<PinnedMaterial> pinnedMaterialsForSubject(String subject) {
     final key = PinnedMaterial.normalizeSubjectKey(subject);
     if (key.isEmpty) return const [];
-    final source = isDemo ? _demoPinnedMaterials : _pinnedMaterials;
-    return source.where((m) => m.subjectKey == key).toList();
+    return pinnedMaterials.where((m) => m.subjectKey == key).toList();
   }
 
   bool isAttachmentPinned({
@@ -299,7 +417,14 @@ class AppController extends ChangeNotifier {
     required LessonAttachment attachment,
   }) {
     final source = isDemo ? _demoPinnedMaterials : _pinnedMaterials;
+    final format=readerAttachmentFormat(attachment.name);
+    final owner=readerOwnerForSession(session);
     for (final m in source) {
+      if(format!=null) {
+        if(owner==null || m.readerOwnerHash!=owner || _readerPinFormat(m)!=format || _readerOwnedPin(m)==null) continue;
+      } else if(_isReaderPin(m)) {
+        continue;
+      }
       if (m.matchesAttachment(
         subject: subject,
         attachmentUrl: attachment.url,
@@ -735,6 +860,8 @@ class AppController extends ChangeNotifier {
 
   void _syncWindowSecureFlag() {
     if (_isAppLocked || _signOut != SignOutState.idle) {
+      _invalidateReaderAttachmentAccess();
+      _frogSchedule.invalidate();
       _watchConsentEpoch++;
       unawaited(NativeBridge.stopWatchSharing());
     }
@@ -761,6 +888,10 @@ class AppController extends ChangeNotifier {
         _settings.offlineCacheEnabled && !next.offlineCacheEnabled;
     final cacheEnabled =
         !_settings.offlineCacheEnabled && next.offlineCacheEnabled;
+    if (_settings.frogPresence != next.frogPresence ||
+        _settings.frogLife.quiet != next.frogLife.quiet) {
+      _frogSchedule.invalidate();
+    }
     _settings = next;
     notifyListeners();
     await _storage.saveSettings(next);
@@ -1775,6 +1906,7 @@ class AppController extends ChangeNotifier {
   Future<void> selectDate(DateTime date) async {
     final target = MeshDateUtils.dateOnly(date);
     // A cached day only changes the calendar and school menu.
+    if (target != _selectedDate) _frogDateSelection++;
     _date.value = target;
     final nextIso = selectedIso;
 
@@ -1944,6 +2076,7 @@ class AppController extends ChangeNotifier {
       final hwTo = MeshDateUtils.toIsoDate(now.add(const Duration(days: 18)));
 
       // Run all data loads independently so one endpoint error never breaks others.
+      final frogTicket = _frogSchedule.begin();
       Object? eventsErr;
       List<LessonItem>? eventsResult;
 
@@ -2031,10 +2164,14 @@ class AppController extends ChangeNotifier {
       var anyNetworkSuccess = !skipProfileReload;
       if (eventsResult != null) {
         anyNetworkSuccess = true;
+        if (_frogScheduleAllowed && _isSelectedWeek(monday) && guid == _effectiveGuid) {
+          _frogSchedule.commit(frogTicket, monday, eventsResult!);
+        }
         _storeWeekEvents(monday, eventsResult!);
         _loadedWeeks.add(monStr);
         _scheduleError = null;
       } else if (eventsErr != null) {
+        if (_isSelectedWeek(monday)) _frogSchedule.invalidate();
         if (MeshApiClient.isNetworkError(eventsErr!)) {
           _isOfflineBanner = true;
           final hasCachedSelectedDay =
@@ -2064,6 +2201,7 @@ class AppController extends ChangeNotifier {
     } on MeshApiException catch (e) {
       journal.record(DiagnosticEvent.syncFailed);
       if (epoch != _nativeEpoch) return;
+      _frogSchedule.invalidate();
       if (e.isUnauthorized) {
         if (allowAuthRetry) {
           retry = await _recoverFromUnauthorized(requestSession, epoch);
@@ -2083,6 +2221,7 @@ class AppController extends ChangeNotifier {
     } catch (_) {
       journal.record(DiagnosticEvent.syncFailed);
       if (epoch != _nativeEpoch) return;
+      _frogSchedule.invalidate();
       _isOfflineBanner = true;
     } finally {
       journal.record(DiagnosticEvent.syncFinished);
@@ -2160,6 +2299,8 @@ class AppController extends ChangeNotifier {
 
     if (!force && _loadingWeeks.contains(monStr)) return;
     _loadingWeeks.add(monStr);
+    final frogTicket = _frogSchedule.begin();
+    var frogCommitted = false;
     _scheduleError = null;
     notifyListeners();
 
@@ -2216,6 +2357,10 @@ class AppController extends ChangeNotifier {
       final meals = await mealsFuture;
       if (epoch != _nativeEpoch) return;
 
+      if (_frogScheduleAllowed && _isSelectedWeek(monday) && guid == _effectiveGuid) {
+        _frogSchedule.commit(frogTicket, monday, events);
+        frogCommitted = true;
+      }
       _storeWeekEvents(monday, events);
       if (meals.isNotEmpty) {
         _mealsByDate.addAll(meals);
@@ -2258,6 +2403,9 @@ class AppController extends ChangeNotifier {
           : 'Нет подключения к интернету — расписание на эту неделю не сохранено в офлайн-кэше.';
     } finally {
       if (epoch == _nativeEpoch) {
+        if (!frogCommitted && _isSelectedWeek(monday)) {
+          _frogSchedule.invalidate();
+        }
         _loadingWeeks.remove(monStr);
         notifyListeners();
       }
@@ -2551,6 +2699,10 @@ class AppController extends ChangeNotifier {
     if (!isAuthenticated || _signOut != SignOutState.idle || _isAppLocked) {
       throw const MeshApiException('Откройте профиль перед закреплением');
     }
+    final format=readerAttachmentFormat(attachment.name);
+    final supported=format!=null;
+    final readerOwner=supported ? readerOwnerForSession(session) : null;
+    if(supported && readerOwner==null) throw const MeshApiException('Профиль для чтения недоступен');
     final existing =
         findPinnedAttachment(subject: subject, attachment: attachment);
     if (existing != null) {
@@ -2576,10 +2728,11 @@ class AppController extends ChangeNotifier {
       subjectKey: key,
       subjectName: cleanSubject,
       title: displayTitle,
-      originalFileName:
-          attachment.name.isNotEmpty ? attachment.name : displayTitle,
+      originalFileName: format!=null ? readerAttachmentName(attachment.name,format) :
+          (attachment.name.isNotEmpty ? attachment.name : displayTitle),
       url: cleanUrl,
       mimeType: mime,
+      readerOwnerHash: readerOwner ?? '',
       sourceDateIso: MeshDateUtils.normalizeIsoDate(sourceDateIso),
       teacherName: teacher.trim(),
       pinnedAtMs: DateTime.now().millisecondsSinceEpoch,
@@ -2607,13 +2760,16 @@ class AppController extends ChangeNotifier {
 
   Future<String?> _cachePinnedMaterialOffline(PinnedMaterial item) async {
     final s = _session;
-    if (s == null || s.isDemo || item.url.isEmpty || !_hasPin(item)) return null;
+    bool currentPin()=>_isReaderPin(item) ? _readerOwnedPin(item)!=null : _hasPin(item);
+    if (s == null || s.isDemo || item.url.isEmpty || !currentPin()) return null;
     final epoch = _nativeEpoch;
     try {
-      final bytes = await _api.downloadFileBytes(s, item.url);
-      if (epoch != _nativeEpoch || !_hasPin(item)) return null;
-      if (!await NativeBridge.savePrivatePin(item.id, bytes)) return null;
-      if (epoch != _nativeEpoch || !_hasPin(item)) return null;
+      final format=_readerPinFormat(item);
+      final bytes = format==null ? await _api.downloadFileBytes(s,item.url) :
+          await _api.downloadFileBytes(s,item.url,limit:readerAttachmentLimit(format));
+      if (epoch != _nativeEpoch || !currentPin()) return null;
+      if (!await NativeBridge.savePrivatePin(_pinCacheId(item), bytes)) return null;
+      if (epoch != _nativeEpoch || !currentPin()) return null;
       final idx = _pinnedMaterials.indexWhere((m) => m.id == item.id);
       _pinnedMaterials[idx] = _pinnedMaterials[idx].copyWith(localUri: PinnedMaterial.privateCopy);
       await _storage.savePinnedMaterials(_pinnedMaterials);
@@ -2627,6 +2783,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<DownloadOutcome> openPinnedMaterial(PinnedMaterial item) async {
+    if(_isReaderPin(item)) throw const MeshApiException('Выберите способ чтения из закреплённых файлов');
     final s = _session;
     final epoch = _nativeEpoch;
     if (s == null || _isAppLocked || !_hasPin(item)) throw const MeshApiException('Закрепление недоступно');
@@ -2653,6 +2810,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> renamePinnedMaterial(String id, String newTitle) async {
+    if(!pinnedMaterials.any((p)=>p.id==id)) return;
     final clean = newTitle.trim();
     if (clean.isEmpty) return;
     final trimmed = clean.length > 160 ? clean.substring(0, 160) : clean;
@@ -2675,12 +2833,14 @@ class AppController extends ChangeNotifier {
     final demo = isDemo;
     final list = isDemo ? _demoPinnedMaterials : _pinnedMaterials;
     if (!list.any((m) => m.id == id)) return true;
+    final oldPin=list.firstWhere((m)=>m.id==id);
+    if(oldPin.readerOwnerHash.isNotEmpty && oldPin.readerOwnerHash!=readerOwnerForSession(session)) return false;
     final next = list.where((m) => m.id != id).toList();
     if (isDemo) { _demoPinnedMaterials = next; } else { _pinnedMaterials = next; }
     // Remove from memory first: late network completions cannot create an orphan.
     notifyListeners();
     try {
-      await NativeBridge.removePrivatePin(id);
+      await NativeBridge.removePrivatePin(_pinCacheId(oldPin));
       if (epoch == _nativeEpoch && !demo) await _storage.savePinnedMaterials(_pinnedMaterials);
       return true;
     } catch (_) {
@@ -2695,6 +2855,19 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> clearAllPinnedMaterials() async {
+    // When a parent switches students, a visible shelf reset must not delete
+    // owner-bound reader pins belonging to another selected student.
+    final source=isDemo ? _demoPinnedMaterials : _pinnedMaterials;
+    final owner=readerOwnerForSession(session);
+    final foreign=source.where((p)=>p.readerOwnerHash.isNotEmpty && p.readerOwnerHash!=owner).toList();
+    if(foreign.isNotEmpty){
+      final epoch=_nativeEpoch;
+      for(final p in List.of(pinnedMaterials)) {
+        if(epoch!=_nativeEpoch) throw StateError('Профиль изменился');
+        if(!await unpinMaterial(p.id)) throw StateError('Не удалось удалить закреплённый файл');
+      }
+      return;
+    }
     if (isDemo) { _demoPinnedMaterials = []; } else { _pinnedMaterials = []; }
     notifyListeners();
     await NativeBridge.clearPrivatePins();
@@ -2792,7 +2965,7 @@ class AppController extends ChangeNotifier {
           ? List.of(isDemo ? _demoTrackedOlympiads : _trackedOlympiads)
           : null,
       pinnedMaterials: includePinned
-          ? List.of(isDemo ? _demoPinnedMaterials : _pinnedMaterials)
+          ? List.of(pinnedMaterials)
           : null,
     );
   }
@@ -2895,22 +3068,29 @@ class AppController extends ChangeNotifier {
       final known = {for (final p in target) p.id: p};
       final hydrated = bundle.pinnedMaterials!.map((m) {
         final old = known[m.id];
-        final keep = old != null && old.url.isNotEmpty && old.url == m.url &&
+        if(mergeLists && old!=null && old.readerOwnerHash.isNotEmpty) return old;
+        final readerRelated=_isReaderPin(m) || (old!=null && _isReaderPin(old));
+        final keep = !readerRelated && old != null && old.url.isNotEmpty && old.url == m.url &&
             old.subjectKey == m.subjectKey && old.hasOfflineCopy;
-        return m.copyWith(localUri: keep ? PinnedMaterial.privateCopy : '');
+        return m.copyWith(localUri: keep ? PinnedMaterial.privateCopy : '',readerOwnerHash:'');
       }).toList();
 
+      final owner=readerOwnerForSession(session);
+      final foreign=target.where((p)=>p.readerOwnerHash.isNotEmpty && p.readerOwnerHash!=owner).toList();
+      final foreignIds=foreign.map((p)=>p.id).toSet();
       final merged = mergeLists
           ? {
               for (final m in target) m.id: m,
-              for (final m in hydrated) m.id: m,
+              for (final m in hydrated.where((p)=>!foreignIds.contains(p.id))) m.id: m,
             }.values.toList()
-          : hydrated;
+          : [...foreign,...hydrated.where((p)=>!foreignIds.contains(p.id))];
 
       final retained = {for (final m in merged) m.id: m};
       final obsolete = target.where((old) {
         final next = retained[old.id];
-        return next == null || next.url != old.url || next.subjectKey != old.subjectKey;
+        return next == null || next.url != old.url || next.subjectKey != old.subjectKey ||
+            ((_isReaderPin(old) || _isReaderPin(next)) && (next.readerOwnerHash!=old.readerOwnerHash || _readerPinFormat(next)!=_readerPinFormat(old) ||
+              (old.hasOfflineCopy && !next.hasOfflineCopy)));
       }).toList();
       if (isDemo) {
         _demoPinnedMaterials = merged;
@@ -2920,7 +3100,7 @@ class AppController extends ChangeNotifier {
       }
       if (!sameAccount()) return;
       for (final m in obsolete) {
-        await NativeBridge.removePrivatePin(m.id);
+        await NativeBridge.removePrivatePin(_pinCacheId(m));
       }
     }
 

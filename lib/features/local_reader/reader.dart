@@ -1,9 +1,13 @@
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/models/mesh_models.dart';
+import '../../core/models/app_settings.dart';
+import '../../ui/studio/tab_destinations.dart';
+import '../frog_guide/target.dart';
+import '../book_catalog/library_body.dart';
+import '../book_catalog/online_source.dart' show WikisourceClient;
+import '../../core/models/pinned_material.dart';
 import '../../core/services/account_privacy.dart';
 import '../../state/app_controller.dart';
 import '../frog_guide/companion/events.dart';
@@ -11,25 +15,9 @@ import '../frog_guide/companion/lane.dart';
 import 'reader_model.dart';
 import 'reader_store.dart';
 
-String? _owner(AppController ctrl) {
-  final session = ctrl.session;
-  if (session == null ||
-      !session.isAuthenticated ||
-      ctrl.signOut != SignOutState.idle) {
-    return null;
-  }
-  if (session.isDemo) return 'demo';
-  if (session.profileId <= 0 ||
-      session.studentId <= 0 ||
-      session.personGuid.isEmpty) return null;
-  return sha256
-      .convert(
-        utf8.encode(
-          '${session.profileId}:${session.studentId}:${session.personGuid}',
-        ),
-      )
-      .toString();
-}
+String? _owner(AppController ctrl) => ctrl.signOut == SignOutState.idle
+    ? readerOwnerForSession(ctrl.session)
+    : null;
 
 ReaderBook _parse(Map<dynamic, dynamic> picked) => parseReaderFile(picked);
 
@@ -43,26 +31,244 @@ Future<void> openLocalReader(BuildContext context, AppController ctrl) async {
     ).showSnackBar(const SnackBar(content: Text('Локальная полка недоступна')));
     return;
   }
+  const tab = NavTabId.reader;
+  final navigate = TabDestinations.of(context);
+  if (navigate != null && ctrl.activeNavTabs.contains(tab)) {
+    navigate(tab);
+    return;
+  }
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: '/local-reader/library'),
-      builder: (_) => _Library(ctrl: ctrl, owner: owner),
+      builder: (_) => LocalReaderLibrary(ctrl: ctrl),
     ),
   );
 }
 
+/// The dedicated Books tab and fallback route use the same guarded shelf.
+class LocalReaderLibrary extends StatefulWidget {
+  const LocalReaderLibrary(
+      {super.key, required this.ctrl, this.embedded = false, this.wikiClient});
+  final AppController ctrl;
+  final bool embedded;
+  final WikisourceClient? wikiClient;
+
+  @override
+  State<LocalReaderLibrary> createState() => _LocalReaderLibraryState();
+}
+
+class _LocalReaderLibraryState extends State<LocalReaderLibrary> {
+  Object? _startedIdentity;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: widget.ctrl,
+        builder: (context, _) {
+          final ctrl = widget.ctrl;
+          final owner = _owner(ctrl);
+          final identity = (
+            ctrl,
+            owner,
+            AccountPrivacy.generation,
+            ctrl.isDemo ? ctrl.session : null,
+            widget.wikiClient
+          );
+          if (_startedIdentity != identity) _startedIdentity = null;
+          final area =
+              context.dependOnInheritedWidgetOfExactType<FrogArea>()?.visible !=
+                  false;
+          final current = ModalRoute.isCurrentOf(context) != false;
+          if (_startedIdentity == null &&
+              owner != null &&
+              !ctrl.isAppLocked &&
+              (!widget.embedded || area) &&
+              current) {
+            _startedIdentity = identity;
+          }
+          // Never mount the private shelf for an unvisited IndexedStack child or
+          // an initially locked owner. Once visited, retain its lease while a
+          // legitimate book route covers it or a temporary PIN lock is active.
+          if (owner == null || _startedIdentity == null) {
+            return widget.embedded
+                ? Center(
+                    child: Text(ctrl.isAppLocked
+                        ? 'Полка недоступна для текущего профиля'
+                        : 'Локальная полка недоступна'))
+                : const _PrivateUnavailable();
+          }
+          return _Library(
+              key: ValueKey(identity),
+              ctrl: ctrl,
+              owner: owner,
+              embedded: widget.embedded,
+              wikiClient: widget.wikiClient);
+        },
+      );
+}
+
+enum _AttachmentChoice { internal, external }
+
+class _OpeningAttachment {
+  const _OpeningAttachment(this.context, this.guard);
+  final BuildContext context;
+  final _Guard guard;
+  bool get blocks => context.mounted && guard.visible;
+}
+
+final _openingAttachment = Expando<_OpeningAttachment>('reader attachment');
+
+String? pinnedReaderFormat(PinnedMaterial item) => readerAttachmentFormat(
+      item.originalFileName.isNotEmpty
+          ? item.originalFileName
+          : item.effectiveFileName,
+    );
+
+/// Common entry point for lessons, homework and pinned materials. The first
+/// tap presents a choice; cancellation performs no I/O. Internal reading uses
+/// a temporary in-memory book, never the personal shelf or diary backup.
+Future<void> openReaderAttachmentWithChoice(
+  BuildContext context,
+  AppController ctrl, {
+  LessonAttachment? attachment,
+  PinnedMaterial? pinned,
+  ValueChanged<bool>? onLoading,
+}) async {
+  if ((attachment == null) == (pinned == null)) return;
+  if (pinned != null && !ctrl.canReadPinnedAttachment(pinned)) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text(
+            'Закрепление не подтверждено для текущего ученика. Откройте исходный материал урока или ДЗ и закрепите его заново.')));
+    return;
+  }
+  final format = attachment != null
+      ? readerAttachmentFormat(attachment.name)
+      : pinnedReaderFormat(pinned!);
+  final owner = _owner(ctrl);
+  if (owner == 'demo' && format == 'epub') {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text(
+            'В демо нет EPUB-вложения. Импортируйте локальный EPUB через читалку.')));
+    return;
+  }
+  final ticket = ctrl.readerAttachmentTicket;
+  if (format == null ||
+      owner == null ||
+      ticket == null ||
+      _openingAttachment[ctrl]?.blocks == true) return;
+  final guard = _Guard(ctrl, owner, attachmentTicket: ticket, pinned: pinned);
+  if (!guard.visible) return;
+  final blocker = _OpeningAttachment(context, guard);
+  _openingAttachment[ctrl] = blocker;
+  var loading = false;
+  bool current() =>
+      context.mounted &&
+      guard.visible &&
+      ModalRoute.isCurrentOf(context) != false;
+  try {
+    final choice = await showDialog<_AttachmentChoice>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Как открыть вложение?'),
+        content: const Text(
+          'В читалке документ откроется временно, без добавления на полку. Другое приложение получит доступ к временной копии и может сохранить прочитанные данные.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, _AttachmentChoice.external),
+            child: const Text('Другое приложение'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, _AttachmentChoice.internal),
+            child: const Text('Читать здесь'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !current()) return;
+    loading = true;
+    onLoading?.call(true);
+    final rawName = attachment?.name ?? pinned!.effectiveFileName;
+    final name = readerAttachmentName(rawName, format);
+    final bytes = await ctrl.readReaderAttachment(
+      ticket,
+      owner: owner,
+      format: format,
+      attachment: attachment,
+      pinned: pinned,
+    );
+    if (!current()) return;
+    if (choice == _AttachmentChoice.external) {
+      // No source URL, authorization header, cookie or public path is given
+      // to the chosen application; only a time-limited, read-only URI grant.
+      final ttl = ctrl.isPinEnabled
+          ? (ctrl.settings.autoLockSeconds * 1000).clamp(1000, 120000)
+          : 120000;
+      if (!await ReaderStore.openExternalAttachment(
+            owner,
+            name,
+            bytes,
+            ttlMs: ttl,
+          ) &&
+          current()) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Не удалось открыть файл в другом приложении'),
+          ),
+        );
+      }
+      return;
+    }
+    final prepared = await ReaderStore.prepareAttachment(owner, name, bytes);
+    if (!current()) return;
+    final book = await compute(_parse, prepared);
+    if (!current()) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/frog/reader'),
+        builder: (_) => _BookPage(
+          guard: guard,
+          store: null,
+          shelf: ReaderShelf(books: [book]),
+          book: book,
+        ),
+      ),
+    );
+  } catch (_) {
+    if (current())
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Не удалось открыть вложение: формат, размер или доступ к материалу',
+          ),
+        ),
+      );
+  } finally {
+    if (loading) onLoading?.call(false);
+    if (identical(_openingAttachment[ctrl], blocker))
+      _openingAttachment[ctrl] = null;
+  }
+}
+
 class _Guard {
-  _Guard(this.ctrl, this.owner)
+  _Guard(this.ctrl, this.owner, {this.attachmentTicket, this.pinned})
       : epoch = AccountPrivacy.generation,
         demoSession = ctrl.isDemo ? ctrl.session : null;
   final AppController ctrl;
   final String owner;
   final int epoch;
   final Object? demoSession;
+  final int? attachmentTicket;
+  final PinnedMaterial? pinned;
   bool invalidated = false;
   bool get owns {
     if (epoch != AccountPrivacy.generation ||
         _owner(ctrl) != owner ||
+        (attachmentTicket != null &&
+            !ctrl.readerAttachmentCurrent(attachmentTicket!, pinned: pinned)) ||
         (owner == 'demo' && !identical(demoSession, ctrl.session))) {
       invalidated = true;
     }
@@ -73,52 +279,156 @@ class _Guard {
 }
 
 class _Library extends StatefulWidget {
-  const _Library({required this.ctrl, required this.owner});
+  const _Library(
+      {super.key,
+      required this.ctrl,
+      required this.owner,
+      required this.embedded,
+      this.wikiClient});
   final AppController ctrl;
   final String owner;
+  final bool embedded;
+  final WikisourceClient? wikiClient;
   @override
   State<_Library> createState() => _LibraryState();
 }
 
-class _LibraryState extends State<_Library> {
+final _activeLibrary = Expando<_LibraryState>('reader shelf lease');
+
+class _LibraryState extends State<_Library> with WidgetsBindingObserver {
   late final guard = _Guard(widget.ctrl, widget.owner);
   late final store = ReaderStore(widget.owner);
   ReaderShelf? shelf;
   bool busy = true;
   bool failed = false;
+  bool duplicate = false;
+  bool _areaVisible = true, _routeVisible = true;
+  bool _foreground = true;
+  bool _loading = false, _loadScheduled = false;
+  int _loadTicket = 0;
+  int _catalogEpoch = 0;
+
+  bool get ownsLease => identical(_activeLibrary[widget.ctrl], this);
+  bool get interactive =>
+      mounted &&
+      ownsLease &&
+      guard.visible &&
+      context.getInheritedWidgetOfExactType<FrogArea>()?.visible != false &&
+      ModalRoute.isCurrentOf(context) != false;
+  // A native document picker intentionally pauses the app; don't apply the
+  // public-network cancellation rule to that established return path.
+  bool get catalogActive => _foreground && interactive;
+
+  bool get _loadAllowed =>
+      mounted &&
+      ownsLease &&
+      guard.visible &&
+      _foreground &&
+      _areaVisible &&
+      _routeVisible &&
+      context.getInheritedWidgetOfExactType<FrogArea>()?.visible != false;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    final previous = _activeLibrary[widget.ctrl];
+    if (previous != null && previous.mounted && previous.guard.owns) {
+      duplicate = true;
+      return;
+    }
+    _activeLibrary[widget.ctrl] = this;
+    final initial = WidgetsBinding.instance.lifecycleState;
+    _foreground = initial == null || initial == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    widget.ctrl.addListener(_visibilityChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _areaVisible =
+        context.dependOnInheritedWidgetOfExactType<FrogArea>()?.visible !=
+            false;
+    _routeVisible = ModalRoute.isCurrentOf(context) != false;
+    _visibilityChanged();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    setState(() => _foreground = state == AppLifecycleState.resumed);
+    _visibilityChanged();
+  }
+
+  void _visibilityChanged() {
+    if (!mounted || duplicate || !ownsLease) return;
+    if (!_loadAllowed) {
+      // A load that began before backgrounding, a lock, or a tab/route
+      // switch cannot later insert content even after a quick resume.
+      _catalogEpoch++;
+
+      if (_loading) {
+        // A later unlock/tab visit gets a fresh result, never the late
+        // completion from before the lock/hidden interval.
+        _loading = false;
+        _loadTicket++;
+      }
+      return;
+    }
+    if (shelf != null || failed || _loading || _loadScheduled) return;
+    _loadScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadScheduled = false;
+      if (_loadAllowed && shelf == null && !failed && !_loading) _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    if (!duplicate) {
+      widget.ctrl.removeListener(_visibilityChanged);
+      WidgetsBinding.instance.removeObserver(this);
+    }
+    _loadTicket++;
+    _catalogEpoch++;
+    if (ownsLease) _activeLibrary[widget.ctrl] = null;
+    super.dispose();
   }
 
   Future<void> _load() async {
+    if (!_loadAllowed || _loading || shelf != null) return;
+    _loading = true;
+    final ticket = ++_loadTicket;
     try {
       final result = await store.load();
-      if (mounted && guard.owns)
+      if (ticket == _loadTicket && _loadAllowed)
         setState(() {
           shelf = result;
           busy = false;
           failed = false;
         });
     } catch (_) {
-      if (mounted && guard.owns)
+      if (ticket == _loadTicket && _loadAllowed)
         setState(() {
           busy = false;
           failed = true;
         });
+    } finally {
+      if (ticket == _loadTicket) {
+        _loading = false;
+        _visibilityChanged();
+      }
     }
   }
 
   void _message(String msg) {
-    if (mounted && guard.visible) {
+    if (interactive) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     }
   }
 
   Future<void> _import() async {
-    if (busy || shelf == null || !guard.visible) return;
+    if (busy || shelf == null || !interactive) return;
     if (shelf!.books.length >= readerMaxBooks) {
       _message('Полка заполнена. Удалите ненужную книгу.');
       return;
@@ -128,9 +438,9 @@ class _LibraryState extends State<_Library> {
     try {
       // Only this explicit button can open a picker. Cancellation is a no-op.
       final picked = await store.pick();
-      if (picked == null || !mounted || !guard.visible) return;
+      if (picked == null || !interactive) return;
       final book = await compute(_parse, picked);
-      if (!mounted || !guard.visible) return;
+      if (!interactive) return;
       added = book;
       shelf!.books.add(book);
       await store.save(shelf!);
@@ -140,12 +450,12 @@ class _LibraryState extends State<_Library> {
         'Не удалось импортировать. Нужен TXT/FB2 в UTF-8 или EPUB без защиты, в пределах лимитов.',
       );
     } finally {
-      if (mounted && guard.owns) setState(() => busy = false);
+      if (mounted && ownsLease && guard.owns) setState(() => busy = false);
     }
   }
 
   Future<void> _delete(int index) async {
-    if (busy || !guard.visible) return;
+    if (busy || !interactive) return;
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -165,109 +475,203 @@ class _LibraryState extends State<_Library> {
         ],
       ),
     );
-    if (yes != true || !mounted || !guard.visible) return;
-    final book = shelf!.books.removeAt(index);
+    if (yes != true || !interactive) return;
+    final currentShelf = shelf!;
+    final previousIndex = currentShelf.lastReadIndex;
+    if (index < 0 || index >= currentShelf.books.length) return;
+    final book = currentShelf.books.removeAt(index);
+    if (previousIndex == index)
+      currentShelf.lastReadIndex = null;
+    else if (previousIndex != null && previousIndex > index)
+      currentShelf.lastReadIndex = previousIndex - 1;
     setState(() => busy = true);
     try {
-      await store.save(shelf!);
+      await store.save(currentShelf);
     } catch (_) {
-      shelf!.books.insert(index, book);
+      currentShelf.books.insert(index, book);
+      currentShelf.lastReadIndex = previousIndex;
       _message('Не удалось удалить книгу');
     } finally {
-      if (mounted && guard.owns) setState(() => busy = false);
+      if (mounted && ownsLease && guard.owns) setState(() => busy = false);
     }
   }
 
   Future<void> _open(ReaderBook book) async {
-    if (busy || !guard.visible) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        settings: const RouteSettings(name: '/frog/reader'),
-        builder: (_) =>
-            _BookPage(guard: guard, store: store, shelf: shelf!, book: book),
-      ),
-    );
-    if (mounted && guard.owns) setState(() {});
+    if (busy || !interactive || shelf == null || !shelf!.books.contains(book))
+      return;
+    final currentShelf = shelf!;
+    final openedIndex = currentShelf.books.indexOf(book);
+    final previousIndex = currentShelf.lastReadIndex;
+    setState(() => busy = true);
+    try {
+      // Only a deliberate opening of a saved book changes this pointer.
+      // Neither importing/add-only nor transient catalog/attachment reading does.
+      if (previousIndex != openedIndex) {
+        currentShelf.lastReadIndex = openedIndex;
+        try {
+          await store.save(currentShelf);
+        } catch (_) {
+          currentShelf.lastReadIndex = previousIndex;
+          _message('Не удалось запомнить последнюю книгу');
+        }
+      }
+      if (!interactive || !identical(currentShelf, shelf)) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/frog/reader'),
+          builder: (_) => _BookPage(
+              guard: guard,
+              store: store,
+              shelf: currentShelf,
+              book: book,
+              canWrite: () => mounted && ownsLease),
+        ),
+      );
+    } finally {
+      if (mounted && ownsLease && guard.owns)
+        setState(() {
+          busy = false;
+        });
+    }
   }
 
-  Widget _bookTile(int index) {
-    final book = shelf!.books[index];
-    return ListTile(
-      leading: const Icon(Icons.menu_book_outlined),
-      title: Text(book.name),
-      subtitle: Text('Страница ${book.ordinal} из ${book.totalPages}'),
-      onTap: busy ? null : () => _open(book),
-      trailing: IconButton(
-        tooltip: 'Удалить книгу',
-        icon: const Icon(Icons.delete_outline),
-        onPressed: busy ? null : () => _delete(index),
-      ),
-    );
+  /// Catalog uses the same book renderer and private shelf lease. The loader
+  /// supplies a checked edition (bundled or explicitly requested from a public
+  /// source); this reader owns no network client or school-API route for it.
+  /// Only the separate "На полку" action (saveOnly) may persist the text.
+  Future<void> openCatalogBook({
+    required String editionId,
+    required Future<ReaderBook> Function() load,
+    required bool Function(ReaderBook) matches,
+    required bool saveOnly,
+  }) async {
+    final currentShelf = shelf;
+    if (busy ||
+        currentShelf == null ||
+        !catalogActive ||
+        !RegExp(r'^[a-z0-9._-]{1,120}$').hasMatch(editionId)) return;
+    final sameId = currentShelf.books
+        .where((b) => b.catalogEditionId == editionId)
+        .toList();
+    final existing = sameId.where(matches).firstOrNull;
+    if (existing != null) {
+      if (saveOnly) {
+        _message('Издание уже на полке');
+      } else {
+        await _open(existing);
+      }
+      return;
+    }
+    if (saveOnly && sameId.isNotEmpty) {
+      _message(
+          'На полке уже есть другое содержимое этого издания. Удалите прежнюю копию вручную.');
+      return;
+    }
+    if (saveOnly && currentShelf.books.length >= readerMaxBooks) {
+      _message('Полка заполнена. Удалите ненужную книгу.');
+      return;
+    }
+    setState(() => busy = true);
+    final ticket = _catalogEpoch;
+    ReaderBook? added;
+    try {
+      final book = await load();
+      if (ticket != _catalogEpoch ||
+          !catalogActive ||
+          !identical(currentShelf, shelf)) return;
+      if (book.catalogEditionId != editionId || !matches(book))
+        throw const FormatException();
+      if (saveOnly) {
+        // No overwrite, automatic import, or addition under another owner.
+        added = book;
+        currentShelf.books.add(book);
+        await store.save(currentShelf);
+        _message('Издание добавлено на полку');
+      } else {
+        final preview = ReaderShelf(
+            books: [book],
+            theme: currentShelf.theme,
+            scale: currentShelf.scale);
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/frog/reader'),
+          builder: (_) =>
+              _BookPage(guard: guard, store: null, shelf: preview, book: book),
+        ));
+      }
+    } catch (e) {
+      if (added != null) currentShelf.books.remove(added);
+      if (ticket == _catalogEpoch && catalogActive) {
+        _message(e is WikiFailure
+            ? e.message
+            : 'Не удалось открыть издание или сохранить его на полке');
+      }
+    } finally {
+      if (mounted && ownsLease && guard.owns) setState(() => busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: widget.ctrl,
         builder: (context, _) {
-          if (!guard.visible) return const _PrivateUnavailable();
-          return Scaffold(
-            appBar: AppBar(title: const Text('Локальная читалка')),
-            body: SafeArea(
-              child: failed
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text('Не удалось открыть локальную полку'),
-                          TextButton(
-                            onPressed: () {
-                              setState(() => busy = true);
-                              _load();
-                            },
-                            child: const Text('Повторить'),
-                          ),
-                        ],
-                      ),
-                    )
-                  : shelf == null
-                      ? const Center(child: CircularProgressIndicator())
-                      : ListView(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Text(widget.owner == 'demo'
-                                      ? 'Демо: книги хранятся только в этой открытой полке. После выхода с экрана они исчезнут.'
-                                      : 'Книги остаются на устройстве, отдельно от дневника и резервных копий. Выход из аккаунта очищает полку.'),
-                                  const SizedBox(height: 8),
-                                  FilledButton.icon(
-                                    onPressed: busy ? null : _import,
-                                    icon: const Icon(Icons.add),
-                                    label: const Text(
-                                        'Выбрать файл TXT / EPUB / FB2'),
-                                  ),
-                                  const Text(
-                                      'TXT и FB2: UTF-8, до 2 МиБ. EPUB: до 12 МиБ, без DRM. PDF не поддерживается. До 20 книг, только текст.'),
-                                  if (busy) const LinearProgressIndicator(),
-                                ],
-                              ),
-                            ),
-                            if (shelf!.books.isEmpty)
-                              const Padding(
-                                  padding: EdgeInsets.all(24),
-                                  child: Center(
-                                      child: Text('На полке пока нет книг')))
-                            else
-                              for (var index = 0;
-                                  index < shelf!.books.length;
-                                  index++)
-                                _bookTile(index),
-                          ],
+          if (!guard.visible || duplicate || !ownsLease) {
+            final message = duplicate
+                ? 'Полка уже открыта во вкладке книг'
+                : 'Полка недоступна для текущего профиля';
+            return widget.embedded
+                ? Center(child: Text(message))
+                : Scaffold(
+                    appBar: AppBar(title: const Text('Читалка')),
+                    body: Center(child: Text(message)));
+          }
+          final body = SafeArea(
+            child: failed
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Не удалось открыть локальную полку'),
+                        TextButton(
+                          onPressed: () {
+                            setState(() {
+                              busy = true;
+                              failed = false;
+                            });
+                            _visibilityChanged();
+                          },
+                          child: const Text('Повторить'),
                         ),
-            ),
+                      ],
+                    ),
+                  )
+                : shelf == null
+                    ? const Center(child: CircularProgressIndicator())
+                    : CatalogLibraryBody(
+                        books: shelf!.books,
+                        wikiClient: widget.wikiClient,
+                        continueBook: shelf!.continueBook,
+                        busy: busy,
+                        demo: store.demo,
+                        onImport: _import,
+                        onOpenBook: _open,
+                        onRemoveBook: _delete,
+                        onOpenEdition: (edition, saveOnly, load) =>
+                            openCatalogBook(
+                          editionId: edition.id,
+                          load: load,
+                          matches: edition.matches,
+                          saveOnly: saveOnly,
+                        ),
+                      ),
           );
+          final visibleBody = TickerMode(
+              enabled: _foreground && _areaVisible && _routeVisible,
+              child: body);
+          return widget.embedded
+              ? visibleBody
+              : Scaffold(
+                  appBar: AppBar(title: const Text('Читалка')),
+                  body: visibleBody);
         },
       );
 }
@@ -288,11 +692,13 @@ class _BookPage extends StatefulWidget {
     required this.store,
     required this.shelf,
     required this.book,
+    this.canWrite,
   });
   final _Guard guard;
-  final ReaderStore store;
+  final ReaderStore? store;
   final ReaderShelf shelf;
   final ReaderBook book;
+  final bool Function()? canWrite;
   @override
   State<_BookPage> createState() => _BookPageState();
 }
@@ -314,8 +720,9 @@ class _BookPageState extends State<_BookPage> {
 
   Future<bool> _persist() async {
     try {
-      if (!widget.guard.visible) return false;
-      await widget.store.save(shelf);
+      if (!widget.guard.visible || widget.canWrite?.call() == false)
+        return false;
+      await widget.store?.save(shelf);
       return true;
     } catch (_) {
       if (mounted && widget.guard.visible)
@@ -391,7 +798,8 @@ class _BookPageState extends State<_BookPage> {
     final existed = book.bookmarks.contains(pos);
     if (!existed && book.bookmarks.length >= 800) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Достигнут предел закладок')));
+        const SnackBar(content: Text('Достигнут предел закладок')),
+      );
       return;
     }
     setState(() {
@@ -521,6 +929,15 @@ class _BookPageState extends State<_BookPage> {
               child: Column(
                 children: [
                   const FrogCaption(place: FrogPlace.reader),
+                  if (widget.store == null)
+                    const Padding(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                      child: Text(
+                        'Временное чтение · не сохранено на полку',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,

@@ -68,7 +68,7 @@ void main() {
       );
     }
   });
-  test('cross-screen cooldown, per-cue cooldown and a rolling three-per-ten-minute budget', () async {
+  test('cross-screen cooldown, per-cue cooldown and a rolling two-per-ten-minute budget', () async {
     var t = Duration.zero;
     final d = FrogDirector(
       modules: const [timetableBehavior, diaryBehavior, connectionBehavior],
@@ -78,10 +78,10 @@ void main() {
         d.choose((place: FrogPlace.schedule, cue: c), () => true);
     expect(await show(FrogCue.lessons), isNotNull);
     expect(await show(FrogCue.homework), isNull);
-    t = const Duration(seconds: 55);
+    t = const Duration(seconds: 90);
     expect(await show(FrogCue.homework), isNotNull);
-    t = const Duration(seconds: 110);
-    expect(await show(FrogCue.grades), isNotNull);
+    t = const Duration(seconds: 180);
+    expect(await show(FrogCue.grades), isNull);
     t = const Duration(minutes: 8);
     expect(await show(FrogCue.vacation), isNull);
     t = const Duration(minutes: 10);
@@ -91,6 +91,31 @@ void main() {
     expect(await show(FrogCue.weekend), isNull);
     t += const Duration(seconds: 1);
     expect(await show(FrogCue.weekend), isNotNull);
+  });
+  test('grade cooldown spans emotional categories; generic snapshots never qualify in board', () async {
+    var at = Duration.zero;
+    final d = FrogDirector(modules: const [diaryBehavior], now: () => at);
+    Future<FrogLine?> show(FrogCue c) =>
+        d.choose((place: FrogPlace.grades, cue: c), () => true);
+    expect(FrogCue.gradeJoy.isGradeReaction, isTrue);
+    expect(FrogCue.gradeJoy.isActualReaction, isTrue);
+    expect(FrogCue.gradeListGrew.isActualReaction, isFalse);
+    for (final cue in [
+      FrogCue.grades,
+      FrogCue.homework,
+      FrogCue.lessons,
+      FrogCue.calendar,
+    ]) {
+      expect(cue.isActualReaction, isFalse);
+      expect(cue.isGradeReaction, isFalse);
+    }
+    expect(FrogCue.calculatorOpened.isActualReaction, isTrue);
+    expect(FrogCue.lessonOpened.isActualReaction, isTrue);
+    expect(await show(FrogCue.gradeJoy), isNotNull);
+    at += const Duration(minutes: 2);
+    expect(await show(FrogCue.gradeSupport), isNull);
+    at += const Duration(minutes: 2);
+    expect(await show(FrogCue.gradeSupport), isNotNull);
   });
   test('rotate the lines for one cue instead of repeating a joke', () async {
     var t = Duration.zero;

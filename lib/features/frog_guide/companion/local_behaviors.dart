@@ -54,6 +54,14 @@ const timetableBehavior = _LocalLines({
       FrogGesture.happy,
     ),
   ],
+  FrogCue.scheduleChanged: [
+    FrogLine(
+        'В обновлённом расписании есть изменение. Можно спокойно проверить уроки.',
+        FrogGesture.ponder),
+    FrogLine(
+        'Расписание обновилось, и кое-что поменялось. Загляни, когда удобно.',
+        FrogGesture.surprised),
+  ],
   FrogCue.scheduleGap: [
     FrogLine(
       'В расписании есть длинная пауза. Самое время немного перевести дух.',
@@ -61,7 +69,7 @@ const timetableBehavior = _LocalLines({
     ),
     FrogLine(
       'Между уроками нашлось окно. Можно выбрать, чем его занять.',
-      FrogGesture.music,
+      FrogGesture.read,
     ),
   ],
   FrogCue.peAfterLunch: [
@@ -153,10 +161,7 @@ const diaryBehavior = _LocalLines({
   ],
   FrogCue.gradeJoy: [
     FrogLine('Вот это повод улыбнуться! Я за тебя рад.', FrogGesture.happyHop),
-    FrogLine(
-      'Праздничный прыжок с моей кувшинки!',
-      FrogGesture.happyHop,
-    ),
+    FrogLine('Праздничный прыжок с моей кувшинки!', FrogGesture.happyHop),
   ],
   FrogCue.gradeWarm: [
     FrogLine(
@@ -180,12 +185,29 @@ const diaryBehavior = _LocalLines({
   ],
   FrogCue.gradeSupport: [
     FrogLine(
-      'Неудачи бывают. Если нужна пауза, можно просто выдохнуть.',
-      FrogGesture.sad,
+      'Если нужна пауза, можно просто выдохнуть. Я побуду тихо рядом.',
+      FrogGesture.rest,
     ),
     FrogLine(
-      'Бывает трудно. Не обязательно со всем справляться прямо сейчас.',
-      FrogGesture.sad,
+      'Не обязательно со всем справляться прямо сейчас. Можно вернуться позже.',
+      FrogGesture.rest,
+    ),
+  ],
+  FrogCue.lessonOpened: [
+    FrogLine(
+      'Карточку закрыли. Я снова устраиваюсь на полях.',
+      FrogGesture.ponder,
+    ),
+    FrogLine('Вернулись к расписанию. Можно не спешить.', FrogGesture.idle),
+  ],
+  FrogCue.calculatorOpened: [
+    FrogLine(
+      'Это место для расчётов, не для соревнования.',
+      FrogGesture.ponder,
+    ),
+    FrogLine(
+      'Можно поэкспериментировать с прогнозом. Решение всё равно за тобой.',
+      FrogGesture.idle,
     ),
   ],
   FrogCue.readerOpened: [

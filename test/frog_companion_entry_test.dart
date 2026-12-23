@@ -95,25 +95,41 @@ void main() {
     expect(bounds.inflate(1).contains(bodyHit.center), isTrue);
     expect(bounds.bottom, lessThan(t.getRect(tab('homeworks')).top));
     await t.tap(hit);
-    await t.pumpAndSettle();
-    expect(find.text('Погладить'), findsOneWidget);
-    expect(find.byType(FrogActor), findsNothing);
-    await t.tap(find.text('Погладить'));
-    await t.pumpAndSettle();
     await t.pump();
-    expect(
-        t.widget<FrogActor>(find.byType(FrogActor)).gesture, FrogGesture.happy);
+    expect(find.text('Надеть наушники'), findsNothing);
+    expect(find.text('Погладить'), findsNothing);
+    expect(t.widget<FrogActor>(find.byType(FrogActor)).gesture,
+        FrogGesture.salute);
     await t.pump(const Duration(milliseconds: 1300));
     await t.pump();
     expect(
         t.widget<FrogActor>(find.byType(FrogActor)).gesture, FrogGesture.idle);
-    // Re-enter this tab after the manual choice, so a fresh automatic cue can
-    // be observed; no manual action may replay a stale bubble.
+    await t.longPress(hit);
+    await t.pumpAndSettle();
+    expect(find.text('Лягушка МЭШапа'), findsOneWidget);
+    final gradeToggle = find.text('Реагировать на новые оценки');
+    await t.ensureVisible(gradeToggle);
+    await t.tap(gradeToggle);
+    await t.pump();
+    expect((await SettingsService().loadSettings()).frogLife.gradeReactions,
+        false);
+    final media = find.text('Замечать воспроизведение на телефоне');
+    await t.ensureVisible(media);
+    await t.tap(media);
+    await t.pump();
+    expect(
+        (await SettingsService().loadSettings()).frogLife.mediaReactions, true);
+    await t.tap(media);
+    await t.pump();
+    // Bottom sheet: simulate the platform back button, not an AppBar arrow.
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
     await visit('school');
     await visit('homeworks');
     await t.pump(const Duration(milliseconds: 2300));
     await t.pump();
-    expect(find.byType(FrogScene), findsOneWidget);
+    // Merely changing tabs is not a new event and uses no speech budget.
+    expect(find.byType(FrogScene), findsNothing);
     await t.pumpWidget(const SizedBox());
     await t.pump();
     await demo();
@@ -137,7 +153,7 @@ void main() {
         FrogScope.maybeOf(calendarCtx)!.ambientSurface, FrogSurface.calendar);
     await t.pump(const Duration(seconds: 4));
     await t.pump();
-    expect(find.byType(FrogScene), findsOneWidget);
+    expect(find.byType(FrogActor), findsOneWidget);
     Navigator.of(calendarCtx).pop();
     await t.pumpAndSettle();
     expect(find.byType(FrogScene), findsNothing);
@@ -147,9 +163,9 @@ void main() {
     await visit('marks');
     await t.pump(const Duration(milliseconds: 2300));
     await t.pump();
-    expect(find.byType(FrogScene), findsOneWidget);
-    final scene = t.widget<FrogScene>(find.byType(FrogScene));
-    expect(scene.line.text, isNotEmpty);
+    expect(find.byType(FrogScene), findsNothing,
+        reason: 'First demo marks are never reported as a new grade');
+    expect(find.byType(FrogActor), findsOneWidget);
     await visit('profile');
     expect(find.byType(FrogScene), findsNothing);
     await touch('Лягушка МЭШапа');

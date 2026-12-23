@@ -1,3 +1,6 @@
+import '../../features/local_reader/reader.dart';
+import '../../features/local_reader/reader_model.dart';
+import '../../features/local_reader/reader_store.dart';
 import 'package:flutter/material.dart';
 import '../../core/models/mesh_models.dart';
 import '../../core/models/pinned_material.dart';
@@ -16,6 +19,10 @@ Future<void> handlePinAttachmentTap(
   required String sourceDateIso,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  final isReader=readerAttachmentFormat(attachment.name)!=null;
+  final readerTicket=isReader?ctrl.readerAttachmentTicket:null;
+  final readerOwner=isReader?readerOwnerForSession(ctrl.session):null;
+  if(isReader && (readerTicket==null || readerOwner==null)) return;
   final existing = ctrl.findPinnedAttachment(
     subject: subject,
     attachment: attachment,
@@ -85,6 +92,7 @@ Future<void> handlePinAttachmentTap(
   final chosenTitle = nameCtrl.text.trim();
   nameCtrl.dispose();
   if (confirmed != true || !context.mounted) return;
+  if(isReader && (readerTicket!=ctrl.readerAttachmentTicket || readerOwner!=readerOwnerForSession(ctrl.session))) return;
 
   final pinned = await ctrl.pinAttachment(
     attachment,
@@ -107,6 +115,10 @@ Future<void> openPinnedMaterialWithFeedback(
   AppController ctrl,
   PinnedMaterial item,
 ) async {
+  if(pinnedReaderFormat(item)!=null){
+    await openReaderAttachmentWithChoice(context,ctrl,pinned:item);
+    return;
+  }
   final messenger = ScaffoldMessenger.of(context);
   replaceAppSnackBarOn(messenger,
     SnackBar(

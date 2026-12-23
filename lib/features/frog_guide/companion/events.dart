@@ -10,6 +10,7 @@ enum FrogCue {
   longDay,
   shortDay,
   scheduleGap,
+  scheduleChanged,
   peAfterLunch,
   emptyDay,
   weekend,
@@ -22,11 +23,51 @@ enum FrogCue {
   gradeWarm,
   gradeSteady,
   gradeSupport,
+  lessonOpened,
+  calculatorOpened,
   readerOpened,
   chapterCompleted,
   homework,
   waiting,
   unavailable,
+}
+
+/// A generic screen snapshot is not in itself a reason to interrupt the
+/// student. Only concrete contextual or explicit UI events may be offered to
+/// the board; this vocabulary carries no record values or metadata.
+extension FrogCuePolicy on FrogCue {
+  bool get isGradeReaction => switch (this) {
+        FrogCue.gradeJoy ||
+        FrogCue.gradeWarm ||
+        FrogCue.gradeSteady ||
+        FrogCue.gradeSupport ||
+        FrogCue.gradeListGrew =>
+          true,
+        _ => false,
+      };
+
+  bool get isActualReaction => switch (this) {
+        FrogCue.longDay ||
+        FrogCue.shortDay ||
+        FrogCue.scheduleGap ||
+        FrogCue.scheduleChanged ||
+        FrogCue.peAfterLunch ||
+        FrogCue.weekend ||
+        FrogCue.vacation ||
+        FrogCue.holiday ||
+        FrogCue.gradeJoy ||
+        FrogCue.gradeWarm ||
+        FrogCue.gradeSteady ||
+        FrogCue.gradeSupport ||
+        FrogCue.lessonOpened ||
+        FrogCue.calculatorOpened ||
+        FrogCue.readerOpened ||
+        FrogCue.chapterCompleted ||
+        FrogCue.waiting ||
+        FrogCue.unavailable =>
+          true,
+        _ => false,
+      };
 }
 
 typedef FrogEvent = ({FrogPlace place, FrogCue cue});
@@ -45,6 +86,8 @@ enum FrogGesture {
   music,
   read,
   happyHop,
+  arrive,
+  depart,
 }
 
 class FrogLine {

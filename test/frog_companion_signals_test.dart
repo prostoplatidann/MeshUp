@@ -9,6 +9,7 @@ class _Clues extends AppController {
   DateTime selected = DateTime(2026, 1, 3);
   bool known = false, loading = false, offline = false, demo = false;
   int childId = 1;
+  int subjectReads = 0;
   List<MealComplex> meals = [];
   List<SubjectPeriodInfo> periods = [];
   @override
@@ -43,14 +44,18 @@ class _Clues extends AppController {
   @override
   List<LessonItem> lessonsForDate(String isoDate) => timetable;
   @override
-  List<SubjectMarksSummary> get subjects => [
-    SubjectMarksSummary(
-      subjectId: 99,
-      subjectName: 'fixture private name',
-      marks: grades,
-      periods: periods,
-    ),
-  ];
+  List<SubjectMarksSummary> get subjects {
+    subjectReads++;
+    return [
+      SubjectMarksSummary(
+        subjectId: 99,
+        subjectName: 'fixture private name',
+        marks: grades,
+        periods: periods,
+      ),
+    ];
+  }
+
   @override
   SectionSnapshot? cachedFeed(MeshFeed f, DateTime d, int group, int page) {
     expect(group, 0);
@@ -65,6 +70,53 @@ class _Clues extends AppController {
 }
 
 void main() {
+  test(
+    'grade opt-out does not read subject data; enabling makes a fresh baseline',
+    () {
+      final c = _Clues();
+      addTearDown(c.dispose);
+      final tracker = FrogEventTracker();
+      final t = DateTime.utc(2026, 1, 3, 10);
+      FrogCue read(bool enabled, DateTime now) => tracker
+          .observe(
+            readFrogObservation(
+              c,
+              FrogPlace.grades,
+              gradeReactions: enabled,
+              now: now,
+            ),
+          )
+          .cue;
+      expect(read(false, t), FrogCue.grades);
+      expect(c.subjectReads, 0);
+      c.grades = [
+        MarkItem(
+          id: 'fixture-a',
+          rawValue: '5',
+          numericValue: 5,
+          date: '2026-01-03',
+          createdAt: t.toIso8601String(),
+        ),
+      ];
+      expect(read(true, t), FrogCue.grades);
+      expect(c.subjectReads, 1);
+      expect(read(false, t), FrogCue.grades);
+      final next = t.add(const Duration(minutes: 1));
+      c.grades.add(
+        MarkItem(
+          id: 'fixture-b',
+          rawValue: '5',
+          numericValue: 5,
+          date: '2026-01-03',
+          createdAt: next.toIso8601String(),
+        ),
+      );
+      expect(read(false, next), FrogCue.grades);
+      expect(c.subjectReads, 1);
+      expect(read(true, next), FrogCue.grades);
+      expect(c.subjectReads, 2);
+    },
+  );
   test('Saturday alone is not proof: unknown, weekend, working Saturday and official transfer', () {
     final c = _Clues();
     addTearDown(c.dispose);

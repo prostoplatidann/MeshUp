@@ -19,7 +19,7 @@ Future<void> showFrogPreferences(BuildContext context, AppController ctrl) {
                 const ListTile(
                     title: Text('Лягушка МЭШапа'),
                     subtitle: Text(
-                        'Только на этом устройстве. Статический логотип приложения не меняется.')),
+                        'Только на этом устройстве. Лягушка сама выбирает занятия. Коснитесь её, чтобы поздороваться.')),
                 for (final mode in FrogPresence.values)
                   ListTile(
                       title: Text(mode.label),
@@ -36,6 +36,30 @@ Future<void> showFrogPreferences(BuildContext context, AppController ctrl) {
                 if (s.frogPresence == FrogPresence.companion) ...[
                   const Divider(),
                   SwitchListTile(
+                      title: const Text('Поживее'),
+                      subtitle: const Text(
+                          'Чаще меняет тихие занятия, но не говорит чаще.'),
+                      value: o.lively,
+                      onChanged: o.quiet
+                          ? null
+                          : (v) => options(o.copyWith(lively: v))),
+                  SwitchListTile(
+                      title: const Text('Реагировать на новые оценки'),
+                      subtitle: const Text(
+                          'Только в открытых оценках. Старые и исправленные оценки не комментирует.'),
+                      value: o.gradeReactions,
+                      onChanged: o.quiet
+                          ? null
+                          : (v) => options(o.copyWith(gradeReactions: v))),
+                  SwitchListTile(
+                      title: const Text('Замечать воспроизведение на телефоне'),
+                      subtitle: const Text(
+                          'На Android иногда надевает наушники, когда играет медиа. Не слышит звук и не знает, что играет.'),
+                      value: o.mediaReactions,
+                      onChanged: o.quiet
+                          ? null
+                          : (v) => options(o.copyWith(mediaReactions: v))),
+                  SwitchListTile(
                       title: const Text('Реплики'),
                       subtitle: const Text('Короткий текст рядом с персонажем'),
                       value: o.speech,
@@ -43,7 +67,7 @@ Future<void> showFrogPreferences(BuildContext context, AppController ctrl) {
                   SwitchListTile(
                       title: const Text('Тихий режим'),
                       subtitle: const Text(
-                          'Без автоматических реакций. Меню открывается по нажатию.'),
+                          'Без самостоятельных жестов и реплик. Настройки доступны в профиле или по удержанию.'),
                       value: o.quiet,
                       onChanged: (v) => options(o.copyWith(quiet: v))),
                   SwitchListTile(

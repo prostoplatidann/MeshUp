@@ -4,6 +4,34 @@ import 'dart:typed_data';
 import 'package:xml/xml.dart';
 
 const readerMaxXml = 2 * 1024 * 1024;
+const readerMaxArchive = 12 * 1024 * 1024;
+
+/// Extension only, never inspect or follow the source URL for format selection.
+String? readerAttachmentFormat(String name) {
+  final ext = name.trim().split('.').last.toLowerCase();
+  return name.trim().contains('.') && const {'txt', 'epub', 'fb2'}.contains(ext)
+      ? ext
+      : null;
+}
+
+int readerAttachmentLimit(String format) =>
+    format == 'epub' ? readerMaxArchive : readerMaxXml;
+
+/// Filename metadata is never a path. Keep a safe, bounded display name.
+String readerAttachmentName(String raw, String format) {
+  if (!const {'txt', 'epub', 'fb2'}.contains(format))
+    throw const FormatException();
+  final dot = raw.lastIndexOf('.');
+  final stem = dot > 0 ? raw.substring(0, dot) : raw;
+  final cleaned = String.fromCharCodes(
+    stem.runes.map(
+      (r) => r < 32 || r == 127 || r == 47 || r == 92 || r == 58 ? 95 : r,
+    ),
+  ).trim();
+  final short = String.fromCharCodes(cleaned.runes.take(80));
+  return '${short.isEmpty ? 'Материал' : short}.$format';
+}
+
 const readerMaxText = 600000;
 const readerMaxChapters = 200;
 const readerMaxBooks = 20;
@@ -37,9 +65,11 @@ class ReaderBook {
     this.chapters, {
     this.chapter = 0,
     this.page = 0,
+    this.catalogEditionId,
     Set<String>? bookmarks,
   }) : bookmarks = bookmarks ?? {};
   final String name;
+  final String? catalogEditionId;
   final List<ReaderChapter> chapters;
   int chapter;
   int page;
@@ -53,6 +83,7 @@ class ReaderBook {
 
   Map<String, Object> toJson() => {
         'name': name,
+        if (catalogEditionId != null) 'catalogEditionId': catalogEditionId!,
         'chapters': chapters.map((c) => c.toJson()).toList(),
         'chapter': chapter,
         'page': page,
@@ -65,7 +96,11 @@ class ReaderBook {
     final chapter = data['chapter'];
     final page = data['page'];
     final marks = data['bookmarks'];
-    if (name is! String ||
+    final catalogId = data['catalogEditionId'];
+    if ((catalogId != null &&
+            (catalogId is! String ||
+                !RegExp(r'^[a-z0-9._-]{1,120}$').hasMatch(catalogId))) ||
+        name is! String ||
         name.isEmpty ||
         name.length > 255 ||
         raw is! List ||
@@ -99,6 +134,7 @@ class ReaderBook {
       chapters,
       chapter: chapter,
       page: page,
+      catalogEditionId: catalogId as String?,
       bookmarks: marks.cast<String>().toSet(),
     );
   }

@@ -1553,6 +1553,9 @@ class LessonItem {
   final Map<String, LrsResult> lrsResults;
   final List<MarkItem> marks;
   final bool detailsLoaded;
+  /// Ephemeral wire provenance. Deliberately absent from toJson/fromJson, so
+  /// offline cache or merged detail cards cannot masquerade as fresh evidence.
+  final bool officialTimetableEvidence;
 
   const LessonItem({
     required this.id,
@@ -1584,6 +1587,7 @@ class LessonItem {
     this.lrsResults = const {},
     this.marks = const [],
     this.detailsLoaded = false,
+    this.officialTimetableEvidence = false,
   });
 
   String get scheduleItemId {

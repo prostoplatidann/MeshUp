@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'bubble.dart';
 import 'companion/behavior.dart';
+import 'companion/ambient_policy.dart';
 import 'companion/board.dart';
 import 'companion/lane.dart';
 import '../../core/models/frog_presence.dart';
@@ -25,7 +26,10 @@ class FrogHost extends StatefulWidget {
       this.guideScaler,
       this.companionEnabled = false,
       this.lifeOptions = const FrogLifeOptions(),
-      this.director});
+      this.director,
+      this.ambientPolicy,
+      this.mediaProbe,
+      this.now});
   final Widget child;
   final bool enabled, demo;
   final String version;
@@ -33,6 +37,9 @@ class FrogHost extends StatefulWidget {
   final bool companionEnabled;
   final FrogLifeOptions lifeOptions;
   final FrogDirector? director;
+  final FrogAmbientPolicy? ambientPolicy;
+  final Future<bool?> Function()? mediaProbe;
+  final Duration Function()? now;
   final FrogRoutes routes;
   @override
   State<FrogHost> createState() => _FrogHostState();
@@ -42,7 +49,11 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
   late final guide =
       FrogController(FrogProgressStore(demo: widget.demo), widget.version);
   final registry = FrogRegistry();
-  final board = FrogBoard();
+  late final board = FrogBoard(
+      ambient: widget.ambientPolicy,
+      mediaProbe: widget.mediaProbe,
+      now: widget.now);
+  int routeRevision = 0;
   FrogDirector? localDirector;
   FrogDirector? get activeDirector => widget.director ?? localDirector;
   bool canSpeak(FrogSurface surface) =>
@@ -54,7 +65,10 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
       widget.routes.companionSurface == surface &&
       !guide.busy;
   void guideChanged() {
-    if (guide.busy) activeDirector?.interrupt();
+    if (guide.busy) {
+      routeRevision++;
+      board.interrupt();
+    }
   }
 
   bool foreground = true, keyboardOpen = false;
@@ -62,7 +76,10 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final open = MediaQuery.viewInsetsOf(context).bottom > 0;
-    if (open && !keyboardOpen) activeDirector?.interrupt();
+    if (open && !keyboardOpen) {
+      routeRevision++;
+      board.interrupt();
+    }
     keyboardOpen = open;
   }
 
@@ -79,13 +96,31 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
 
   void bindRoutes() {
     widget.routes.changed = routeChanged;
+    widget.routes.afterLesson = () {
+      final generation = routeRevision;
+      void afterFrame(int left) {
+        if (!mounted ||
+            generation != routeRevision ||
+            !canSpeak(FrogSurface.diary)) return;
+        if (board.visible && board.dock?.place == FrogPlace.schedule) {
+          board.interaction(FrogPlace.schedule, FrogCue.lessonOpened);
+        } else if (left > 0) {
+          WidgetsBinding.instance
+              .addPostFrameCallback((_) => afterFrame(left - 1));
+          WidgetsBinding.instance.scheduleFrame();
+        }
+      }
+
+      afterFrame(2);
+    };
     widget.routes.action = (event) {
       if (widget.enabled && foreground) guide.action(event);
     };
   }
 
   void routeChanged() {
-    activeDirector?.interrupt();
+    routeRevision++;
+    board.interrupt();
     registry.acceptsActions = allowed;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() {});
@@ -98,11 +133,13 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
     if (old.routes != widget.routes) {
       old.routes.changed = null;
       old.routes.action = null;
+      old.routes.afterLesson = null;
       bindRoutes();
     }
     if ((old.enabled && !widget.enabled) ||
         (old.companionEnabled && !widget.companionEnabled)) {
-      (old.director ?? localDirector)?.interrupt();
+      routeRevision++;
+      board.interrupt();
       if (!widget.companionEnabled) localDirector = null;
     }
     if (old.enabled && !widget.enabled) guide.pause();
@@ -111,7 +148,10 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final next = state == AppLifecycleState.resumed;
-    if (!next) activeDirector?.interrupt();
+    if (!next) {
+      routeRevision++;
+      board.interrupt();
+    }
     if (next != foreground && mounted) {
       setState(() => foreground = next);
       registry.acceptsActions = allowed;
@@ -123,6 +163,7 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     widget.routes.changed = null;
     widget.routes.action = null;
+    widget.routes.afterLesson = null;
     activeDirector?.interrupt();
     board.dispose();
     guide.removeListener(guideChanged);
