@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'controller.dart';
+import 'companion/behavior.dart';
+import 'companion/events.dart';
 
 /// Nested pages explicitly opt in; WebViews, native pickers, dialogs and Studio
 /// sheets have no name on this allowlist and never get an overlay.
@@ -9,6 +11,13 @@ class FrogRoutes extends NavigatorObserver {
   VoidCallback? changed;
   void Function(String)? action;
   static const lesson = '/frog/lesson', olympiads = '/frog/olympiads';
+  static const calendar = '/frog/calendar';
+  FrogSurface? get companionSurface =>
+      top == null || (top!.isFirst && top!.settings.name == '/')
+          ? FrogSurface.diary
+          : top!.settings.name == calendar
+              ? FrogSurface.calendar
+              : null;
   bool get allowed =>
       top == null ||
       (top!.isFirst && top!.settings.name == '/') ||
@@ -44,9 +53,17 @@ class FrogScope extends InheritedWidget {
       {super.key,
       required this.guide,
       required this.targets,
+      this.director,
+      this.ambientSurface,
+      this.canSpeak,
+      this.ambientScaler,
       required super.child});
   final FrogController guide;
   final FrogRegistry targets;
+  final FrogDirector? director;
+  final TextScaler? ambientScaler;
+  final FrogSurface? ambientSurface;
+  final bool Function(FrogSurface)? canSpeak;
   static FrogScope? maybeOf(BuildContext c) =>
       c.dependOnInheritedWidgetOfExactType<FrogScope>();
   static FrogController? read(BuildContext c) =>
@@ -60,7 +77,11 @@ class FrogScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(FrogScope old) =>
-      guide != old.guide || targets != old.targets;
+      guide != old.guide ||
+      targets != old.targets ||
+      director != old.director ||
+      ambientSurface != old.ambientSurface ||
+      ambientScaler != old.ambientScaler;
 }
 
 class FrogArea extends InheritedWidget {

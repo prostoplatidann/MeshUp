@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'bubble.dart';
+import 'companion/behavior.dart';
+import 'companion/events.dart';
+import 'companion/local_behaviors.dart';
 import 'controller.dart';
 import 'motion.dart';
 import 'progress_store.dart';
@@ -16,11 +19,15 @@ class FrogHost extends StatefulWidget {
       required this.enabled,
       required this.demo,
       required this.version,
-      this.guideScaler});
+      this.guideScaler,
+      this.companionEnabled = false,
+      this.director});
   final Widget child;
   final bool enabled, demo;
   final String version;
   final TextScaler? guideScaler;
+  final bool companionEnabled;
+  final FrogDirector? director;
   final FrogRoutes routes;
   @override
   State<FrogHost> createState() => _FrogHostState();
@@ -30,12 +37,37 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
   late final guide =
       FrogController(FrogProgressStore(demo: widget.demo), widget.version);
   final registry = FrogRegistry();
-  bool foreground = true;
+  FrogDirector? localDirector;
+  FrogDirector? get activeDirector => widget.director ?? localDirector;
+  bool canSpeak(FrogSurface surface) =>
+      mounted &&
+      widget.enabled &&
+      foreground &&
+      !keyboardOpen &&
+      widget.companionEnabled &&
+      widget.routes.companionSurface == surface &&
+      !guide.busy;
+  void guideChanged() {
+    if (guide.busy) activeDirector?.interrupt();
+  }
+
+  bool foreground = true, keyboardOpen = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final open = MediaQuery.viewInsetsOf(context).bottom > 0;
+    if (open && !keyboardOpen) activeDirector?.interrupt();
+    keyboardOpen = open;
+  }
+
   bool get allowed => widget.enabled && foreground && widget.routes.allowed;
   @override
   void initState() {
     super.initState();
+    final initial = WidgetsBinding.instance.lifecycleState;
+    foreground = initial == null || initial == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+    guide.addListener(guideChanged);
     bindRoutes();
   }
 
@@ -47,6 +79,7 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
   }
 
   void routeChanged() {
+    activeDirector?.interrupt();
     registry.acceptsActions = allowed;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() {});
@@ -61,12 +94,18 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
       old.routes.action = null;
       bindRoutes();
     }
+    if ((old.enabled && !widget.enabled) ||
+        (old.companionEnabled && !widget.companionEnabled)) {
+      (old.director ?? localDirector)?.interrupt();
+      if (!widget.companionEnabled) localDirector = null;
+    }
     if (old.enabled && !widget.enabled) guide.pause();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final next = state == AppLifecycleState.resumed;
+    if (!next) activeDirector?.interrupt();
     if (next != foreground && mounted) {
       setState(() => foreground = next);
       registry.acceptsActions = allowed;
@@ -78,6 +117,8 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     widget.routes.changed = null;
     widget.routes.action = null;
+    activeDirector?.interrupt();
+    guide.removeListener(guideChanged);
     guide.dispose();
     super.dispose();
   }
@@ -88,6 +129,17 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
     return FrogScope(
         guide: guide,
         targets: registry,
+        director: widget.enabled && widget.companionEnabled
+            ? (widget.director ?? (localDirector ??= localFrogDirector()))
+            : null,
+        ambientSurface: widget.enabled &&
+                widget.companionEnabled &&
+                foreground &&
+                !keyboardOpen
+            ? widget.routes.companionSurface
+            : null,
+        canSpeak: canSpeak,
+        ambientScaler: widget.guideScaler,
         child: Stack(fit: StackFit.expand, children: [
           widget.child,
           if (allowed)

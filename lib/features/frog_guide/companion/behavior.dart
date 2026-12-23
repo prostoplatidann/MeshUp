@@ -1,0 +1,131 @@
+import 'dart:async';
+import 'dart:math';
+import 'events.dart';
+
+/// Implementations must be side-effect free and must not read the diary.
+abstract interface class FrogBehavior {
+  FutureOr<List<FrogLine>> propose(FrogEvent event);
+}
+
+/// An optional, separately enabled feature. No capabilities ship in beta.3.
+/// Its owner handles any future consent; only a deliberate button tap invokes it.
+class FrogCapability {
+  const FrogCapability(this.label, this.activate);
+  final String label;
+  final void Function() activate;
+}
+
+class FrogTiming {
+  const FrogTiming();
+  Duration get dwell => const Duration(milliseconds: 2200);
+  Duration get slowDwell => const Duration(milliseconds: 3500);
+  Duration get visible => const Duration(seconds: 9);
+  Duration get gap => const Duration(seconds: 55);
+  Duration get sameCue => const Duration(minutes: 8);
+  Duration get window => const Duration(minutes: 10);
+  Duration get dismissal => const Duration(minutes: 10);
+  int get limit => 3;
+}
+
+/// Ephemeral arbitration for ONE account/demo host. No stream subscriptions,
+/// polling, storage, platform APIs, logging or timers live here.
+class FrogDirector {
+  FrogDirector({
+    required List<FrogBehavior> modules,
+    Map<String, FrogCapability> capabilities = const {},
+    this.timing = const FrogTiming(),
+    this.readHush,
+    this.writeHush,
+    Duration Function()? now,
+    Random? random,
+  })  : _modules = List.unmodifiable(modules),
+        _capabilities = Map.unmodifiable(capabilities),
+        _now = now ?? _monotonic(),
+        _random = random ?? Random();
+  final List<FrogBehavior> _modules;
+  final Map<String, FrogCapability> _capabilities;
+  final FrogTiming timing;
+  final Future<Duration> Function()? readHush;
+  final Future<void> Function(Duration)? writeHush;
+  Future<void>? _restored;
+  Future<void> _restore() async {
+    try {
+      final left = await readHush!.call();
+      if (left > Duration.zero && left <= timing.dismissal) {
+        final until = _now() + left;
+        if (_hushedUntil == null || until > _hushedUntil!) _hushedUntil = until;
+      }
+    } catch (_) {/* Optional preference; do not obstruct the diary. */}
+  }
+
+  final Duration Function() _now;
+  final Random _random;
+  final _shown = <Duration>[];
+  final _interrupts = <void Function()>{};
+  void watch(void Function() stop) => _interrupts.add(stop);
+  void unwatch(void Function() stop) => _interrupts.remove(stop);
+
+  /// Cancel dwell/expiry immediately on lock, background, guide or navigation,
+  /// even if Flutter will not paint a new frame while the app is suspended.
+  void interrupt() {
+    for (final stop in _interrupts.toList()) {
+      stop();
+    }
+  }
+
+  final _lastCue = <FrogCue, Duration>{};
+  final _cursor = <FrogCue, int>{};
+  Duration? _hushedUntil;
+  static Duration Function() _monotonic() {
+    final s = Stopwatch()..start();
+    return () => s.elapsed;
+  }
+
+  bool eligible(FrogCue cue) {
+    final at = _now(), last = _lastCue[cue];
+    _shown.removeWhere((s) => at - s >= timing.window);
+    return (_hushedUntil == null || at >= _hushedUntil!) &&
+        _shown.length < timing.limit &&
+        (_shown.isEmpty || at - _shown.last >= timing.gap) &&
+        (last == null || at - last >= timing.sameCue);
+  }
+
+  /// Re-check the screen, lifecycle, guide and cooldown after EVERY async reply.
+  /// A late result cannot spend the budget, run an action or appear elsewhere.
+  Future<FrogLine?> choose(FrogEvent event, bool Function() current) async {
+    if (!current() || !eligible(event.cue)) return null;
+    if (readHush != null) {
+      await (_restored ??= _restore());
+      if (!current() || !eligible(event.cue)) return null;
+    }
+    for (final rule in _modules) {
+      List<FrogLine> lines;
+      try {
+        lines = await rule.propose(event);
+      } catch (_) {
+        if (!current()) return null;
+        continue; // An optional feature must never break the diary.
+      }
+      if (!current() || !eligible(event.cue)) return null;
+      if (lines.isEmpty) continue;
+      final i =
+          (_cursor[event.cue] ?? _random.nextInt(lines.length)) % lines.length;
+      _cursor[event.cue] = (i + 1) % lines.length;
+      final at = _now();
+      _shown.add(at);
+      _lastCue[event.cue] = at;
+      return lines[i];
+    }
+    return null;
+  }
+
+  void hush() {
+    _hushedUntil = _now() + timing.dismissal;
+    final persist = writeHush;
+    if (persist != null)
+      unawaited(Future.sync(() => persist(timing.dismissal))
+          .catchError((Object _) {}));
+  }
+
+  FrogCapability? invitation(FrogLine line) => _capabilities[line.invite];
+}

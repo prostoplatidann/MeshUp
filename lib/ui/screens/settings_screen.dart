@@ -1,4 +1,5 @@
 import '../../features/frog_guide/target.dart';
+import '../../features/frog_guide/companion/preferences.dart';
 import 'dart:async';
 
 import 'diary_guide.dart';
@@ -318,6 +319,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final menu = [
       // 2. Main settings categories
       ...section('ДНЕВНИК', [
+        if (DiaryGuide.sessionAvailable(ctrl))
+          _MenuTile(
+            icon: Icons.eco_outlined,
+            iconColor: cs.primary,
+            title: 'Лягушка МЭШапа',
+            subtitle: s.frogPresence.label,
+            keywords: 'лягушка спутник проводник отключить скрыть полностью только знакомство',
+            onTap: () async {
+              final mode = await showFrogPresencePicker(context, s.frogPresence);
+              if (mounted && mode != null && mode != ctrl.settings.frogPresence) {
+                await ctrl.updateSettings(ctrl.settings.copyWith(frogPresence: mode));
+              }
+            },
+          ),
         if (DiaryGuide.available(ctrl))
           _MenuTile(
             icon: Icons.tune_rounded,

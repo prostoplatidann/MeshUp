@@ -1,4 +1,6 @@
 import '../../features/frog_guide/target.dart';
+import '../../features/frog_guide/companion/lane.dart';
+import '../../features/frog_guide/companion/events.dart';
 import 'diary_guide.dart';
 import '../widgets/section_fade.dart';
 import '../studio/studio_pick.dart';
@@ -156,11 +158,13 @@ class HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final ctrl = widget.ctrl;
-    if (!_checkedGuide && DiaryGuide.available(ctrl)) {
+    if (!_checkedGuide && DiaryGuide.sessionAvailable(ctrl)) {
       _checkedGuide = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) DiaryGuide.show(context, ctrl, automatic: true);
-      });
+      if (DiaryGuide.available(ctrl)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) DiaryGuide.show(context, ctrl, automatic: true);
+        });
+      }
     }
     final tabs = ctrl.activeNavTabs;
     var selectedIdx = tabs.indexOf(_activeTab);
@@ -290,6 +294,8 @@ class HomeShellState extends State<HomeShell> {
               children: [for(final tab in tabs) FrogArea(key:ValueKey(tab),visible:tab==_activeTab,child:_buildScreenFor(tab))],
             )),
           ),
+          if (switch (_activeTab) { NavTabId.schedule=>FrogPlace.schedule, NavTabId.homeworks=>FrogPlace.homework, NavTabId.marks=>FrogPlace.grades, _=>null } case final place?)
+            FrogMomentLane(ctrl:ctrl,place:place),
         ],
       ),
       bottomNavigationBar: _bottomBar(context, ctrl, cs, tabs, selectedIdx, pendingHw),

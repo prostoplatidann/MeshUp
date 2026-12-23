@@ -20,6 +20,11 @@ class _Memory extends SettingsService {
 class _EventsCtrl extends AppController {
   _EventsCtrl() : super(storage: _Memory());
 
+  // The editor selects the anchor weekday. Keep Wednesday unselected before
+  // the test taps it, regardless of the calendar day on the CI runner.
+  @override
+  DateTime get selectedDate => DateTime(2026, 1, 5); // Monday.
+
   final List<CustomEvent> _events = [];
 
   @override

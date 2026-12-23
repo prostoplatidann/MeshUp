@@ -612,6 +612,11 @@ class AppController extends ChangeNotifier {
   List<MealComplex> mealsForDate(String isoDate) =>
       _mealsByDate[isoDate] ?? const [];
 
+  /// An empty unknown day is not evidence that the student is free.
+  bool hasScheduleEvidence(DateTime day) =>
+      _lessonsByDate.containsKey(MeshDateUtils.toIsoDate(day)) ||
+      _loadedWeeks.contains(MeshDateUtils.toIsoDate(MeshDateUtils.mondayOf(day)));
+
   bool isWeekLoading(DateTime anchor) =>
       _loadingWeeks.contains(MeshDateUtils.toIsoDate(MeshDateUtils.mondayOf(anchor)));
 

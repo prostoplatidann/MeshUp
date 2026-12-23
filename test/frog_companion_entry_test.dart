@@ -1,0 +1,159 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:meshup_app/main.dart';
+import 'package:meshup_app/core/models/app_settings.dart';
+import 'package:meshup_app/core/services/settings_service.dart';
+import 'package:meshup_app/features/frog_guide/companion/scene.dart';
+import 'package:meshup_app/features/frog_guide/target.dart';
+import 'package:meshup_app/ui/screens/home_shell.dart';
+import 'package:meshup_app/ui/screens/native_sections.dart';
+import 'package:meshup_app/features/frog_guide/companion/events.dart';
+
+void main() {
+  testWidgets(
+      'real sign-in gate > demo > actual tab > profile switch > saved off after fresh app; guide-only can be restored',
+      (t) async {
+    SharedPreferences.setMockInitialValues({});
+    const ch = MethodChannel('ru.meshup/native');
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+        ch,
+        (call) async => switch (call.method) {
+              'hasAppPin' ||
+              'isBiometricAvailable' ||
+              'areNotificationsEnabled' =>
+                false,
+              'saveSecureSession' ||
+              'deleteSecureSession' ||
+              'clearCookies' ||
+              'clearDiaryCache' ||
+              'setSecureScreen' =>
+                true,
+              _ => null
+            });
+    addTearDown(() => messenger.setMockMethodCallHandler(ch, null));
+    t.view.physicalSize = const Size(360, 780);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    Future<void> demo() async {
+      await t.pumpWidget(const MeshUpApp());
+      final button = find.textContaining('Открыть демо');
+      for (int i = 0; i < 50 && button.evaluate().isEmpty; i++) {
+        await t.pump(const Duration(milliseconds: 40));
+      }
+      expect(button, findsOneWidget);
+      await t.pump(const Duration(seconds: 4));
+      expect(find.byType(FrogScene), findsNothing);
+      await t.ensureVisible(button);
+      await t.tap(button);
+      for (int i = 0;
+          i < 50 && find.byType(HomeShell).evaluate().isEmpty;
+          i++) {
+        await t.pump(const Duration(milliseconds: 40));
+      }
+      expect(t.widget<HomeShell>(find.byType(HomeShell)).ctrl.isDemo, isTrue);
+      await t.pump(const Duration(milliseconds: 250));
+    }
+
+    Finder tab(String id) => find
+        .byWidgetPredicate((w) => w is FrogTarget && w.id == 'navigation.$id');
+    Future<void> visit(String id) async {
+      await t.tap(tab(id));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> touch(String label) async {
+      final f = find.text(label);
+      for (int i = 0; i < 14 && f.hitTestable().evaluate().isEmpty; i++) {
+        final l = find
+            .descendant(
+                of: find.byKey(const ValueKey('tab_profile')),
+                matching: find.byType(ListView))
+            .first;
+        await t.drag(l, const Offset(0, -195));
+        await t.pumpAndSettle();
+      }
+      expect(f.hitTestable(), findsOneWidget, reason: label);
+      await t.tap(f.hitTestable());
+      await t.pumpAndSettle();
+    }
+
+    // Each fresh host has a fresh appearance budget. Use the actual demo home
+    // and School section entry, not fake signals or real school accounts.
+    await demo();
+    await visit('homeworks');
+    await t.pump(const Duration(milliseconds: 2300));
+    await t.pump();
+    expect(find.byType(FrogScene), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump();
+    await demo();
+    await visit('school');
+    await t.pump(const Duration(seconds: 4));
+    expect(find.byType(FrogScene), findsNothing);
+    final calendarButton = find.text('Календарь учебного года');
+    final schoolList = find
+        .descendant(
+          of: find.byKey(const ValueKey('tab_school')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await t.scrollUntilVisible(calendarButton, 260, scrollable: schoolList);
+    await t.ensureVisible(calendarButton);
+    await t.tap(calendarButton);
+    await t.pumpAndSettle();
+    expect(find.byType(AcademicYearCalendarScreen), findsOneWidget);
+    final calendarCtx = t.element(find.byType(AcademicYearCalendarScreen));
+    expect(
+        FrogScope.maybeOf(calendarCtx)!.ambientSurface, FrogSurface.calendar);
+    await t.pump(const Duration(seconds: 4));
+    await t.pump();
+    expect(find.byType(FrogScene), findsOneWidget);
+    Navigator.of(calendarCtx).pop();
+    await t.pumpAndSettle();
+    expect(find.byType(FrogScene), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await t.pump();
+    await demo();
+    await visit('marks');
+    await t.pump(const Duration(milliseconds: 2300));
+    await t.pump();
+    expect(find.byType(FrogScene), findsOneWidget);
+    final scene = t.widget<FrogScene>(find.byType(FrogScene));
+    expect(scene.line.text, isNotEmpty);
+    await visit('profile');
+    expect(find.byType(FrogScene), findsNothing);
+    await touch('Лягушка МЭШапа');
+    await t.tap(find.text('Выключена'));
+    await t.pumpAndSettle();
+    expect((await SettingsService().loadSettings()).frogPresence,
+        FrogPresence.off);
+    expect(find.text('Знакомство с приложением'), findsNothing);
+    await visit('schedule');
+    await t.pump(const Duration(seconds: 15));
+    expect(find.byType(FrogScene), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await t.pump();
+    await demo();
+    await t.pump(const Duration(seconds: 15));
+    expect(find.byType(FrogScene), findsNothing);
+    expect(
+        t.widget<HomeShell>(find.byType(HomeShell)).ctrl.settings.frogPresence,
+        FrogPresence.off);
+    await visit('profile');
+    await touch('Лягушка МЭШапа');
+    await t.tap(find.text('Только знакомство'));
+    await t.pumpAndSettle();
+    expect((await SettingsService().loadSettings()).frogPresence,
+        FrogPresence.guideOnly);
+    await touch('Знакомство с приложением');
+    await touch('Начать знакомство сначала');
+    expect(FrogScope.read(t.element(find.byType(HomeShell)))!.busy, isTrue);
+    expect(find.byType(FrogScene), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await t.pump();
+  });
+}

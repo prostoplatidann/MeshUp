@@ -157,6 +157,7 @@ class _MeshUpAppState extends State<MeshUpApp> with WidgetsBindingObserver {
                               open: (tab) =>
                                   _homeKey.currentState?.openDestination(tab),
                               child: FrogHost(key: ValueKey((owner,_ctrl.isDemo)),
+                                  companionEnabled: settings.frogPresence == FrogPresence.companion && _ctrl.studioMode == StudioMode.off,
                                   enabled: DiaryGuide.available(_ctrl) && _ctrl.studioMode != StudioMode.colors,
                                   guideScaler:TextScaler.linear(mq.textScaler.scale(scale)),
                                   demo: _ctrl.isDemo,version: AppUpdaterService.currentVersion,routes: _frogRoutes,child: StudioSurface(

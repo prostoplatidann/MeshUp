@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'frog_presence.dart';
+export 'frog_presence.dart';
 import 'block_frame_rule.dart';
 import 'interaction_style.dart';
 export 'interaction_style.dart';
@@ -627,6 +629,7 @@ class AppSettings {
   final double fontScale; // 0.92 | 1.0 | 1.08
   final double sectionSpacing;
   final double cardRadius; // 12.0 | 18.0 | 24.0
+  final FrogPresence frogPresence;
   final bool showNavLabels;
   final List<NavTabId> navTabs;
   final List<SchoolTileId> schoolTiles;
@@ -732,6 +735,7 @@ class AppSettings {
     this.fontScale = 1.0,
     this.sectionSpacing = 16.0,
     this.cardRadius = 18.0,
+    this.frogPresence = FrogPresence.companion,
     this.showNavLabels = true,
     this.navTabs = defaultNavTabs,
     this.schoolTiles = defaultSchoolTiles,
@@ -943,6 +947,7 @@ class AppSettings {
     double? fontScale,
     double? sectionSpacing,
     double? cardRadius,
+    FrogPresence? frogPresence,
     bool? showNavLabels,
     List<NavTabId>? navTabs,
     List<SchoolTileId>? schoolTiles,
@@ -1041,6 +1046,7 @@ class AppSettings {
       fontScale: fontScale ?? this.fontScale,
       sectionSpacing: sectionSpacing ?? this.sectionSpacing,
       cardRadius: cardRadius ?? this.cardRadius,
+      frogPresence: frogPresence ?? this.frogPresence,
       showNavLabels: showNavLabels ?? this.showNavLabels,
       navTabs: navTabs != null ? sanitizeNavTabs(navTabs) : this.navTabs,
       schoolTiles: schoolTiles != null
@@ -1200,6 +1206,7 @@ class AppSettings {
         'fontScale': fontScale,
         'sectionSpacing': sectionSpacing,
         'cardRadius': cardRadius,
+        'frogPresence': frogPresence.name,
         'showNavLabels': showNavLabels,
         'navTabs': navTabs.map((t) => t.name).toList(),
         'schoolTiles': schoolTiles.map((t) => t.name).toList(),
@@ -1460,6 +1467,7 @@ class AppSettings {
       fontScale: readDouble(json['fontScale'], 1.0, 0.85, 1.20),
       sectionSpacing: readDouble(json['sectionSpacing'], 16.0, 6.0, 28.0),
       cardRadius: readDouble(json['cardRadius'], 18.0, 8.0, 28.0),
+      frogPresence: FrogPresence.decode(json['frogPresence']),
       showNavLabels: readBool('showNavLabels', true),
       navTabs: parsedNav,
       schoolTiles: parsedSchoolTiles,

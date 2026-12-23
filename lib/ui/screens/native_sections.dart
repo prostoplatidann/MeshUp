@@ -1,4 +1,7 @@
 import 'dart:async';
+import '../../features/frog_guide/target.dart';
+import '../../features/frog_guide/companion/lane.dart';
+import '../../features/frog_guide/companion/events.dart';
 import '../studio/studio_block.dart';
 import '../studio/studio_host.dart';
 import '../studio/studio_pick.dart';
@@ -50,6 +53,7 @@ String _sourceName(MeshFeed feed) => switch (feed) {
 Future<void> openNativeSection(
         BuildContext context, AppController ctrl, SchoolTileId tile) =>
     Navigator.of(context).push(MaterialPageRoute<void>(
+        settings: tile == SchoolTileId.yearCalendar ? const RouteSettings(name: FrogRoutes.calendar) : null,
         builder: (_) => ListenableBuilder(
             listenable: ctrl,
             builder: (context, _) {
@@ -729,6 +733,8 @@ class _SectionState extends State<_SectionScreen> {
                                   ])),
                             ])),
                   const SizedBox(height: 8),
+                  if (calendar && query.isEmpty)
+                    FrogMomentLane(ctrl:ctrl,place:FrogPlace.calendar,calendarDate:date,calendarLoading:busy,calendarError:errors.isNotEmpty),
                   if (calendar && rows.any((r) => r.kind == 'Год'))
                     _YearView(rows)
                   else if (tile == SchoolTileId.finalMarks && rows.isNotEmpty)

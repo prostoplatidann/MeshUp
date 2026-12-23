@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../features/frog_guide/target.dart';
+import '../../core/models/frog_presence.dart';
 import '../../features/frog_guide/release_notes.dart';
 import '../../state/app_controller.dart';
 
@@ -7,6 +8,8 @@ class DiaryGuide {
   static String currentNotes(String changelog) =>
       GuideReleaseNotes.currentNotes(changelog);
   static bool available(AppController ctrl, {bool automatic = false}) =>
+      ctrl.settings.frogPresence != FrogPresence.off && sessionAvailable(ctrl, automatic: automatic);
+  static bool sessionAvailable(AppController ctrl, {bool automatic = false}) =>
       (ctrl.isAuthenticated || ctrl.isDemo) &&
       !ctrl.isAppLocked &&
       ctrl.signOut == SignOutState.idle &&
