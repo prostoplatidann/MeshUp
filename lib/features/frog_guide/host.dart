@@ -5,7 +5,6 @@ import 'bubble.dart';
 import 'companion/behavior.dart';
 import 'companion/ambient_policy.dart';
 import 'companion/board.dart';
-import 'companion/lane.dart';
 import '../../core/models/frog_presence.dart';
 import 'companion/events.dart';
 import 'companion/local_behaviors.dart';
@@ -113,7 +112,9 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
         }
       }
 
-      afterFrame(2);
+      // Wait until the public registration and the app-return animation both
+      // settle; any intervening route/lifecycle/keyboard change invalidates it.
+      afterFrame(18);
     };
     widget.routes.action = (event) {
       if (widget.enabled && foreground) guide.action(event);
@@ -153,6 +154,12 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
     if (!next) {
       routeRevision++;
       board.interrupt();
+    }
+    if (next && !foreground) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && foreground && widget.enabled)
+          board.systemCue(FrogCue.appResume);
+      });
     }
     if (next != foreground && mounted) {
       setState(() => foreground = next);
@@ -194,11 +201,6 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
         ambientScaler: widget.guideScaler,
         child: Stack(fit: StackFit.expand, children: [
           widget.child,
-          if (widget.enabled &&
-              widget.companionEnabled &&
-              foreground &&
-              !keyboardOpen)
-            FrogStage(board: board),
           if (allowed)
             MediaQuery(
                 data: MediaQuery.of(context)

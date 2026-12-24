@@ -29,11 +29,13 @@ class ReaderShelf {
       {List<ReaderBook>? books,
       this.theme = 0,
       this.scale = 1,
+      this.leading = 1.75,
+      this.margin = 24,
       this.lastReadIndex})
       : books = books ?? [];
   final List<ReaderBook> books;
   int theme;
-  double scale;
+  double scale, leading, margin;
 
   /// One local pointer, not a reading log or a timestamp. Unknown in old JSON.
   int? lastReadIndex;
@@ -49,6 +51,8 @@ class ReaderShelf {
       'books': books.map((b) => b.toJson()).toList(),
       'theme': theme,
       'scale': scale,
+      'leading': leading,
+      'margin': margin,
       if (continueBook != null) 'lastReadIndex': lastReadIndex,
     });
     if (books.length > readerMaxBooks ||
@@ -70,7 +74,7 @@ class ReaderShelf {
         books.length > readerMaxBooks ||
         theme is! int ||
         theme < 0 ||
-        theme > 2 ||
+        theme > 4 ||
         scale is! num ||
         scale < 0.9 ||
         scale > 1.5) {
@@ -80,6 +84,12 @@ class ReaderShelf {
       books: books.map((b) => ReaderBook.fromJson(b as Map)).toList(),
       theme: theme,
       scale: scale.toDouble(),
+      leading: (data['leading'] is num ? data['leading'] as num : 1.75)
+          .clamp(1.25, 2.25)
+          .toDouble(),
+      margin: (data['margin'] is num ? data['margin'] as num : 24)
+          .clamp(12, 40)
+          .toDouble(),
       lastReadIndex:
           last is int && last >= 0 && last < books.length ? last : null,
     );

@@ -163,6 +163,11 @@ internal class LocalReaderBridge(private val activity: MainActivity) {
         }
     }
 
+    fun supportsOwner(owner:String):Boolean=runCatching {
+        if(owner=="demo") MainActivity.readerDemoVaultEmpty(activity) else currentOwner()==owner
+    }.getOrDefault(false)
+    fun oldOwner():String?=runCatching{currentOwner()}.getOrNull()
+    fun isNewOwner(next:String?):Boolean=runCatching{attachmentOwner()!=ownerOf(next)}.getOrDefault(true)
     private fun currentOwner(): String? = attachmentOwner()?.takeUnless { it=="demo" }
 
     fun register(engine: FlutterEngine) {

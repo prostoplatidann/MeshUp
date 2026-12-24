@@ -7,7 +7,8 @@ import 'package:meshup_app/core/models/mesh_models.dart';
 import 'package:meshup_app/features/frog_guide/companion/events.dart';
 import 'package:meshup_app/features/frog_guide/host.dart';
 import 'package:meshup_app/features/frog_guide/target.dart';
-import 'package:meshup_app/features/frog_guide/companion/actor.dart';
+import 'package:meshup_app/features/frog_guide/companion/body.dart';
+import 'package:meshup_app/features/frog_guide/companion/world.dart';
 import 'package:meshup_app/features/frog_guide/companion/behavior.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:meshup_app/features/frog_guide/companion/lane.dart';
@@ -108,10 +109,11 @@ void main() {
       expect(routes.last?.arguments, FrogPlace.grades);
       final lane = find.descendant(
         of: find.byType(MarkDetailSheet),
-        matching: find.byType(FrogMomentLane),
+        matching: find
+            .byWidgetPredicate((w) => w is FrogRoamingBody && w.uiCue != null),
       );
       expect(lane, findsOneWidget);
-      final widget = t.widget<FrogMomentLane>(lane);
+      final widget = t.widget<FrogRoamingBody>(lane);
       expect(widget.place, FrogPlace.grades);
       expect(widget.uiCue, FrogCue.gradeDetailJoy);
       final pulse = widget.uiPulse;
@@ -126,7 +128,7 @@ void main() {
       await _land(t);
       await t.tap(find.byType(MarkTileBadge));
       await _land(t);
-      expect(t.widget<FrogMomentLane>(lane).uiPulse, isNot(pulse));
+      expect(t.widget<FrogRoamingBody>(lane).uiPulse, isNot(pulse));
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -148,15 +150,22 @@ void main() {
         origin: FrogPlace.schedule,
       );
       expect(routes.last?.arguments, FrogPlace.schedule);
-      final lane = t.widget<FrogMomentLane>(find.byType(FrogMomentLane));
+      final lane = t.widget<FrogRoamingBody>(find
+          .byWidgetPredicate((w) => w is FrogRoamingBody && w.uiCue != null));
       expect(lane.place, FrogPlace.schedule);
       expect(lane.uiCue, FrogCue.gradeDetailSupport);
       ctrl.lock(true);
       await t.pump();
-      expect(find.byType(FrogMomentLane), findsNothing);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is FrogRoamingBody && w.uiCue != null),
+          findsNothing);
       ctrl.lock(false);
       await t.pump();
-      expect(find.byType(FrogMomentLane), findsNothing);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is FrogRoamingBody && w.uiCue != null),
+          findsNothing);
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -173,28 +182,46 @@ void main() {
         const MarkItem(rawValue: '4', numericValue: 4),
       );
       expect(
-        t.widget<FrogMomentLane>(find.byType(FrogMomentLane)).uiCue,
+        t
+            .widget<FrogRoamingBody>(find.byWidgetPredicate(
+                (w) => w is FrogRoamingBody && w.uiCue != null))
+            .uiCue,
         FrogCue.gradeDetailWarm,
       );
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await t.pump();
-      expect(find.byType(FrogMomentLane), findsNothing);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is FrogRoamingBody && w.uiCue != null),
+          findsNothing);
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await t.pump();
-      expect(find.byType(FrogMomentLane), findsNothing);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is FrogRoamingBody && w.uiCue != null),
+          findsNothing);
       await t.binding.handlePopRoute();
       await _land(t);
       await t.tap(find.byType(MarkTileBadge));
       await _land(t);
-      expect(find.byType(FrogMomentLane), findsOneWidget);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is FrogRoamingBody && w.uiCue != null),
+          findsOneWidget);
       ctrl.disable();
       await t.pump();
-      expect(find.byType(FrogMomentLane), findsNothing);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is FrogRoamingBody && w.uiCue != null),
+          findsNothing);
       await t.binding.handlePopRoute();
       await _land(t);
       await t.tap(find.byType(MarkTileBadge));
       await _land(t);
-      expect(find.byType(FrogMomentLane), findsNothing);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is FrogRoamingBody && w.uiCue != null),
+          findsNothing);
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -210,7 +237,10 @@ void main() {
         MarkItem(rawValue: 'зачёт'),
       ]) {
         await _start(t, ctrl, _Routes(), mark);
-        expect(find.byType(FrogMomentLane), findsNothing);
+        expect(
+            find.byWidgetPredicate(
+                (w) => w is FrogRoamingBody && w.uiCue != null),
+            findsNothing);
         await t.pumpWidget(const SizedBox());
         await _land(t);
       }
@@ -262,11 +292,9 @@ void main() {
       await _land(t);
       await t.tap(find.byType(MarkTileBadge));
       await _land(t);
-      for (
-        var i = 0;
-        i < 6 && !recorder.seen.any((e) => e.cue == FrogCue.gradeDetailJoy);
-        i++
-      ) {
+      for (var i = 0;
+          i < 6 && !recorder.seen.any((e) => e.cue == FrogCue.gradeDetailJoy);
+          i++) {
         await t.pump(const Duration(milliseconds: 500));
         await t.pump();
       }
@@ -275,19 +303,20 @@ void main() {
         recorder.seen.where((e) => e.cue == FrogCue.gradeDetailJoy),
         isNotEmpty,
       );
-      expect(find.byType(FrogActor), findsOneWidget);
-      final perch = find.byKey(const ValueKey('frog.perch.grades'));
-      final actor = find.byKey(const ValueKey('frog.actor.hit'));
+      expect(find.byKey(const ValueKey('frog.world.art')), findsOneWidget);
+      final perch = find.byWidgetPredicate(
+          (w) => w is FrogPlatform && w.kind == FrogPlatformKind.mark);
+      final port =
+          t.state<FrogBodyViewportState>(find.byType(FrogBodyViewport).last);
       expect(perch, findsOneWidget);
-      expect(actor, findsOneWidget);
-      expect(
-        t.getRect(perch).inflate(2).contains(t.getRect(actor).center),
-        true,
-      );
+      expect(port.feet, isNotNull);
+      final surface = port.visiblePlatforms
+          .firstWhere((v) => v.id.kind == FrogPlatformKind.mark);
+      expect(port.feet!.dy, closeTo(surface.raw.top, 2));
       ctrl.lock(true);
       await t.pump();
       await t.pump();
-      expect(find.byType(FrogActor), findsNothing);
+      expect(find.byKey(const ValueKey('frog.world.art')), findsNothing);
       await t.pumpWidget(const SizedBox());
     },
   );

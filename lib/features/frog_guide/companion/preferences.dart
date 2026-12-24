@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import '../../../core/models/frog_presence.dart';
 import '../../../state/app_controller.dart';
 import 'media_presence.dart';
+import 'inspector.dart';
+import 'models.dart';
+import 'brain.dart';
+import 'conversation.dart';
+import '../../local_reader/reader_store.dart';
 
 Future<void> showFrogPreferences(BuildContext context, AppController ctrl) {
   return showModalBottomSheet<void>(
@@ -20,7 +25,7 @@ Future<void> showFrogPreferences(BuildContext context, AppController ctrl) {
                 const ListTile(
                     title: Text('Лягушка МЭШапа'),
                     subtitle: Text(
-                        'Только на этом устройстве. Лягушка сама выбирает занятия. Коснитесь её, чтобы поздороваться.')),
+                        'Только на этом устройстве. Лягушка сама выбирает занятия. Коснитесь её, чтобы открыть короткий приватный диалог.')),
                 for (final mode in FrogPresence.values)
                   ListTile(
                       title: Text(mode.label),
@@ -85,11 +90,72 @@ Future<void> showFrogPreferences(BuildContext context, AppController ctrl) {
                       value: o.pixel,
                       onChanged: (v) => options(o.copyWith(pixel: v))),
                   const Divider(),
+                  ExpansionTile(
+                      title: const Text('Какие оценки замечать'),
+                      children: [
+                        for (final (label, value, update)
+                            in <(String, bool, FrogLifeOptions Function(bool))>[
+                          (
+                            'Новые и изменённые',
+                            o.newMarks,
+                            (v) => o.copyWith(newMarks: v)
+                          ),
+                          (
+                            'Открытая оценка',
+                            o.openMarks,
+                            (v) => o.copyWith(openMarks: v)
+                          ),
+                          (
+                            'Изменение среднего',
+                            o.avgMarks,
+                            (v) => o.copyWith(avgMarks: v)
+                          ),
+                          (
+                            'Виртуальные (отдельно)',
+                            o.virtualMarks,
+                            (v) => o.copyWith(virtualMarks: v)
+                          ),
+                          (
+                            'Реакция текстом',
+                            o.gradeText,
+                            (v) => o.copyWith(gradeText: v)
+                          ),
+                          (
+                            'Реакция движением',
+                            o.gradeMotion,
+                            (v) => o.copyWith(gradeMotion: v)
+                          )
+                        ])
+                          SwitchListTile(
+                              title: Text(label),
+                              value: value,
+                              onChanged: o.gradeReactions && !o.quiet
+                                  ? (v) => options(update(v))
+                                  : null),
+                        Wrap(spacing: 6, children: [
+                          for (var mark = 1; mark <= 5; mark++)
+                            FilterChip(
+                                label: Text(mark.toString()),
+                                selected: o.respondsValue(mark),
+                                onSelected: o.gradeReactions
+                                    ? (v) => options(o.copyWith(
+                                        gradeValues: v
+                                            ? o.gradeValues | (1 << mark)
+                                            : o.gradeValues & ~(1 << mark)))
+                                    : null)
+                        ])
+                      ]),
+                  SwitchListTile(
+                      title: const Text('Книжные рекомендации'),
+                      subtitle: const Text(
+                          'Только поиск по добровольно выбранной теме, без истории дневника.'),
+                      value: o.recommendations,
+                      onChanged: (v) =>
+                          options(o.copyWith(recommendations: v))),
                   const ListTile(
-                    title: Text('Лягушка на вкладках'),
-                    subtitle: Text(
-                        'Для каждого раздела отдельно. Если выключить оба переключателя, лягушка там не появляется. Общий тихий режим и ограничения движения также действуют.'),
-                  ),
+                      title: Text('Лягушка на вкладках'),
+                      subtitle: Text(
+                          'Можно оставить присутствие, но выключить прыжки, реплики или самостоятельные занятия.')),
                   for (final (place, title) in const [
                     ('schedule', 'Расписание'),
                     ('homework', 'Задания'),
@@ -97,32 +163,85 @@ Future<void> showFrogPreferences(BuildContext context, AppController ctrl) {
                     ('events', 'События'),
                     ('school', 'Школа и календарь'),
                     ('profile', 'Профиль'),
-                    ('reader', 'Читалка'),
+                    ('reader', 'Читалка')
                   ])
-                    ListTile(
-                      dense: true,
-                      title: Text(title),
-                      subtitle: Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          FilterChip(
-                            key: ValueKey('frog.tab.$place.motion'),
-                            label: const Text('Прыжки'),
-                            selected: o.movementAllowed(place),
-                            onSelected: (v) => options(ctrl.settings.frogLife
-                                .withTab(place, movement: v)),
-                          ),
-                          FilterChip(
-                            key: ValueKey('frog.tab.$place.speech'),
-                            label: const Text('Реплики'),
-                            selected: o.tabSpeechAllowed(place),
-                            onSelected: (v) => options(ctrl.settings.frogLife
-                                .withTab(place, comments: v)),
-                          ),
-                        ],
-                      ),
-                    ),
+                    ExpansionTile(title: Text(title), children: [
+                      for (final (tag, label, value, cb) in <(
+                        String,
+                        String,
+                        bool,
+                        FrogLifeOptions Function(bool)
+                      )>[
+                        (
+                          'present',
+                          'Появляться',
+                          o.presenceAllowed(place),
+                          (v) => o.withFeature(place, 'presence', v)
+                        ),
+                        (
+                          'motion',
+                          'Движение',
+                          o.movementAllowed(place),
+                          (v) => o.withTab(place, movement: v)
+                        ),
+                        (
+                          'jumps',
+                          'Прыжки',
+                          o.jumpsAllowed(place),
+                          (v) => o.withFeature(place, 'jumps', v)
+                        ),
+                        (
+                          'speech',
+                          'Реплики',
+                          o.tabSpeechAllowed(place),
+                          (v) => o.withTab(place, comments: v)
+                        ),
+                        (
+                          'events',
+                          'Замечать события',
+                          o.eventsAllowed(place),
+                          (v) => o.withFeature(place, 'events', v)
+                        ),
+                        (
+                          'idle',
+                          'Самостоятельные занятия',
+                          o.idleAllowed(place),
+                          (v) => o.withFeature(place, 'idle', v)
+                        )
+                      ])
+                        SwitchListTile(
+                            key: ValueKey('frog.tab.' + place + '.' + tag),
+                            title: Text(label),
+                            value: value,
+                            onChanged:
+                                tag == 'present' || o.presenceAllowed(place)
+                                    ? (v) => options(cb(v))
+                                    : null)
+                    ]),
+                  const Divider(),
+                  ListTile(
+                      title: const Text('Поговорить с лягушкой'),
+                      trailing: const Icon(Icons.chat_bubble_outline),
+                      onTap: () => showFrogConversation(ctx, ctrl)),
+                  ListTile(
+                      title: const Text('Локальные модели'),
+                      subtitle: const Text(
+                          'Необязательная загрузка · расход памяти до нескольких ГБ'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(ctx).push(
+                          MaterialPageRoute<void>(
+                              builder: (_) => FrogModelsPage(ctrl: ctrl)))),
+                  ExpansionTile(
+                      title: const Text('Что она обо мне помнит'),
+                      subtitle: const Text(
+                          'Только выбранные интересы. Не запоминает оценки и переписку.'),
+                      children: [_Interests(ctrl: ctrl)]),
+                  ListTile(
+                      title: const Text('Атлас движений'),
+                      trailing: const Icon(Icons.animation),
+                      onTap: () => Navigator.of(ctx).push(
+                          MaterialPageRoute<void>(
+                              builder: (_) => const FrogInspector()))),
                 ],
               ]));
             })),
@@ -217,4 +336,106 @@ class _FrogMediaCheckState extends State<_FrogMediaCheck>
             }}'),
     );
   }
+}
+
+class _Interests extends StatefulWidget {
+  const _Interests({required this.ctrl});
+  final AppController ctrl;
+  @override
+  State<_Interests> createState() => _InterestsState();
+}
+
+class _InterestsState extends State<_Interests> with WidgetsBindingObserver {
+  String? owner;
+  Set<String> values = {};
+  bool busy = false, foreground = true;
+  String? notice;
+  int token = 0;
+  bool get valid =>
+      mounted &&
+      foreground &&
+      owner != null &&
+      owner == readerOwnerForSession(widget.ctrl.session) &&
+      !widget.ctrl.isAppLocked &&
+      widget.ctrl.settings.frogPresence == FrogPresence.companion;
+  @override
+  void initState() {
+    super.initState();
+    owner = readerOwnerForSession(widget.ctrl.session);
+    widget.ctrl.addListener(check);
+    WidgetsBinding.instance.addObserver(this);
+    load('memoryGet');
+  }
+
+  void check() {
+    if (!valid && mounted) {
+      token++;
+      setState(() {
+        values = {};
+        busy = false;
+        notice = null;
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    foreground = s == AppLifecycleState.resumed;
+    if (foreground && valid) {
+      load('memoryGet');
+    } else {
+      check();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.ctrl.removeListener(check);
+    token++;
+    super.dispose();
+  }
+
+  Future<void> load(String mode, [Set<String> desired = const {}]) async {
+    if (!valid || busy) return;
+    final ticket = ++token;
+    setState(() => busy = true);
+    final got = owner == 'demo'
+        ? (mode == 'memorySet'
+            ? desired
+            : mode == 'memoryClear'
+                ? <String>{}
+                : values)
+        : await FrogMemory.call(mode, owner!, desired);
+    if (valid && ticket == token)
+      setState(() {
+        busy = false;
+        values = got ?? {};
+        notice = got == null
+            ? 'На этом устройстве приватная память недоступна.'
+            : owner == 'demo'
+                ? 'Демо: только до закрытия настроек.'
+                : null;
+      });
+  }
+
+  @override
+  Widget build(BuildContext context) => !valid
+      ? const SizedBox.shrink()
+      : Column(children: [
+          Wrap(spacing: 6, children: [
+            for (final v in FrogMemory.interests)
+              FilterChip(
+                  label: Text(v),
+                  selected: values.contains(v),
+                  onSelected: busy
+                      ? null
+                      : (yes) => load('memorySet',
+                          yes ? {...values, v} : ({...values}..remove(v))))
+          ]),
+          TextButton(
+              onPressed: busy ? null : () => load('memoryClear'),
+              child: const Text('Очистить память')),
+          if (notice != null) Text(notice!)
+        ]);
 }

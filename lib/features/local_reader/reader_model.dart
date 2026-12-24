@@ -66,10 +66,12 @@ class ReaderBook {
     this.chapter = 0,
     this.page = 0,
     this.catalogEditionId,
+    this.author,
+    this.provenance,
     Set<String>? bookmarks,
   }) : bookmarks = bookmarks ?? {};
   final String name;
-  final String? catalogEditionId;
+  final String? catalogEditionId, author, provenance;
   final List<ReaderChapter> chapters;
   int chapter;
   int page;
@@ -83,6 +85,8 @@ class ReaderBook {
 
   Map<String, Object> toJson() => {
         'name': name,
+        if (author != null) 'author': author!,
+        if (provenance != null) 'provenance': provenance!,
         if (catalogEditionId != null) 'catalogEditionId': catalogEditionId!,
         'chapters': chapters.map((c) => c.toJson()).toList(),
         'chapter': chapter,
@@ -135,6 +139,12 @@ class ReaderBook {
       chapter: chapter,
       page: page,
       catalogEditionId: catalogId as String?,
+      provenance: data['provenance'] is String
+          ? _short(data['provenance'] as String, 850)
+          : null,
+      author: data['author'] is String
+          ? _short(data['author'] as String, 200)
+          : null,
       bookmarks: marks.cast<String>().toSet(),
     );
   }

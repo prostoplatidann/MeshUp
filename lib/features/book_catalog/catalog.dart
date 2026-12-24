@@ -72,6 +72,8 @@ class CatalogEdition {
       if (wiki == null)
         throw const WikiFailure('Загрузка книги требует явного действия.');
       bytes = await wiki.canonicalText(editionId: id, expectedSize: sizeBytes);
+    } else if (wiki != null && bundle == null) {
+      bytes = await wiki.legacyText(id, sizeBytes);
     } else {
       final raw = await (bundle ?? rootBundle).load(asset);
       bytes = raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes);
@@ -80,7 +82,14 @@ class CatalogEdition {
     final book = await compute(
         _verifiedBook, (id, bookName, bytes, sizeBytes, sha, chapterHeaders));
     checkCurrent();
-    return book;
+    return ReaderBook(book.name, book.chapters,
+        catalogEditionId: book.catalogEditionId,
+        author: author,
+        provenance: 'Русская Викитека · ' +
+            sourceUri.toString() +
+            ' · редакция ' +
+            revision.toString() +
+            ' · CC BY-SA 4.0 для вклада редакторов; оригинал в общественном достоянии.');
   }
 
   factory CatalogEdition.fromJson(Map data) {

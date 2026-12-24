@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:meshup_app/core/models/frog_presence.dart';
 import 'package:meshup_app/features/frog_guide/host.dart';
 import 'package:meshup_app/features/frog_guide/target.dart';
-import 'package:meshup_app/features/frog_guide/companion/actor.dart';
 import 'package:meshup_app/features/frog_guide/companion/ambient_policy.dart';
 import 'package:meshup_app/features/frog_guide/companion/behavior.dart';
 import 'package:meshup_app/features/frog_guide/companion/events.dart';
@@ -41,8 +40,11 @@ class _Host {
   }
 
   FrogGesture? get gesture {
-    final f = find.byType(FrogActor);
-    return f.evaluate().isEmpty ? null : t.widget<FrogActor>(f).gesture;
+    if (!entry.mounted) return null;
+    final b = FrogScope.maybeOf(entry)?.board;
+    // This small synthetic fixture has NO real card surface to paint on:
+    // inspect the policy, while actual painting is covered on real HomeShell.
+    return b?.visible == true ? b!.gesture : null;
   }
 
   Future<void> start() async {

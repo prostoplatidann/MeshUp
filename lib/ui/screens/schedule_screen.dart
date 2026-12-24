@@ -1,3 +1,4 @@
+import '../../features/frog_guide/companion/world.dart';
 import '../../features/frog_guide/target.dart';
 import '../../features/frog_guide/companion/events.dart';
 import '../../features/frog_guide/companion/lane.dart';
@@ -1033,7 +1034,7 @@ class _DayScheduleList extends StatelessWidget {
           title: entry.title,
           startTime: entry.start,
           active: live != null,
-          builder: (frame) => FrogTarget('schedule.card',child:_LessonCard(
+          builder: (frame) => FrogPlatform(FrogPlatformKind.lesson,(iso,entry.key),child:FrogTarget('schedule.card',child:_LessonCard(
           ctrl: ctrl,
           lesson: lesson,
           indexNumber: number,
@@ -1060,7 +1061,7 @@ class _DayScheduleList extends StatelessWidget {
                   ),
                   dedupeKey: 'hide-after-school:${lesson.id}',
                 );
-              }))));
+              })))));
       // Breaks and meals belong to the real consecutive lessons, not to an
       // arbitrary pair created by dragging. Keep their real numbers and times.
       if (number > 0 &&

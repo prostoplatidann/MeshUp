@@ -47,7 +47,25 @@ void main() {
         .copyWith(pixel: true, quiet: true, reduceMotion: true, speech: false);
     final stored =
         AppSettings(frogLife: opts, frogPresence: FrogPresence.off).toJson();
-    expect(stored['frogLife'], {
+    expect(stored['frogLife'], containsPair('newMarks', true));
+    expect(
+        (stored['frogLife'] as Map)
+            .entries
+            .where((e) => e.value is! bool && e.value is! int),
+        isEmpty);
+    expect({
+      for (final e in (stored['frogLife'] as Map).entries)
+        if ([
+          'pixel',
+          'quiet',
+          'reduceMotion',
+          'speech',
+          'gradeReactions',
+          'mediaReactions',
+          'lively'
+        ].contains(e.key))
+          e.key: e.value
+    }, {
       'pixel': true,
       'quiet': true,
       'reduceMotion': true,
@@ -94,7 +112,9 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 35));
     await t.pump();
-    expect(find.byType(FrogActor), findsOneWidget);
+    expect(
+        FrogScope.maybeOf(t.element(find.byType(MarksScreen)))!.board!.visible,
+        isTrue);
     expect(find.byType(FrogScene), findsNothing);
     // Widget fake time governs the dwell, whereas server creation instants are UTC.
     await t
@@ -103,7 +123,8 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 2250));
     await t.pump();
-    expect(t.widget<FrogActor>(find.byType(FrogActor)).gesture,
+    expect(
+        FrogScope.maybeOf(t.element(find.byType(MarksScreen)))!.board!.gesture,
         FrogGesture.happyHop);
     expect(find.byType(FrogScene), findsOneWidget);
     expect(t.widget<FrogScene>(find.byType(FrogScene)).line.text,
@@ -128,9 +149,9 @@ void main() {
     await t.pump();
     await t.pump();
     expect(find.byType(FrogScene), findsNothing);
-    final still = t.widget<FrogActor>(find.byType(FrogActor));
-    expect(still.pixel, isTrue);
-    expect(still.reduceMotion, isTrue);
+    final settings =
+        FrogScope.maybeOf(t.element(find.byType(MarksScreen)))!.lifeOptions;
+    expect(settings.pixel && settings.reduceMotion, isTrue);
     t.view.physicalSize = const Size(780, 300);
     await t.pump();
     await t.pump();

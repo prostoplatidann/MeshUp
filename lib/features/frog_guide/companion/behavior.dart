@@ -41,10 +41,10 @@ class FrogDirector {
     this.writeHush,
     Duration Function()? now,
     Random? random,
-  }) : _modules = List.unmodifiable(modules),
-       _capabilities = Map.unmodifiable(capabilities),
-       _now = now ?? _monotonic(),
-       _random = random ?? Random();
+  })  : _modules = List.unmodifiable(modules),
+        _capabilities = Map.unmodifiable(capabilities),
+        _now = now ?? _monotonic(),
+        _random = random ?? Random();
   final List<FrogBehavior> _modules;
   final Map<String, FrogCapability> _capabilities;
   final FrogTiming timing;

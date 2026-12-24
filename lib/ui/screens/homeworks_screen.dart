@@ -413,13 +413,20 @@ class _HomeworkSubjectSection extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    StudioText('name',hw.subjectName,lesson:true,legacyPath:'homeworks/day-${InteractionStyle.elementKey(hw.dueDate)}/name-${InteractionStyle.elementKey(hw.id)}',
+                    InkWell(borderRadius:BorderRadius.circular(4),onTap:()async{
+                      final owner=ctrl.dayOrderOwner;
+                      await showDialog<void>(context:context,builder:(c)=>ListenableBuilder(listenable:ctrl,builder:(ctx,_){
+                        if(ctrl.isAppLocked||ctrl.dayOrderOwner!=owner||ctrl.signOut!=SignOutState.idle)return const AlertDialog(content:Text('Задание недоступно'));
+                        return AlertDialog(title:Text(hw.subjectName),content:SingleChildScrollView(child:Text(hw.description.isEmpty?'Для задания приложены материалы.':hw.description)),
+                         actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Закрыть'))]);}));
+                      if(context.mounted&&owner==ctrl.dayOrderOwner&&!ctrl.isAppLocked)FrogScope.react(context,FrogPlace.homework,FrogCue.homeworkOpened);
+                    },child:StudioText('name',hw.subjectName,lesson:true,legacyPath:'homeworks/day-${InteractionStyle.elementKey(hw.dueDate)}/name-${InteractionStyle.elementKey(hw.id)}',
                       style: TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w800,
                         color: hw.isDone ? cs.onSurfaceVariant : cs.onSurface,
                       ),
-                    ),
+                    )),
                     if (s.showTeacher && hw.teacherName.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 1),

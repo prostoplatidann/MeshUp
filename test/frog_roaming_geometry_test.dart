@@ -17,6 +17,8 @@ import 'package:meshup_app/features/frog_guide/companion/actor.dart';
 import 'package:meshup_app/features/frog_guide/companion/ambient_policy.dart';
 import 'package:meshup_app/features/frog_guide/companion/asset_catalog.dart';
 import 'package:meshup_app/features/frog_guide/companion/behavior.dart';
+import 'package:meshup_app/features/frog_guide/companion/body.dart';
+import 'package:meshup_app/features/frog_guide/companion/world.dart';
 import 'package:meshup_app/features/frog_guide/companion/events.dart';
 import 'package:meshup_app/features/frog_guide/companion/lane.dart';
 import 'package:meshup_app/features/frog_guide/companion/scene.dart';
@@ -147,21 +149,21 @@ void main() {
 
   for (final width in [360.0, 390.0]) {
     testWidgets(
-        'actual mobile diary rail, safe scroll, modal and keyboard ($width)',
+        'actual mobile diary overlay, safe scroll, modal and keyboard ($width)',
         (t) async {
       SharedPreferences.setMockInitialValues({});
       final ctrl = AppController(storage: _LocalSettings());
       await ctrl.enterDemoMode();
+      await ctrl.updateSettings(ctrl.settings.copyWith(compactCards: true));
       addTearDown(ctrl.dispose);
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = Size(width, 780);
       addTearDown(t.view.resetDevicePixelRatio);
       addTearDown(t.view.resetPhysicalSize);
       addTearDown(t.view.resetViewInsets);
-
       final routes = FrogRoutes();
-      final startClock = t.binding.clock.now();
-      Duration now() => t.binding.clock.now().difference(startClock);
+      final begin = t.binding.clock.now();
+      Duration now() => t.binding.clock.now().difference(begin);
       final tabBehavior = _TabBehavior();
       final director =
           FrogDirector(modules: [tabBehavior], now: now, random: Random(8));
@@ -170,31 +172,26 @@ void main() {
       late StateSetter update;
       final boundary = GlobalKey();
       final folder = Platform.environment['FROG_CAPTURE_DIR'];
-      // Always use the actual app fonts/theme; Ahem's intentionally square
-      // glyphs are not representative of a 360dp production lesson sheet.
-      {
-        await t.runAsync(() async {
-          final icons = FontLoader('MaterialIcons')
-            ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
-          await icons.load();
-          for (final font in ['Manrope', 'Inter', 'IBM Plex Mono']) {
-            final loader = FontLoader(font);
-            for (final weight in font == 'Manrope'
-                ? [400, 600, 700, 800]
-                : font == 'Inter'
-                    ? [400, 600, 700]
-                    : [400, 600]) {
-              loader.addFont(rootBundle.load(
-                  'assets/fonts/${font == 'IBM Plex Mono' ? 'IBMPlexMono' : font}-$weight.ttf'));
-            }
-            await loader.load();
+      await t.runAsync(() async {
+        final icons = FontLoader('MaterialIcons')
+          ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+        await icons.load();
+        for (final font in ['Manrope', 'Inter', 'IBM Plex Mono']) {
+          final loader = FontLoader(font);
+          for (final weight in font == 'Manrope'
+              ? [400, 600, 700, 800]
+              : font == 'Inter'
+                  ? [400, 600, 700]
+                  : [400, 600]) {
+            loader.addFont(rootBundle.load(
+                'assets/fonts/${font == 'IBM Plex Mono' ? 'IBMPlexMono' : font}-$weight.ttf'));
           }
-        });
-      }
+          await loader.load();
+        }
+      });
       await t.pumpWidget(RepaintBoundary(
-        key: boundary,
-        child: StatefulBuilder(
-          builder: (_, set) {
+          key: boundary,
+          child: StatefulBuilder(builder: (_, set) {
             update = set;
             return MaterialApp(
               navigatorObservers: [routes],
@@ -202,141 +199,105 @@ void main() {
                   themePreset:
                       width == 390 ? ThemePresetId.coal : ThemePresetId.light)),
               builder: (_, child) => FrogHost(
-                routes: routes,
-                enabled: true,
-                companionEnabled: true,
-                demo: true,
-                version: 'roam-fixture',
-                lifeOptions: options,
-                director: director,
-                ambientPolicy: ambient,
-                mediaProbe: () async => false,
-                now: now,
-                child: child!,
-              ),
+                  routes: routes,
+                  enabled: true,
+                  companionEnabled: true,
+                  demo: true,
+                  version: 'world-fixture',
+                  lifeOptions: options,
+                  director: director,
+                  ambientPolicy: ambient,
+                  mediaProbe: () async => false,
+                  now: now,
+                  child: child!),
               home: HomeShell(ctrl: ctrl),
             );
-          },
-        ),
-      ));
+          })));
+      Finder active(String place) => find.byWidgetPredicate(
+          (w) => w is FrogBodyViewport && w.place.name == place && w.enabled);
+      Finder nav(String place) => find.byWidgetPredicate(
+          (w) => w is FrogTarget && w.id == 'navigation.$place');
+      final worldArt = find.byKey(const ValueKey('frog.world.art'));
+      Finder art(String place) =>
+          find.descendant(of: active(place), matching: worldArt);
+      FrogBodyViewportState body(String place) =>
+          t.state<FrogBodyViewportState>(active(place));
+      Future<void> tick([int ms = 50]) async {
+        await t.pump(Duration(milliseconds: ms));
+        await t.pump();
+      }
 
-      Future<void> land() async {
-        for (final ms in [1, 16, 300, 240, 16]) {
-          await t.pump(Duration(milliseconds: ms));
+      Future<void> frames(int count) async {
+        for (var i = 0; i < count; i++) {
+          await tick();
         }
       }
 
-      Finder rail(String place) => find.byKey(ValueKey('frog.rail.$place'));
-      Finder nav(String place) => find.byWidgetPredicate(
-          (w) => w is FrogTarget && w.id == 'navigation.$place');
-      Finder actor() => find.byType(FrogActor);
-
-      // Actual reviewed assets and actual production widget code, not generated
-      // imagery. The optional PNG captures stay in an explicit local QA folder.
-      await t.pump();
-      await t.pump(const Duration(milliseconds: 25));
-      await t.pump();
-      expect(actor(), findsOneWidget);
-      final catalog = await t.runAsync(() async {
-        final loaded = (await FrogAssetCatalog.load(rootBundle))!;
-        final c = t.element(actor());
-        for (final pose in width == 390 ? ['pixel_idle'] : ['idle', 'jump']) {
-          for (final f in loaded.animations[pose]!.frames) {
-            await precacheImage(f.image(rootBundle), c);
-          }
+      Future<void> awaitArt(String place) async {
+        for (var i = 0; i < 140; i++) {
+          if (art(place).evaluate().length == 1 &&
+              body(place).platform != null &&
+              ![
+                FrogBodyState.entering,
+                FrogBodyState.returning,
+                FrogBodyState.jumping,
+                FrogBodyState.preparing,
+                FrogBodyState.falling,
+                FrogBodyState.balancing,
+                FrogBodyState.leaving
+              ].contains(body(place).phase)) return;
+          await tick();
         }
-        return loaded;
-      });
-      expect(catalog, isNotNull);
-      await t.pump();
+        expect(art(place), findsOneWidget,
+            reason: 'a real available platform must host the frog on $place');
+      }
 
-      Future<void> capture(String label, {String place = 'schedule'}) async {
+      Future<void> capture(String label) async {
         if (folder == null) return;
-        final reserved = t.getRect(rail(place));
         await t.runAsync(() async {
           final render = boundary.currentContext!.findRenderObject()!
               as RenderRepaintBoundary;
-          Future<void> save(ui.Image image, String path) async {
-            final bytes =
-                (await image.toByteData(format: ui.ImageByteFormat.png))!;
-            final file = File(path);
-            await file.parent.create(recursive: true);
-            await file.writeAsBytes(bytes.buffer
-                .asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
-            image.dispose();
-          }
-
-          final stem = '${width.toInt()}-$label.png';
-          // Full production-screen captures are private synthetic demo QA.
-          await save(await render.toImage(pixelRatio: 1.0), '$folder/$stem');
-          // Render the actual existing layer region directly (no synthesized or
-          // altered sprite) so shareable evidence excludes demo names/content.
-          final layer = render.debugLayer! as OffsetLayer;
-          final crop = Rect.fromLTRB(reserved.left, reserved.top,
-              reserved.right, place == 'schedule' ? 780 : reserved.bottom);
-          await save(await layer.toImage(crop, pixelRatio: 1.0),
-              '$folder/rail-only/$stem');
+          final image = await render.toImage(pixelRatio: 1.0);
+          final bytes =
+              (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          final f = File('$folder/${width.toInt()}-$label.png');
+          await f.parent.create(recursive: true);
+          await f.writeAsBytes(bytes.buffer
+              .asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+          image.dispose();
         });
       }
 
-      expect(rail('schedule'), findsOneWidget);
-      expect(find.byKey(const ValueKey('frog.perch.schedule')), findsOneWidget);
-      expect(t.widget<FrogActor>(actor()).roaming, true);
-      final reserved = t.getRect(rail('schedule'));
-      expect(reserved.height, FrogRoamingBody.railHeight);
-      expect(reserved.width, greaterThan(width - 20));
-      expect(
-          reserved.bottom, lessThanOrEqualTo(t.getRect(nav('schedule')).top));
-      // Actual body starts below the real app bar; it cannot overlay controls.
-      expect(reserved.top, greaterThan(250));
-      var left = double.infinity, right = -double.infinity;
-      var high = double.infinity, low = -double.infinity;
-      var captures = 0;
-      for (var frame = 0; frame < 60; frame++) {
-        await t.pump(const Duration(milliseconds: 100));
-        expect(actor(), findsOneWidget);
-        final body = _visibleArt(t, catalog!);
-        _inside(reserved, body);
-        _inside(reserved, t.getRect(_hit));
-        left = min(left, body.center.dx);
-        right = max(right, body.center.dx);
-        high = min(high, body.bottom);
-        low = max(low, body.bottom);
-        if (frame == 0 ||
-            (captures == 1 && right - left > 85) ||
-            (captures == 2 && right - left > 175) ||
-            (captures == 3 && right - left > 260)) {
-          await capture('perch-$captures');
-          captures++;
-        }
-      }
-      expect(right - left, greaterThan(260));
-      expect(low - high, greaterThan(7));
-      debugPrint(
-          'roam evidence ${width.toInt()}px: x=${left.toStringAsFixed(1)}..${right.toStringAsFixed(1)}, lift=${(low - high).toStringAsFixed(1)}, rail=$reserved');
-      expect(captures, 4);
-      expect(t.takeException(), isNull);
-
+      await frames(36);
+      expect(active('schedule'), findsOneWidget);
+      expect(find.byKey(const ValueKey('frog.rail.schedule')), findsNothing);
+      await awaitArt('schedule');
+      final state = body('schedule');
+      final landing =
+          state.visiblePlatforms.firstWhere((p) => p.id == state.platform);
+      expect(landing.id.kind, FrogPlatformKind.lesson);
+      expect(state.feet!.dy, closeTo(landing.raw.top, .2));
+      _inside(landing.clip, FrogWorld.footprint(state.feet!));
+      expect(find.byType(FrogActor), findsNothing,
+          reason: 'no independent rail actor or reserved strip');
+      expect(t.getRect(art('schedule')).width, lessThan(90));
+      await capture('home-real-card');
+      // Moving the real scroll view must not be intercepted by the frog overlay.
       final list = find
           .descendant(
-            of: find.byType(ScheduleScreen),
-            matching: find.byWidgetPredicate((w) =>
-                w is Scrollable && w.axisDirection == AxisDirection.down),
-          )
+              of: find.byType(ScheduleScreen),
+              matching: find.byWidgetPredicate((w) =>
+                  w is Scrollable && w.axisDirection == AxisDirection.down))
           .first;
-      final state = t.state<ScrollableState>(list);
-      expect(state.position.maxScrollExtent, greaterThan(0));
-      final before = state.position.pixels;
+      final scroll = t.state<ScrollableState>(list).position;
+      expect(scroll.maxScrollExtent, greaterThan(0));
+      final before = scroll.pixels;
       await t.drag(list, const Offset(0, -180));
-      await land();
-      expect(state.position.pixels, greaterThan(before));
-      expect(t.getRect(rail('schedule')), reserved);
-      expect(actor(), findsOneWidget);
-
-      // Scroll back using the actual list; the production target registry
-      // identifies the visible lesson title even if its Row center is blank.
-      await t.drag(list, const Offset(0, 200));
-      await land();
+      await frames(18);
+      expect(scroll.pixels, greaterThan(before));
+      scroll.jumpTo(0);
+      await frames(36);
+      await awaitArt('schedule');
       final scope = t
           .element(find.byType(HomeShell))
           .getInheritedWidgetOfExactType<FrogScope>()!;
@@ -344,91 +305,102 @@ void main() {
           .locate('schedule.lesson', Rect.fromLTWH(0, 0, width, 780));
       expect(lesson, isNotNull);
       await t.tapAt(lesson!.center);
-      await land();
+      await frames(12);
       expect(find.byType(LessonDetailSheet), findsOneWidget);
-      expect(actor(), findsNothing);
-      expect(rail('schedule'), findsNothing);
-      expect(t.takeException(), isNull);
+      expect(active('schedule'), findsNothing,
+          reason: 'covered diary overlay must release the dock');
+      expect(art('schedule'), findsNothing);
       await t.binding.handlePopRoute();
-      await land();
-      for (var i = 0; i < 30 && actor().evaluate().isEmpty; i++) {
-        await t.pump(const Duration(milliseconds: 50));
-        await t.pump();
-      }
-      debugPrint(
-          'lesson reentry: route=${routes.top?.settings.name}, surface=${routes.companionSurface}, rail=${rail('schedule').evaluate().length}, actor=${actor().evaluate().length}');
+      await frames(36);
       expect(find.byType(LessonDetailSheet), findsNothing);
-      expect(actor(), findsOneWidget);
-      expect(rail('schedule'), findsOneWidget);
-
+      await awaitArt('schedule');
+      // Compare diary's real content coordinates with the character switched off:
+      // no layout space may be reserved for ambient presence.
+      final screenRect = t.getRect(find.byType(ScheduleScreen));
+      update(
+          () => options = options.withFeature('schedule', 'presence', false));
+      await frames(8);
+      expect(active('schedule'), findsNothing);
+      expect(t.getRect(find.byType(ScheduleScreen)), screenRect);
+      update(() => options = options
+          .withFeature('schedule', 'presence', true)
+          .copyWith(reduceMotion: true));
+      await frames(12);
+      await awaitArt('schedule');
+      final stationary = body('schedule');
+      expect(t.widget<FrogBodyViewport>(active('schedule')).moving, false);
+      expect(stationary.hop(), false);
+      final foot = stationary.feet;
+      await frames(85);
+      expect(stationary.feet, foot,
+          reason: 'reduced motion cannot start autonomous hops');
+      update(() => options = options.copyWith(reduceMotion: false));
+      await frames(8);
       await t.tap(nav('homeworks'));
-      await land();
-      expect(actor(), findsOneWidget);
-      expect(rail('schedule'), findsNothing);
-      expect(rail('homework'), findsOneWidget);
+      await frames(18);
+      expect(active('schedule'), findsNothing);
+      expect(active('homework'), findsOneWidget);
       await t.tap(find.byTooltip('Поиск'));
-      await land();
+      await frames(8);
       final field = find.byType(TextField).first;
       await t.enterText(field, 'тестовый поиск');
       t.view.viewInsets = const FakeViewPadding(bottom: 260);
-      await land();
-      expect(actor(), findsNothing);
-      expect(rail('homework'), findsNothing);
+      await frames(12);
+      expect(active('homework'), findsNothing,
+          reason: 'keyboard hides the ambient overlay');
+      expect(worldArt, findsNothing);
       expect(t.widget<TextField>(field).controller!.text, 'тестовый поиск');
       t.view.resetViewInsets();
-      await land();
-      expect(actor(), findsOneWidget);
+      await frames(12);
+      expect(active('homework'), findsOneWidget);
       expect(t.widget<TextField>(field).controller!.text, 'тестовый поиск');
       await t.tap(find.byTooltip('Закрыть поиск'));
-      await land();
-
-      // Move-only/speak-only preferences have different consequences; disabling
-      // both removes the dock while other tabs retain their independent policy.
+      await frames(12);
+      // A filtered or empty homework page may have no safe real platform.
+      // Its independent preferences must still gate actual motion and speech.
       update(() => options = options.withTab('homework', movement: false));
-      await land();
-      expect(rail('homework'), findsNothing);
-      expect(actor(), findsOneWidget);
-      expect(t.widget<FrogActor>(actor()).reduceMotion, true);
-      expect(t.widget<FrogActor>(actor()).roaming, false);
+      await frames(12);
+      expect(active('homework'), findsOneWidget);
+      expect(t.widget<FrogBodyViewport>(active('homework')).moving, false);
+      expect(body('homework').hop(), false);
       update(() => options = options.withTab('homework', comments: false));
-      await land();
-      expect(actor(), findsNothing);
-      expect(rail('homework'), findsNothing);
+      await frames(12);
+      expect(active('homework'), findsNothing);
+      expect(worldArt, findsNothing);
       await t.tap(nav('schedule'));
-      await land();
-      expect(actor(), findsOneWidget);
-      expect(rail('schedule'), findsOneWidget);
+      await frames(36);
+      await awaitArt('schedule');
+      expect(t.widget<FrogBodyViewport>(active('schedule')).moving, true,
+          reason: 'homework opt-out must not alter schedule');
       tabBehavior.enabled = true;
       await t.tap(nav('marks'));
-      await land();
+      await frames(18);
       expect(find.byType(MarksScreen), findsOneWidget);
-      expect(actor(), findsOneWidget);
-      expect(rail('grades'), findsOneWidget);
-      expect(rail('schedule'), findsNothing);
-      _inside(t.getRect(rail('grades')), t.getRect(_hit));
-      await capture('marks', place: 'grades');
-
-      // Force one legitimate, coarse tab-open caption before a rapid route
-      // switch. A deactivated previous lane must revoke its dock before the
-      // newly built generic profile caption queries board.visible.
+      expect(active('grades'), findsOneWidget);
+      expect(active('schedule'), findsNothing);
       for (var i = 0;
-          i < 30 && find.byType(FrogScene).evaluate().isEmpty;
+          i < 70 && find.byType(FrogScene).evaluate().isEmpty;
           i++) {
-        await t.pump(const Duration(milliseconds: 100));
-        await t.pump();
+        await tick();
       }
-      expect(find.byType(FrogScene), findsOneWidget);
+      expect(find.byType(FrogScene), findsOneWidget,
+          reason: 'legitimate tab event must reach the caption');
+      await capture('marks');
+      // A rapid switch while a legitimate caption is showing revokes the old dock.
       await t.tap(nav('profile'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 16));
       await t.tap(nav('schedule'));
-      await land();
-      expect(actor(), findsOneWidget);
-      expect(rail('profile'), findsNothing);
-      expect(rail('schedule'), findsOneWidget);
+      await frames(36);
+      await awaitArt('schedule');
+      expect(active('profile'), findsNothing);
+      expect(active('grades'), findsNothing);
+      expect(active('schedule'), findsOneWidget);
+      expect(worldArt, findsOneWidget);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox.shrink());
       await t.pump();
+      expect(t.takeException(), isNull);
     });
   }
 }

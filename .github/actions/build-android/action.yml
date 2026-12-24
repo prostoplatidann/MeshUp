@@ -23,6 +23,7 @@ runs:
         flutter create --no-pub --org ru.meshup --project-name meshup_app --platforms=android /tmp/fc
         rm -rf android
         cp -r /tmp/fc/android ./android
+        python3 tool/prepare_frog_engine.py
         python3 android_overlay/apply_overlay.py
 
     - name: Install Dart dependencies
@@ -63,4 +64,9 @@ runs:
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
             print('Verified APK ABIs:', ', '.join(sorted(abis)), file=summary)
         PYAPK
+        if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+          python3 tool/verify_frog_apk_payload.py release_out/MEShUp-android-release.apk arm64-v8a armeabi-v7a
+        else
+          python3 tool/verify_frog_apk_payload.py release_out/MEShUp-android-release.apk arm64-v8a
+        fi
         ls -lh release_out/MEShUp-android-release.apk

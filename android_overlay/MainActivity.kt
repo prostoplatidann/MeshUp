@@ -47,6 +47,9 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private val frogModels by lazy { FrogModels(this){owner->localReader.supportsOwner(owner)} }
+    override fun onPause(){frogModels.cancel();super.onPause()}
+    override fun onTrimMemory(level:Int){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)frogModels.cancel()}
     private var documentScreenshots = false
     private var activityStarted = false
     private var screenCaptureCallback: android.app.Activity.ScreenCaptureCallback? = null
@@ -177,6 +180,7 @@ class MainActivity : FlutterFragmentActivity() {
         WatchAutoJob.register(this, flutterEngine)
         NotificationReceiver.ensureChannel(applicationContext)
         localReader.register(flutterEngine)
+        frogModels.register(flutterEngine)
         FrogMediaPresence.register(this, flutterEngine)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
@@ -199,6 +203,7 @@ class MainActivity : FlutterFragmentActivity() {
                 // ---------------- SESSION KEYSTORE VAULT ----------------
                 "saveSecureSession" -> {
                     val payload = call.argument<String>("payload") ?: ""
+                    if(localReader.isNewOwner(payload))frogModels.forget(localReader.oldOwner())
                     localReader.onSessionChanging(payload)
                     try {
                         WatchAutoJob.accountChanged(this, payload)
@@ -235,6 +240,7 @@ class MainActivity : FlutterFragmentActivity() {
 
                 "watchStopSharing" -> { WatchSyncBridge.stopSharing(); result.success(true) }
                 "deleteSecureSession" -> {
+                    frogModels.forget(localReader.oldOwner())
                     localReader.revokeAttachmentAccess()
                     WatchSyncBridge.session(null)
                     WatchAutoJob.disable(this)

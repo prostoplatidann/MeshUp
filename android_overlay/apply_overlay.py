@@ -115,6 +115,12 @@ def patch_gradle() -> None:
         )
         text = text.replace(marker, marker + "\n" + dev_block.rstrip("\n"), 1)
 
+    if "// MeshUp Frog CPU" not in text:
+        if target.suffix == ".kts":
+            text += '\n// MeshUp Frog CPU\nandroid { externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } } }\n'
+        else:
+            text += '\n// MeshUp Frog CPU\nandroid { externalNativeBuild { cmake { path file("src/main/cpp/CMakeLists.txt") } } }\n'
+
     # --target-platform selects Flutter AOT targets, but native dependencies in
     # Android libraries can still contribute other ABIs. Match the actual APK
     # packaging filters to the phone architectures chosen by the workflow.
@@ -283,6 +289,8 @@ def patch_manifest() -> None:
         )
         text = text.replace("<queries>", f"<queries>\n{https_intent}", 1)
 
+    if ".FrogInferenceService" not in text:
+        text=text.replace("</application>", '<service android:name=".FrogInferenceService" android:exported="false" android:isolatedProcess="true" android:process=":frog_inference" /></application>',1)
     manifest_path.write_text(text, encoding="utf-8")
     ET.fromstring(text)
     print("Patched AndroidManifest.xml (security, biometrics & notifications)")
@@ -291,10 +299,12 @@ def patch_manifest() -> None:
 def install_kotlin_sources() -> None:
     kotlin_dir = ANDROID_DIR / "app" / "src" / "main" / "kotlin" / "ru" / "meshup" / "meshup_app"
     kotlin_dir.mkdir(parents=True, exist_ok=True)
-    for kt_file in ("MainActivity.kt", "LocalReaderBridge.kt", "FrogMediaPresence.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "WatchAutoJob.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt", "MiFitnessAccess.kt", "ShizukuShellService.kt"):
+    for kt_file in ("MainActivity.kt", "FrogModels.kt", "LocalReaderBridge.kt", "FrogMediaPresence.kt", "ApkUpdater.kt", "WatchInstaller.kt", "BandSerialActivity.kt", "WatchAutoJob.kt", "BandPairingVault.kt", "NotificationReceiver.kt", "WatchSyncBridge.kt", "NativeDiagnostics.kt", "MiFitnessAccess.kt", "ShizukuShellService.kt"):
         dst = kotlin_dir / kt_file
         shutil.copy2(OVERLAY_DIR / kt_file, dst)
         print("Installed", dst.relative_to(ROOT))
+
+    shutil.copytree(OVERLAY_DIR/"frog_engine",ANDROID_DIR/"app"/"src"/"main"/"cpp",dirs_exist_ok=True)
 
     java_dir = ANDROID_DIR / "app" / "src" / "main" / "java"
     policy_dir = java_dir / "ru" / "meshup" / "meshup_app"

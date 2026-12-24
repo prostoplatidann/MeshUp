@@ -44,6 +44,31 @@ enum FrogCue {
   lessonOpened,
   calculatorOpened,
   readerOpened,
+  bookAdded,
+  bookSearch,
+  bookRecommendation,
+  bookFinished,
+  readingLong,
+  virtualMarkOpened,
+  subjectOpened,
+  averageChanged,
+  gradeChanged,
+  performanceImproved,
+  homeworkOpened,
+  homeworkNew,
+  homeworkDue,
+  noHomework,
+  dayStarted,
+  dayFinished,
+  appStart,
+  appResume,
+  themeChanged,
+  orientationChanged,
+  networkLost,
+  networkRestored,
+  mediaStarted,
+  mediaStopped,
+  idleLong,
   chapterCompleted,
   homework,
   waiting,
@@ -63,6 +88,10 @@ extension FrogCuePolicy on FrogCue {
         FrogCue.gradeDetailWarm ||
         FrogCue.gradeDetailSteady ||
         FrogCue.gradeDetailSupport ||
+        FrogCue.virtualMarkOpened ||
+        FrogCue.averageChanged ||
+        FrogCue.performanceImproved ||
+        FrogCue.gradeChanged ||
         FrogCue.gradeListGrew =>
           true,
         _ => false,
@@ -73,6 +102,27 @@ extension FrogCuePolicy on FrogCue {
         FrogCue.gradeDetailWarm ||
         FrogCue.gradeDetailSteady ||
         FrogCue.gradeDetailSupport ||
+        FrogCue.appStart ||
+        FrogCue.appResume ||
+        FrogCue.themeChanged ||
+        FrogCue.orientationChanged ||
+        FrogCue.networkLost ||
+        FrogCue.networkRestored ||
+        FrogCue.homeworkNew ||
+        FrogCue.homeworkDue ||
+        FrogCue.averageChanged ||
+        FrogCue.gradeChanged ||
+        FrogCue.performanceImproved ||
+        FrogCue.dayStarted ||
+        FrogCue.dayFinished ||
+        FrogCue.bookAdded ||
+        FrogCue.bookSearch ||
+        FrogCue.bookRecommendation ||
+        FrogCue.bookFinished ||
+        FrogCue.readingLong ||
+        FrogCue.virtualMarkOpened ||
+        FrogCue.subjectOpened ||
+        FrogCue.homeworkOpened ||
         FrogCue.tabOpened ||
         FrogCue.dayBrowsed ||
         FrogCue.homeworkChecked ||
@@ -85,6 +135,25 @@ extension FrogCuePolicy on FrogCue {
       };
 
   bool get isActualReaction => switch (this) {
+        FrogCue.bookAdded ||
+        FrogCue.bookSearch ||
+        FrogCue.bookRecommendation ||
+        FrogCue.bookFinished ||
+        FrogCue.readingLong ||
+        FrogCue.virtualMarkOpened ||
+        FrogCue.subjectOpened ||
+        FrogCue.homeworkOpened ||
+        FrogCue.averageChanged ||
+        FrogCue.gradeChanged ||
+        FrogCue.performanceImproved ||
+        FrogCue.homeworkNew ||
+        FrogCue.homeworkDue ||
+        FrogCue.noHomework ||
+        FrogCue.dayStarted ||
+        FrogCue.dayFinished ||
+        FrogCue.appResume ||
+        FrogCue.networkLost ||
+        FrogCue.networkRestored ||
         FrogCue.longDay ||
         FrogCue.shortDay ||
         FrogCue.scheduleGap ||

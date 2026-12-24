@@ -1,7 +1,7 @@
 name: meshup_app
 description: МЭШап — быстрый и красивый Android-дневник для МЭШ (school.mos.ru).
 publish_to: 'none'
-version: 1.11.1-beta.6+47
+version: 1.11.1-beta.7+48
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -33,7 +33,13 @@ flutter:
     - assets/watch/band10.rpk
     - assets/icons/icon128.png
     - assets/frog_guide/frames/
+    - assets/LLAMA-LICENSE.txt
+    - assets/frog-models-v1.json
     - assets/frog_life/manifest.json
+    - assets/frog_transit/secret_door/
+    - assets/frog_transit/door_return/
+    - assets/frog_transit/portal_exit/
+    - assets/frog_transit/portal_return/
     - assets/frog_life/idle/
     - assets/frog_life/happy/
     - assets/frog_life/sad/
@@ -44,7 +50,6 @@ flutter:
     - assets/frog_life/music/
     - assets/frog_life/pixel_idle/
     - assets/olympiads/organizers.json
-    - assets/books/
   fonts:
     - family: Manrope
       fonts:

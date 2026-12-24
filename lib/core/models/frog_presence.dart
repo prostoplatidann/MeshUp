@@ -28,6 +28,18 @@ class FrogLifeOptions {
     this.lively = true,
     this.blockedMovement = 0,
     this.blockedSpeech = 0,
+    this.blockedPresence = 0,
+    this.blockedJumps = 0,
+    this.blockedEvents = 0,
+    this.blockedIdle = 0,
+    this.newMarks = true,
+    this.openMarks = true,
+    this.avgMarks = true,
+    this.virtualMarks = false,
+    this.gradeText = true,
+    this.gradeMotion = true,
+    this.recommendations = true,
+    this.gradeValues = 62,
   });
   // Stable preference-only vocabulary, independent of navigation order.
   static const places = <String>[
@@ -45,6 +57,25 @@ class FrogLifeOptions {
     return index < 0 ? 0 : 1 << index;
   }
 
+  bool presenceAllowed(String place) =>
+      _bit(place) != 0 && (blockedPresence & _bit(place)) == 0;
+  bool jumpsAllowed(String place) =>
+      movementAllowed(place) && (blockedJumps & _bit(place)) == 0;
+  bool eventsAllowed(String place) =>
+      presenceAllowed(place) && (blockedEvents & _bit(place)) == 0;
+  bool idleAllowed(String place) =>
+      presenceAllowed(place) && (blockedIdle & _bit(place)) == 0;
+  final int blockedPresence, blockedJumps, blockedEvents, blockedIdle;
+  final bool newMarks,
+      openMarks,
+      avgMarks,
+      virtualMarks,
+      gradeText,
+      gradeMotion,
+      recommendations;
+  final int gradeValues;
+  bool respondsValue(int n) =>
+      n >= 1 && n <= 5 && (gradeValues & (1 << n)) != 0;
   bool movementAllowed(String place) =>
       _bit(place) != 0 && (blockedMovement & _bit(place)) == 0;
   bool tabSpeechAllowed(String place) =>
@@ -67,6 +98,19 @@ class FrogLifeOptions {
     );
   }
 
+  FrogLifeOptions withFeature(String place, String feature, bool allow) {
+    final bit = _bit(place);
+    if (bit == 0) return this;
+    int mask(int n) => allow ? n & ~bit : n | bit;
+    return switch (feature) {
+      'presence' => copyWith(blockedPresence: mask(blockedPresence)),
+      'jumps' => copyWith(blockedJumps: mask(blockedJumps)),
+      'events' => copyWith(blockedEvents: mask(blockedEvents)),
+      'idle' => copyWith(blockedIdle: mask(blockedIdle)),
+      _ => this
+    };
+  }
+
   final bool speech,
       reduceMotion,
       quiet,
@@ -84,6 +128,18 @@ class FrogLifeOptions {
     bool? lively,
     int? blockedMovement,
     int? blockedSpeech,
+    int? blockedPresence,
+    int? blockedJumps,
+    int? blockedEvents,
+    int? blockedIdle,
+    bool? newMarks,
+    bool? openMarks,
+    bool? avgMarks,
+    bool? virtualMarks,
+    bool? gradeText,
+    bool? gradeMotion,
+    bool? recommendations,
+    int? gradeValues,
   }) =>
       FrogLifeOptions(
         speech: speech ?? this.speech,
@@ -95,8 +151,32 @@ class FrogLifeOptions {
         lively: lively ?? this.lively,
         blockedMovement: blockedMovement ?? this.blockedMovement,
         blockedSpeech: blockedSpeech ?? this.blockedSpeech,
+        blockedPresence: blockedPresence ?? this.blockedPresence,
+        blockedJumps: blockedJumps ?? this.blockedJumps,
+        blockedEvents: blockedEvents ?? this.blockedEvents,
+        blockedIdle: blockedIdle ?? this.blockedIdle,
+        newMarks: newMarks ?? this.newMarks,
+        openMarks: openMarks ?? this.openMarks,
+        avgMarks: avgMarks ?? this.avgMarks,
+        virtualMarks: virtualMarks ?? this.virtualMarks,
+        gradeText: gradeText ?? this.gradeText,
+        gradeMotion: gradeMotion ?? this.gradeMotion,
+        recommendations: recommendations ?? this.recommendations,
+        gradeValues: gradeValues ?? this.gradeValues,
       );
-  Map<String, bool> toJson() => {
+  Map<String, Object> toJson() => {
+        'blockedPresence': blockedPresence,
+        'blockedJumps': blockedJumps,
+        'blockedEvents': blockedEvents,
+        'blockedIdle': blockedIdle,
+        'newMarks': newMarks,
+        'openMarks': openMarks,
+        'avgMarks': avgMarks,
+        'virtualMarks': virtualMarks,
+        'gradeText': gradeText,
+        'gradeMotion': gradeMotion,
+        'recommendations': recommendations,
+        'gradeValues': gradeValues,
         'speech': speech,
         'reduceMotion': reduceMotion,
         'quiet': quiet,
@@ -112,6 +192,28 @@ class FrogLifeOptions {
   static FrogLifeOptions decode(Object? value) {
     if (value is! Map) return const FrogLifeOptions();
     return FrogLifeOptions(
+        blockedPresence: value['blockedPresence'] is int
+            ? (value['blockedPresence'] as int).clamp(0, 127).toInt()
+            : 0,
+        blockedJumps: value['blockedJumps'] is int
+            ? (value['blockedJumps'] as int).clamp(0, 127).toInt()
+            : 0,
+        blockedEvents: value['blockedEvents'] is int
+            ? (value['blockedEvents'] as int).clamp(0, 127).toInt()
+            : 0,
+        blockedIdle: value['blockedIdle'] is int
+            ? (value['blockedIdle'] as int).clamp(0, 127).toInt()
+            : 0,
+        newMarks: value['newMarks'] != false,
+        openMarks: value['openMarks'] != false,
+        avgMarks: value['avgMarks'] != false,
+        virtualMarks: value['virtualMarks'] == true,
+        gradeText: value['gradeText'] != false,
+        gradeMotion: value['gradeMotion'] != false,
+        recommendations: value['recommendations'] != false,
+        gradeValues: value['gradeValues'] is int
+            ? (value['gradeValues'] as int).clamp(0, 127).toInt()
+            : 62,
         speech: value['speech'] != false,
         reduceMotion: value['reduceMotion'] == true,
         quiet: value['quiet'] == true,
@@ -129,6 +231,18 @@ class FrogLifeOptions {
   @override
   bool operator ==(Object other) =>
       other is FrogLifeOptions &&
+      blockedPresence == other.blockedPresence &&
+      blockedJumps == other.blockedJumps &&
+      blockedEvents == other.blockedEvents &&
+      blockedIdle == other.blockedIdle &&
+      newMarks == other.newMarks &&
+      openMarks == other.openMarks &&
+      avgMarks == other.avgMarks &&
+      virtualMarks == other.virtualMarks &&
+      gradeText == other.gradeText &&
+      gradeMotion == other.gradeMotion &&
+      recommendations == other.recommendations &&
+      gradeValues == other.gradeValues &&
       speech == other.speech &&
       reduceMotion == other.reduceMotion &&
       quiet == other.quiet &&
@@ -139,6 +253,28 @@ class FrogLifeOptions {
       blockedMovement == other.blockedMovement &&
       blockedSpeech == other.blockedSpeech;
   @override
-  int get hashCode => Object.hash(speech, reduceMotion, quiet, pixel,
-      gradeReactions, mediaReactions, lively, blockedMovement, blockedSpeech);
+  int get hashCode => Object.hash(
+      speech,
+      reduceMotion,
+      quiet,
+      pixel,
+      gradeReactions,
+      mediaReactions,
+      lively,
+      blockedMovement,
+      blockedSpeech,
+      Object.hashAll([
+        blockedPresence,
+        blockedJumps,
+        blockedEvents,
+        blockedIdle,
+        newMarks,
+        openMarks,
+        avgMarks,
+        virtualMarks,
+        gradeText,
+        gradeMotion,
+        recommendations,
+        gradeValues
+      ]));
 }

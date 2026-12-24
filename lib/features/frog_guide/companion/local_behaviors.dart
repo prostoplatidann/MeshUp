@@ -140,6 +140,102 @@ const timetableBehavior = _LocalLines({
   ],
 });
 const diaryBehavior = _LocalLines({
+  FrogCue.bookAdded: [
+    FrogLine('На полке пополнение. Закладку оставим тебе.', FrogGesture.happy),
+    FrogLine('У новой книги нашлось своё место.', FrogGesture.peek),
+  ],
+  FrogCue.bookSearch: [
+    FrogLine('Я проверю корешки, а ты — название.', FrogGesture.peek),
+    FrogLine('Ищу вместе с тобой. Вон сколько корешков.', FrogGesture.ponder),
+  ],
+  FrogCue.bookRecommendation: [
+    FrogLine('Если не зацепит, попробуем ещё одну книгу.', FrogGesture.ponder),
+    FrogLine('Не подошло? Есть и другие страницы.', FrogGesture.peek),
+  ],
+  FrogCue.bookFinished: [
+    FrogLine('Финиш! Можно посидеть на последней точке.', FrogGesture.happyHop),
+    FrogLine(
+        'Можно закрыть обложку. Закладка тоже отдыхает.', FrogGesture.rest),
+  ],
+  FrogCue.readingLong: [
+    FrogLine(
+        'Я подержу страницу, если захочешь размяться.', FrogGesture.stretch),
+    FrogLine('Заняла маленький уголок. Текст оставлю тебе.', FrogGesture.rest),
+  ],
+  FrogCue.virtualMarkOpened: [
+    FrogLine(
+        'Черновая оценка: считаем «что, если». В дневнике ничего не поменялось.',
+        FrogGesture.ponder),
+    FrogLine('Это пока примерка в калькуляторе, не настоящая отметка.',
+        FrogGesture.ponder),
+  ],
+  FrogCue.subjectOpened: [
+    FrogLine('Посмотрим на предмет целиком, не только на одну цифру.',
+        FrogGesture.peek),
+    FrogLine('К этой теме подпрыгну поближе.', FrogGesture.hop),
+  ],
+  FrogCue.averageChanged: [
+    FrogLine(
+        'Средний балл обновился. Это ориентир, не ярлык.', FrogGesture.ponder),
+    FrogLine('Среднее теперь другое. Откроем подробности, если нужны.',
+        FrogGesture.peek),
+  ],
+  FrogCue.performanceImproved: [
+    FrogLine('Средний по предмету подрос. Маленький прыжок тоже считается.',
+        FrogGesture.happyHop),
+    FrogLine('Вижу движение вверх. Можно отметить маленький шаг.',
+        FrogGesture.happy),
+  ],
+  FrogCue.gradeChanged: [
+    FrogLine('У знакомой оценки новое значение. Можно посмотреть подробности.',
+        FrogGesture.peek),
+    FrogLine('Запись в дневнике изменилась. Сверимся с карточкой.',
+        FrogGesture.ponder),
+  ],
+  FrogCue.homeworkNew: [
+    FrogLine('В знакомом списке появилось задание, назначенное сегодня.',
+        FrogGesture.peek),
+    FrogLine(
+        'В списке появилось задание. Дадим ему строчку.', FrogGesture.peek),
+  ],
+  FrogCue.homeworkOpened: [
+    FrogLine('Давай найдём в условии первое действие.', FrogGesture.ponder),
+    FrogLine('Разберём условия по одному, если понадобится.', FrogGesture.peek),
+  ],
+  FrogCue.homeworkDue: [
+    FrogLine(
+        'В списке есть незакрытое задание на сегодня. Выбирай, с чего начать.',
+        FrogGesture.ponder),
+    FrogLine('В списке есть срок на сегодня. Выберем одно дело за раз.',
+        FrogGesture.ponder),
+  ],
+  FrogCue.noHomework: [
+    FrogLine('В этом списке пока пусто. Спешить некуда.', FrogGesture.rest),
+    FrogLine('В проверенном списке сейчас нет заданий.', FrogGesture.peek),
+  ],
+  FrogCue.dayStarted: [
+    FrogLine('По расписанию начался первый урок. Не буду отвлекать.',
+        FrogGesture.salute),
+    FrogLine(
+        'По расписанию начался первый урок. Не отвлекаю.', FrogGesture.salute),
+  ],
+  FrogCue.dayFinished: [
+    FrogLine('Последний урок по расписанию закончился. Лапы на выход!',
+        FrogGesture.depart),
+    FrogLine('У последнего урока прозвенел расчётный звонок. Отдыхаем.',
+        FrogGesture.stretch),
+  ],
+  FrogCue.networkLost: [
+    FrogLine('Дневник перешёл в офлайн. Будем смотреть, что уже сохранено.',
+        FrogGesture.ponder),
+    FrogLine('Связь пропала. Сохранённые страницы остались рядом.',
+        FrogGesture.ponder),
+  ],
+  FrogCue.networkRestored: [
+    FrogLine('Дневник снова онлайн. Я на своём месте.', FrogGesture.peek),
+    FrogLine(
+        'Связь вернулась. Можно снова обновить дневник.', FrogGesture.peek),
+  ],
   FrogCue.grades: [
     FrogLine(
       'Открылся раздел оценок. Я тут закладка, не жюри.',
@@ -287,6 +383,34 @@ const diaryBehavior = _LocalLines({
   ],
 });
 const connectionBehavior = _LocalLines({
+  FrogCue.appStart: [
+    FrogLine('Нашла свободный край. Чем займёмся?', FrogGesture.peek),
+    FrogLine('Привет. Карточку подержу лапкой.', FrogGesture.ponder)
+  ],
+  FrogCue.appResume: [
+    FrogLine('Снова здесь. Куда теперь?', FrogGesture.peek),
+    FrogLine('Нашла знакомое место на экране.', FrogGesture.ponder)
+  ],
+  FrogCue.themeChanged: [
+    FrogLine('Свет поменялся. Всё ещё вижу свою карточку.', FrogGesture.peek),
+    FrogLine('Новый свет, прежняя кувшинка.', FrogGesture.ponder)
+  ],
+  FrogCue.orientationChanged: [
+    FrogLine('Держусь за край. Пейзаж повернулся.', FrogGesture.peek),
+    FrogLine('Так, где теперь верх? Ага, вот.', FrogGesture.ponder)
+  ],
+  FrogCue.mediaStarted: [
+    FrogLine('Кажется, играет музыка. Наушники на месте.', FrogGesture.peek),
+    FrogLine('Вижу активный медиапоток. Молчу в такт.', FrogGesture.ponder)
+  ],
+  FrogCue.mediaStopped: [
+    FrogLine('Возвращаю наушники в карман.', FrogGesture.peek),
+    FrogLine('Пауза. Пока посижу тихо.', FrogGesture.ponder)
+  ],
+  FrogCue.idleLong: [
+    FrogLine('Заняла маленький угол. Остальное место твоё.', FrogGesture.peek),
+    FrogLine('Край карточки оказался удобным.', FrogGesture.ponder)
+  ],
   FrogCue.waiting: [
     FrogLine('Ловлю сигнал. Пока поймал только комара.', FrogGesture.ponder),
     FrogLine(

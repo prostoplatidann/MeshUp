@@ -9,6 +9,16 @@ import 'package:meshup_app/features/book_catalog/library_body.dart';
 import 'package:meshup_app/features/local_reader/reader_model.dart';
 import 'package:meshup_app/core/models/app_settings.dart';
 
+// The old nine resources remain in source control as backward-compatibility
+// fixtures. They are intentionally no longer packaged in the production APK.
+class _LegacySource extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    final b = await File(key).readAsBytes();
+    return ByteData.sublistView(b);
+  }
+}
+
 class _VerifiedFiles extends WikisourceClient {
   @override
   Future<Uint8List> canonicalText(
@@ -25,7 +35,7 @@ void main() {
     final catalog = await BookCatalog.load();
     expect(catalog.editions.length, 54);
     expect(catalog.editions.where((e) => e.online).length, 23);
-    final manifestCatalog = await BookCatalog.load(bundle: rootBundle);
+    final manifestCatalog = await BookCatalog.load(bundle: _LegacySource());
     expect(
         manifestCatalog.editions
             .map((e) => [e.id, e.sha, e.title, e.author, e.revision, e.asset]),
@@ -49,6 +59,7 @@ void main() {
     expect(catalog.search('хамелеон', genre: 'Поэзия'), isEmpty);
     for (final edition in catalog.editions) {
       final book = await edition.loadBook(
+          bundle: edition.online ? null : _LegacySource(),
           wiki: edition.online ? _VerifiedFiles() : null);
       expect(book.totalPages, greaterThan(0));
       expect(edition.matches(book), isTrue);
@@ -92,7 +103,7 @@ void main() {
       final catalog = await BookCatalog.load();
       return {
         for (final e in catalog.editions.where((e) => e.title == 'Парус'))
-          e.id: await e.loadBook()
+          e.id: await e.loadBook(bundle: _LegacySource())
       };
     });
     final events = <String>[];

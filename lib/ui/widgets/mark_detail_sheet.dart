@@ -1,3 +1,4 @@
+import '../../features/frog_guide/companion/world.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/models/mesh_models.dart';
@@ -66,7 +67,13 @@ class _MarkDetailSheetState extends State<MarkDetailSheet>
   // Never send values, subjects, comments, teacher names, or distributions.
   FrogCue? get _cue {
     final mark = widget.mark;
-    if (mark.isPoint || mark.isVirtual) return null;
+    final o = widget.ctrl.settings.frogLife;
+    if (mark.isPoint || !o.openMarks || !o.eventsAllowed(widget.origin.name))
+      return null;
+    if (mark.numericValue != null && !o.respondsValue(mark.numericValue!))
+      return null;
+    if (mark.isVirtual)
+      return o.virtualMarks ? FrogCue.virtualMarkOpened : null;
     return switch (mark.numericValue) {
       5 => FrogCue.gradeDetailJoy,
       4 => FrogCue.gradeDetailWarm,
@@ -80,8 +87,7 @@ class _MarkDetailSheetState extends State<MarkDetailSheet>
   void initState() {
     super.initState();
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    _reactionCancelled =
-        !_enabled ||
+    _reactionCancelled = !_enabled ||
         (lifecycle != null && lifecycle != AppLifecycleState.resumed);
     widget.ctrl.addListener(_checkReaction);
     WidgetsBinding.instance.addObserver(this);
@@ -124,15 +130,14 @@ class _MarkDetailSheetState extends State<MarkDetailSheet>
     final controlForm = (_details?.controlFormName.isNotEmpty ?? false)
         ? _details!.controlFormName
         : m.controlFormName;
-    final comment = (_details?.comment.isNotEmpty ?? false)
-        ? _details!.comment
-        : m.comment;
+    final comment =
+        (_details?.comment.isNotEmpty ?? false) ? _details!.comment : m.comment;
     final topic = _details?.lessonTopic ?? '';
     final teacher = _details?.teacherName ?? '';
 
     final cue = _cue;
     final react = cue != null && !_reactionCancelled && _enabled;
-    return SingleChildScrollView(
+    final content = SingleChildScrollView(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
         child: Column(
@@ -150,55 +155,45 @@ class _MarkDetailSheetState extends State<MarkDetailSheet>
                 ),
               ),
             ),
-            Row(
-              children: [
-                MarkTileBadge(
-                  mark: m,
-                  settings: settings.copyWith(showUnitWeight: true),
-                  size: 56,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        m.subjectName.isNotEmpty ? m.subjectName : 'Оценка',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
+            FrogPlatform(FrogPlatformKind.mark, 'opened-mark-header',
+                child: Row(
+                  children: [
+                    MarkTileBadge(
+                      mark: m,
+                      settings: settings.copyWith(showUnitWeight: true),
+                      size: 56,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            m.subjectName.isNotEmpty ? m.subjectName : 'Оценка',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            [
+                              if (m.date.isNotEmpty)
+                                MeshDateUtils.formatRuDate(m.date),
+                              'Вес ×${m.weight}',
+                              if (m.isExam) 'Контрольная / аттестация',
+                            ].join(' · '),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        [
-                          if (m.date.isNotEmpty)
-                            MeshDateUtils.formatRuDate(m.date),
-                          'Вес ×${m.weight}',
-                          if (m.isExam) 'Контрольная / аттестация',
-                        ].join(' · '),
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+                    ),
+                  ],
+                )),
             if (react) ...[
-              Align(
-                alignment: Alignment.centerRight,
-                child: FrogMomentLane(
-                  ctrl: widget.ctrl,
-                  place: widget.origin,
-                  surface: FrogSurface.mark,
-                  uiCue: cue,
-                  uiPulse: widget.pulse,
-                  preferBody: false,
-                ),
-              ),
               FrogCaption(place: widget.origin, surface: FrogSurface.mark),
             ],
             const SizedBox(height: 16),
@@ -211,8 +206,8 @@ class _MarkDetailSheetState extends State<MarkDetailSheet>
                 label: 'Статус точки',
                 value: m.pointDate != null && m.pointDate!.isNotEmpty
                     ? (m.isPointExpired
-                          ? 'Просрочена (${MeshDateUtils.formatRuDate(m.pointDate!)}) — учитывается как 2'
-                          : 'Срок исправления до ${MeshDateUtils.formatRuDate(m.pointDate!)}')
+                        ? 'Просрочена (${MeshDateUtils.formatRuDate(m.pointDate!)}) — учитывается как 2'
+                        : 'Срок исправления до ${MeshDateUtils.formatRuDate(m.pointDate!)}')
                     : 'Точка (работа не сдана вовремя)',
               ),
             if (_details?.previousValue != null)
@@ -307,6 +302,14 @@ class _MarkDetailSheetState extends State<MarkDetailSheet>
         ),
       ),
     );
+    if (!react) return content;
+    return FrogRoamingBody(
+        ctrl: widget.ctrl,
+        place: widget.origin,
+        surface: FrogSurface.mark,
+        uiCue: cue,
+        uiPulse: widget.pulse,
+        child: content);
   }
 }
 

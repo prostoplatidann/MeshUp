@@ -42,8 +42,13 @@ void main() {
     messenger.setMockMethodCallHandler(mediaChannel, (call) async {
       if (call.method != 'readDiagnostic') return null;
       diagnosticCalls++;
-      return {'active': true, 'streamActive': false, 'mediaActive': true,
-        'reason': 'active', 'ignored': 'never expose this'};
+      return {
+        'active': true,
+        'streamActive': false,
+        'mediaActive': true,
+        'reason': 'active',
+        'ignored': 'never expose this'
+      };
     });
     addTearDown(() => messenger.setMockMethodCallHandler(mediaChannel, null));
     t.view.physicalSize = const Size(360, 780);
@@ -81,11 +86,13 @@ void main() {
       final scenes = find.byType(FrogScene);
       expect(scenes.evaluate().length, lessThanOrEqualTo(1));
       if (required) expect(scenes, findsOneWidget);
-      final allowed = diaryBehavior.propose((place: place, cue: FrogCue.tabOpened))
-          .map((line) => line.text).toSet();
+      final allowed = diaryBehavior
+          .propose((place: place, cue: FrogCue.tabOpened))
+          .map((line) => line.text)
+          .toSet();
       for (final scene in t.widgetList<FrogScene>(scenes)) {
         expect(allowed, contains(scene.line.text),
-          reason: 'Tab greeting, never a fake new diary record');
+            reason: 'Tab greeting, never a fake new diary record');
       }
     }
 
@@ -110,25 +117,16 @@ void main() {
     await demo();
     await visit('homeworks');
     await t.pump();
-    expect(find.byType(FrogActor), findsOneWidget);
-    final hit = find.byKey(const ValueKey('frog.actor.hit'));
-    final perch = find.byKey(const ValueKey('frog.perch.homework'));
-    final bounds = t.getRect(perch), bodyHit = t.getRect(hit);
-    expect(bounds.inflate(1).contains(bodyHit.center), isTrue);
-    expect(bounds.bottom, lessThan(t.getRect(tab('homeworks')).top));
-    await t.tap(hit);
-    await t.pump();
-    expect(find.text('Надеть наушники'), findsNothing);
-    expect(find.text('Погладить'), findsNothing);
-    expect(t.widget<FrogActor>(find.byType(FrogActor)).gesture,
-        FrogGesture.salute);
-    await t.pump(const Duration(milliseconds: 1300));
-    await t.pump();
+    expect(find.byKey(const ValueKey('frog.rail.homework')), findsNothing);
+    // Without a free physical edge (e.g. filtered homework), the character
+    // stays off the content. The private chat is also reachable in the profile.
+    await visit('profile');
+    await touch('Лягушка МЭШапа');
     expect(
-        t.widget<FrogActor>(find.byType(FrogActor)).gesture, FrogGesture.idle);
-    await t.longPress(hit);
-    await t.pumpAndSettle();
-    expect(find.text('Лягушка МЭШапа'), findsOneWidget);
+        find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text('Лягушка МЭШапа')),
+        findsOneWidget);
     final gradeToggle = find.text('Реагировать на оценки');
     await t.ensureVisible(gradeToggle);
     await t.tap(gradeToggle);
@@ -153,13 +151,25 @@ void main() {
     await t.pump();
     final motion = find.byKey(const ValueKey('frog.tab.homework.motion'));
     final speech = find.byKey(const ValueKey('frog.tab.homework.speech'));
+    if (motion.evaluate().isEmpty) {
+      final expand = find.widgetWithText(ExpansionTile, 'Задания');
+      await t.ensureVisible(expand);
+      await t.tap(expand);
+      await t.pumpAndSettle();
+    }
     await t.ensureVisible(motion);
     await t.tap(motion);
     await t.pumpAndSettle();
-    expect((await SettingsService().loadSettings()).frogLife
-        .movementAllowed('homework'), isFalse);
-    expect((await SettingsService().loadSettings()).frogLife
-        .speechAllowed('homework'), isTrue);
+    expect(
+        (await SettingsService().loadSettings())
+            .frogLife
+            .movementAllowed('homework'),
+        isFalse);
+    expect(
+        (await SettingsService().loadSettings())
+            .frogLife
+            .speechAllowed('homework'),
+        isTrue);
     await t.ensureVisible(speech);
     await t.tap(speech);
     await t.pumpAndSettle();
@@ -196,7 +206,9 @@ void main() {
         .first;
     await t.scrollUntilVisible(calendarButton, 150, scrollable: schoolList);
     await t.ensureVisible(calendarButton);
-    for (var i = 0; i < 12 && calendarButton.hitTestable().evaluate().isEmpty; i++) {
+    for (var i = 0;
+        i < 12 && calendarButton.hitTestable().evaluate().isEmpty;
+        i++) {
       await t.drag(schoolList, const Offset(0, -130));
       await t.pumpAndSettle();
     }
@@ -209,7 +221,7 @@ void main() {
         FrogScope.maybeOf(calendarCtx)!.ambientSurface, FrogSurface.calendar);
     await t.pump(const Duration(seconds: 4));
     await t.pump();
-    expect(find.byType(FrogActor), findsOneWidget);
+    expect(FrogScope.maybeOf(calendarCtx)!.board, isNotNull);
     Navigator.of(calendarCtx).pop();
     await t.pumpAndSettle();
     onlyTabGreeting(FrogPlace.school);
@@ -220,7 +232,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 2300));
     await t.pump();
     onlyTabGreeting(FrogPlace.grades, required: true);
-    expect(find.byType(FrogActor), findsOneWidget);
+    expect(
+        FrogScope.maybeOf(t.element(find.byType(HomeShell)))!.board, isNotNull);
     await visit('profile');
     onlyTabGreeting(FrogPlace.profile);
     await touch('Лягушка МЭШапа');
@@ -228,7 +241,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(FrogActor), findsNothing);
     await touch('Читалка');
-    expect(find.byTooltip('Выбрать файл TXT / EPUB / FB2'), findsOneWidget);
+    expect(find.text('Импорт TXT, EPUB или FB2'), findsOneWidget);
     expect(find.byType(FrogActor), findsNothing);
     await t.pageBack();
     await t.pumpAndSettle();

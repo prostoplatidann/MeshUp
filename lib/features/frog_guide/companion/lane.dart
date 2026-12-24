@@ -1,11 +1,13 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../../state/app_controller.dart';
+import '../../../core/models/frog_presence.dart';
 import '../target.dart';
-import 'actor.dart';
+import 'body.dart';
+import 'sensors.dart';
+import 'conversation.dart';
 import 'board.dart';
 import 'diary_signals.dart';
 import 'events.dart';
@@ -25,11 +27,11 @@ class FrogReaderSurface extends InheritedWidget {
   bool updateShouldNotify(FrogReaderSurface oldWidget) => false;
 }
 
-class _RailRegion extends InheritedWidget {
-  const _RailRegion({required this.ownsDock, required super.child});
+class _WorldOwner extends InheritedWidget {
+  const _WorldOwner({required this.ownsDock, required super.child});
   final bool ownsDock;
   @override
-  bool updateShouldNotify(_RailRegion oldWidget) =>
+  bool updateShouldNotify(_WorldOwner oldWidget) =>
       ownsDock != oldWidget.ownsDock;
 }
 
@@ -80,10 +82,7 @@ bool _motion(BuildContext context, FrogScope scope, FrogPlace place) {
       !mq.accessibleNavigation;
 }
 
-/// A narrow, explicitly reserved edge of the real tab/body. This is not a
-/// floating overlay, scroll listener, second actor, or an input surface.
-/// Contents keep their own layout and scrolling; the rail is its sibling.
-/// The singular shell follower remains attached to only this approved dock.
+/// A transparent, input-passive layer over the unmodified production body.
 class FrogRoamingBody extends StatelessWidget {
   const FrogRoamingBody({
     super.key,
@@ -113,6 +112,8 @@ class FrogRoamingBody extends StatelessWidget {
   final int chapterTick, uiPulse;
   final FrogCue? uiCue;
 
+  // Historical size for the standalone sprite-test canvas only. The actual
+  // application does not allocate this rail or use this value for any layout.
   static const railHeight = 48.0;
 
   static final _idle = Listenable.merge(const []);
@@ -125,81 +126,66 @@ class FrogRoamingBody extends StatelessWidget {
         context.dependOnInheritedWidgetOfExactType<FrogReaderSurface>() != null;
     final requested = surface ?? _surface(place);
     return ListenableBuilder(
-      listenable: scope?.guide ?? _idle,
-      builder: (context, _) => LayoutBuilder(builder: (context, box) {
-        // Keep the task's child in the same element slot when rail visibility,
-        // preferences, keyboard, dialogs or guide state changes. This preserves
-        // text fields, scroll controllers and tab-local widget state.
-        if (!box.hasBoundedHeight || !box.hasBoundedWidth) {
-          return _RailRegion(ownsDock: false, child: child);
-        }
-        final usable = box.maxWidth >= 220 &&
-            box.maxHeight >= 170 &&
-            _common(context, scope, area, requested, readerMarker) &&
-            _canSpeak(scope!, requested, area, readerMarker);
-        final movementAllowed =
-            scope?.lifeOptions.movementAllowed(place.name) == true;
-        final speechAllowed =
-            scope?.lifeOptions.speechAllowed(place.name) == true;
-        final moving = usable && _motion(context, scope, place);
-        final ownsDock = usable &&
-            (movementAllowed || speechAllowed) &&
-            (moving || staticFallback);
-        Widget rail = const SizedBox.shrink();
-        Widget caption = const SizedBox.shrink();
-        if (ownsDock) {
-          final lane = FrogMomentLane(
-            ctrl: ctrl,
-            place: place,
-            surface: surface,
-            roaming: moving,
-            calendarDate: calendarDate,
-            calendarLoading: calendarLoading,
-            calendarError: calendarError,
-            chapterTick: chapterTick,
-            reading: reading,
-            uiCue: uiCue,
-            uiPulse: uiPulse,
-          );
-          // SafeArea includes only the rail's own device edge, never insets
-          // across existing scroll content or action rows.
-          rail = ColoredBox(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            child: SafeArea(
-              top: atTop,
-              bottom: !atTop,
-              child: SizedBox(
-                key: ValueKey('frog.rail.${place.name}'),
-                height: railHeight,
-                width: double.infinity,
-                child: moving
-                    ? lane
-                    : Align(alignment: Alignment.centerRight, child: lane),
-              ),
-            ),
-          );
-          if (ownCaption) caption = FrogCaption(place: place, surface: surface);
-        }
-        return _RailRegion(
-          ownsDock: ownsDock,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              atTop ? rail : const SizedBox.shrink(),
-              atTop ? caption : const SizedBox.shrink(),
-              Expanded(child: child),
-              atTop ? const SizedBox.shrink() : caption,
-              atTop ? const SizedBox.shrink() : rail,
-            ],
-          ),
-        );
-      }),
-    );
+        listenable: scope?.guide ?? _idle,
+        builder: (context, _) {
+          final usable = !ctrl.isAppLocked &&
+              ctrl.signOut == SignOutState.idle &&
+              ctrl.settings.frogPresence == FrogPresence.companion &&
+              _common(context, scope, area, requested, readerMarker) &&
+              _canSpeak(scope!, requested, area, readerMarker) &&
+              scope.lifeOptions.presenceAllowed(place.name) &&
+              (scope.lifeOptions.movementAllowed(place.name) ||
+                  scope.lifeOptions.speechAllowed(place.name));
+          return _WorldOwner(
+              ownsDock: true,
+              child: FrogBodyViewport(
+                  enabled: usable,
+                  moving: usable && _motion(context, scope, place),
+                  jumps: scope?.lifeOptions.jumpsAllowed(place.name) == true,
+                  idle: scope?.lifeOptions.idleAllowed(place.name) == true,
+                  board: scope?.board,
+                  place: place,
+                  reading: reading,
+                  onTap: () {
+                    if (usable) showFrogConversation(context, ctrl);
+                  },
+                  child: Stack(fit: StackFit.passthrough, children: [
+                    if (ownCaption)
+                      Column(children: [
+                        // A temporary speech bubble only (zero when silent).
+                        // The character always stays over the real, unaltered cards.
+                        // A visible sentence must not steal taps on other controls.
+                        usable
+                            ? FrogCaption(place: place, surface: surface)
+                            : const SizedBox.shrink(),
+                        Expanded(child: child),
+                      ])
+                    else
+                      child,
+                    if (usable)
+                      Positioned(
+                          left: 0,
+                          top: 0,
+                          width: 0,
+                          height: 0,
+                          child: FrogMomentLane(
+                              ctrl: ctrl,
+                              place: place,
+                              surface: surface,
+                              calendarDate: calendarDate,
+                              calendarLoading: calendarLoading,
+                              calendarError: calendarError,
+                              chapterTick: chapterTick,
+                              reading: reading,
+                              uiCue: uiCue,
+                              uiPulse: uiPulse)),
+                  ])));
+        });
   }
 }
 
-/// One passive dock inside a header or body rail. The original toolbar remains
-/// a stationary/reduced fallback only when a real enclosing rail owns no dock.
+/// Pure observation bridge. In the actual application world it occupies zero space;
+/// existing header entries delegate ownership to the overlay.
 class FrogMomentLane extends StatefulWidget {
   const FrogMomentLane({
     super.key,
@@ -228,6 +214,11 @@ class FrogMomentLane extends StatefulWidget {
 }
 
 class _PerchState extends State<FrogMomentLane> {
+  final sensors = FrogSensors();
+  int extraPulse = 0;
+  Brightness? lastTheme;
+  Orientation? lastOrientation;
+  bool seenStart = false;
   late FrogDock site;
   FrogBoard? lastBoard;
   bool active = false;
@@ -245,11 +236,14 @@ class _PerchState extends State<FrogMomentLane> {
         ModalRoute.of(context)?.isCurrent == false ||
         MediaQuery.viewInsetsOf(context).bottom != 0 ||
         widget.preferBody &&
-            context.getInheritedWidgetOfExactType<_RailRegion>()?.ownsDock ==
+            context.getInheritedWidgetOfExactType<_WorldOwner>()?.ownsDock ==
                 true) {
       return false;
     }
     final prefs = s.lifeOptions;
+    if (widget.ctrl.isAppLocked ||
+        widget.ctrl.signOut != SignOutState.idle ||
+        !prefs.presenceAllowed(widget.place.name)) return false;
     if (requested == FrogSurface.mark && !prefs.gradeReactions) return false;
     if (!prefs.movementAllowed(widget.place.name) &&
         !prefs.speechAllowed(widget.place.name)) return false;
@@ -286,6 +280,10 @@ class _PerchState extends State<FrogMomentLane> {
 
   void _detach() {
     active = false;
+    sensors.reset();
+    lastTheme = null;
+    lastOrientation = null;
+    seenStart = false;
     revision++;
     lastBoard?.detach(site);
   }
@@ -316,7 +314,7 @@ class _PerchState extends State<FrogMomentLane> {
     final area = context.dependOnInheritedWidgetOfExactType<FrogArea>();
     final readerMarker =
         context.dependOnInheritedWidgetOfExactType<FrogReaderSurface>() != null;
-    final region = context.dependOnInheritedWidgetOfExactType<_RailRegion>();
+    final region = context.dependOnInheritedWidgetOfExactType<_WorldOwner>();
     final mq = MediaQuery.of(context);
     if (!_common(context, scope, area, requested, readerMarker) ||
         widget.preferBody && region?.ownsDock == true) {
@@ -357,7 +355,8 @@ class _PerchState extends State<FrogMomentLane> {
             FrogPlace.calendar,
           }.contains(widget.place)) {
             observation = readFrogObservation(widget.ctrl, widget.place,
-                gradeReactions: prefs.gradeReactions,
+                gradeReactions: prefs.gradeReactions && prefs.newMarks,
+                gradeValues: prefs.gradeValues,
                 calendarDate: widget.calendarDate,
                 calendarLoading: widget.calendarLoading,
                 calendarError: widget.calendarError);
@@ -366,96 +365,45 @@ class _PerchState extends State<FrogMomentLane> {
         // Explicit UI events take precedence over a fresh, coarse tab-open
         // signal; pulses never contain titles, grades, dates or document data.
         final tabPulse = area?.tabPulse ?? 0;
-        final cue = widget.uiCue ?? (tabPulse > 0 ? FrogCue.tabOpened : null);
-        final cuePulse = widget.uiCue == null ? tabPulse : widget.uiPulse;
+        final extra =
+            sensors.sample(widget.ctrl, widget.place, prefs, DateTime.now());
+        final theme = Theme.of(context).brightness;
+        final orient = mq.orientation;
+        final environ = lastTheme != null && theme != lastTheme
+            ? FrogCue.themeChanged
+            : lastOrientation != null && lastOrientation != orient
+                ? FrogCue.orientationChanged
+                : null;
+        lastTheme = theme;
+        lastOrientation = orient;
+        final life = !seenStart ? FrogCue.appStart : null;
+        seenStart = true;
+        final cue = widget.uiCue ??
+            extra ??
+            environ ??
+            (tabPulse > 0 ? FrogCue.tabOpened : life);
+        final cuePulse = widget.uiCue != null
+            ? widget.uiPulse
+            : extra != null || environ != null || life != null
+                ? ++extraPulse
+                : tabPulse;
 
-        return LayoutBuilder(builder: (context, box) {
-          final h = math.min(widget.roaming ? FrogRoamingBody.railHeight : 50.0,
-              box.maxHeight.isFinite ? box.maxHeight : 50.0);
-          final wanted = widget.roaming && box.maxWidth.isFinite
-              ? box.maxWidth
-              : mq.size.width < 350
-                  ? 58.0
-                  : mq.size.width < 410
-                      ? 72.0
-                      : 96.0;
-          final width =
-              math.min(wanted, box.maxWidth.isFinite ? box.maxWidth : wanted);
-          if (h < 34 || width < (widget.roaming ? 180 : 48)) {
-            _detach();
-            return const SizedBox.shrink();
-          }
-          final id = ++revision, sz = Size(width, h);
-          final changed = site.size != sz;
-          site.size = sz;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && id == revision && allowedNow) {
-              board!.engage(
-                  site, dir!, observation, prefs, mq.accessibleNavigation,
-                  landscape: mq.orientation == Orientation.landscape,
-                  pulse:
-                      widget.place == FrogPlace.reader ? widget.chapterTick : 0,
-                  reading: widget.reading,
-                  uiCue: cue,
-                  uiPulse: cuePulse,
-                  movementAllowed: movementAllowed,
-                  speechAllowed: speechAllowed);
-              if (changed) board.geometryChanged();
-            }
-          });
-          return CompositedTransformTarget(
-            link: site.link,
-            child: SizedBox(
-              key: ValueKey('frog.perch.${widget.place.name}'),
-              width: width,
-              height: h,
-            ),
-          );
+        final id = ++revision;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || id != revision || !allowedNow) return;
+          board!.engage(site, dir!, observation, prefs, mq.accessibleNavigation,
+              landscape: mq.orientation == Orientation.landscape,
+              pulse: widget.place == FrogPlace.reader ? widget.chapterTick : 0,
+              reading: widget.reading,
+              uiCue: cue,
+              uiPulse: cuePulse,
+              movementAllowed: movementAllowed,
+              speechAllowed: speechAllowed);
         });
+        return const SizedBox.shrink();
       },
     );
   }
-}
-
-/// Singular shell painter. The follower's screen-sized ancestor does not
-/// register any gesture; the actor's small alpha-bounds hit target is the only
-/// actionable surface, even while travelling down the reserved body rail.
-class FrogStage extends StatelessWidget {
-  const FrogStage({super.key, required this.board});
-  final FrogBoard board;
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-      listenable: board,
-      builder: (ctx, _) {
-        final d = board.dock, serial = board.performance;
-        if (d == null || !board.visible) return const SizedBox.shrink();
-        return Stack(fit: StackFit.expand, children: [
-          Positioned(
-              left: 0,
-              top: 0,
-              child: CompositedTransformFollower(
-                  link: d.link,
-                  showWhenUnlinked: false,
-                  child: SizedBox.fromSize(
-                      size: d.size,
-                      child: FrogActor(
-                          key: ObjectKey(d),
-                          gesture: board.gesture,
-                          pixel: board.options.pixel,
-                          roaming: d.roaming,
-                          reduceMotion:
-                              !board.options.movementAllowed(d.place.name) ||
-                                  board.options.reduceMotion ||
-                                  board.options.quiet ||
-                                  MediaQuery.disableAnimationsOf(ctx) ||
-                                  MediaQuery.accessibleNavigationOf(ctx),
-                          performance: serial,
-                          onPerformanceComplete: () =>
-                              board.completed(d, serial),
-                          onTap: () => board.greet(d),
-                          onLongPress: d.openSettings)))),
-        ]);
-      });
 }
 
 class FrogCaption extends StatelessWidget {

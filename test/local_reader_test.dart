@@ -151,10 +151,10 @@ void main() {
     await tester.tap(find.text('Читать'));
     await tester.pumpAndSettle();
     expect(calls.map((c) => c.method), ['load']);
-    await tester.ensureVisible(find.text('Моя полка · 1'));
-    await tester.tap(find.text('Моя полка · 1'));
+    await tester.ensureVisible(find.text('Моя библиотека'));
+    await tester.tap(find.text('Моя библиотека'));
     await tester.pumpAndSettle();
-    final import = find.text('Выбрать файл TXT / EPUB / FB2');
+    final import = find.text('Импорт TXT, EPUB или FB2');
     await tester.ensureVisible(import);
     await tester.tap(import);
     await tester.pumpAndSettle();
@@ -222,10 +222,10 @@ void main() {
     await tester.tap(find.text('Читать'));
     await tester.pumpAndSettle();
     expect(picks, 0);
-    await tester.ensureVisible(find.text('Моя полка · 0'));
-    await tester.tap(find.text('Моя полка · 0'));
+    await tester.ensureVisible(find.text('Моя библиотека'));
+    await tester.tap(find.text('Моя библиотека'));
     await tester.pumpAndSettle();
-    final import = find.text('Выбрать файл TXT / EPUB / FB2');
+    final import = find.text('Импорт TXT, EPUB или FB2');
     await tester.ensureVisible(import);
     await tester.runAsync(() async {
       await tester.tap(import);
@@ -236,16 +236,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(picks, 1);
     expect(ReaderShelf.decode(payload).books.single.name, 'Локальный.txt');
-    final actions = find.byTooltip('Действия с книгой');
+    final actions = find.byTooltip('Убрать с полки');
     await tester.ensureVisible(actions);
     await tester.tap(actions);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Удалить с полки'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Удалить'));
     await tester.pumpAndSettle();
     expect(ReaderShelf.decode(payload).books, isEmpty);
-    expect(find.text('Полка ждёт первую книгу'), findsOneWidget);
+    expect(
+        find.textContaining('Здесь будут только твои книги'), findsOneWidget);
   });
 
   test(
@@ -365,73 +364,31 @@ void main() {
   });
 
   testWidgets(
-      'Actual local catalogue reader returns to detail, saves only on explicit shelf action, resumes progress',
-      (tester) async {
-    await tester.binding.setSurfaceSize(const Size(360, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+      'Fresh personal library does not inject catalogue books or touch the network on opening the search tab',
+      (t) async {
     final ctrl = FixtureController();
-    final calls = <MethodCall>[];
-    messenger.setMockMethodCallHandler(reader, (call) async {
-      calls.add(call);
-      if (call.method == 'load') return ReaderShelf().encode();
-      return true;
-    });
     addTearDown(ctrl.dispose);
-    addTearDown(() => messenger.setMockMethodCallHandler(reader, null));
-    await tester.pumpWidget(MaterialApp(home: LocalReaderLibrary(ctrl: ctrl)));
-    await tester.pumpAndSettle();
-    final input = find.byKey(const ValueKey('catalog_search'));
-    await tester.ensureVisible(input);
-    await tester.enterText(input, 'парус');
-    await tester.pumpAndSettle();
-    final edition = find.text('Парус').last;
-    await tester.ensureVisible(edition);
-    await tester.tap(edition);
-    await tester.pumpAndSettle();
-    final read = find.widgetWithText(FilledButton, 'Читать');
-    await tester.ensureVisible(read);
-    await tapAndWaitForAsset(tester, read, find.textContaining('Белеет парус'));
-    expect(find.textContaining('Белеет парус'), findsOneWidget);
-    expect(
-        find.text('Временное чтение · не сохранено на полку'), findsOneWidget);
-    await tester.tap(find.byTooltip('Закладка'));
-    await tester.pumpAndSettle();
-    expect(calls.map((c) => c.method), ['load']);
-    await tester.pageBack();
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(reader, (c) async {
+      calls.add(c.method);
+      return c.method == 'load' ? ReaderShelf().encode() : true;
     });
-    await tester.pumpAndSettle();
-    final add = find.widgetWithText(OutlinedButton, 'На мою полку');
-    await tester.ensureVisible(add);
-    expect(tester.widget<OutlinedButton>(add).onPressed, isNotNull);
-    await tapAndWaitForAsset(tester, add, find.text('На вашей полке'));
-    expect(calls.map((c) => c.method), ['load', 'save']);
-    expect(find.text('На вашей полке'), findsOneWidget);
-    final savedShelf =
-        ReaderShelf.decode(calls.last.arguments['payload'] as String);
-    expect(savedShelf.lastReadIndex, isNull);
-    final saved = savedShelf.books.single;
-    expect(saved.catalogEditionId, 'parus-5148434');
-    expect(saved.bookmarks, isEmpty);
-    final resume = find.widgetWithText(FilledButton, 'Продолжить чтение');
-    await tester.ensureVisible(resume);
-    await tester.tap(resume);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Белеет парус'), findsOneWidget);
-    expect(find.text('Временное чтение · не сохранено на полку'), findsNothing);
-    await tester.tap(find.byTooltip('Закладка'));
-    await tester.pumpAndSettle();
-    final updatedShelf =
-        ReaderShelf.decode(calls.last.arguments['payload'] as String);
-    expect(updatedShelf.lastReadIndex, 0);
-    final updated = updatedShelf.books.single;
-    expect(updated.catalogEditionId, saved.catalogEditionId);
-    expect(updated.bookmarks, {'0:0'});
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(find.text('На вашей полке'), findsOneWidget);
+    addTearDown(() => messenger.setMockMethodCallHandler(reader, null));
+    await t.pumpWidget(MaterialApp(home: LocalReaderLibrary(ctrl: ctrl)));
+    await t.pumpAndSettle();
+    expect(
+        find.textContaining('Здесь будут только твои книги'), findsOneWidget);
+    expect(find.text('Парус'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('reader.tab.1')));
+    await t.pumpAndSettle();
+    expect(find.text('Искать онлайн'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(calls, ['load']);
+    await t.tap(find.byKey(const ValueKey('reader.tab.0')));
+    await t.pumpAndSettle();
+    expect(calls, ['load']);
   });
+
   test(
       'Old shelves migrate with no invented reading history; invalid pointer is discarded',
       () {
@@ -490,8 +447,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: LocalReaderLibrary(ctrl: ctrl)));
     await tester.pumpAndSettle();
     expect(ReaderShelf.decode(stored).continueBook, isNull);
-    await tester.ensureVisible(find.text('Моя полка · 2'));
-    await tester.tap(find.text('Моя полка · 2'));
+    await tester.ensureVisible(find.text('Моя библиотека'));
+    await tester.tap(find.text('Моя библиотека'));
     await tester.pumpAndSettle();
     final firstTile = find.text('Первый.txt').last;
     await tester.ensureVisible(firstTile);
@@ -513,7 +470,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Продолжить чтение'), findsOneWidget);
-    final continueButton = find.byTooltip('Продолжить');
+    final continueButton = find.text('Продолжить чтение');
     await tester.ensureVisible(continueButton);
     await tester.tap(continueButton);
     await tester.pumpAndSettle();
@@ -522,11 +479,9 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     Future<void> deleteFirst() async {
-      final action = find.byTooltip('Действия с книгой').first;
+      final action = find.byTooltip('Убрать с полки').first;
       await tester.ensureVisible(action);
       await tester.tap(action);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Удалить с полки'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Удалить'));
       await tester.pumpAndSettle();
@@ -621,7 +576,7 @@ void main() {
     ]).encode());
     await tester.pumpAndSettle();
     expect(find.text('Устаревший.txt'), findsNothing);
-    final shelfTab = find.text('Моя полка · 1');
+    final shelfTab = find.text('Моя библиотека');
     expect(shelfTab, findsOneWidget);
     await tester.ensureVisible(shelfTab);
     await tester.tap(shelfTab);
@@ -670,7 +625,7 @@ void main() {
     ]).encode());
     await tester.pumpAndSettle();
     expect(find.text('Старый ученик.txt'), findsNothing);
-    final shelfTab = find.text('Моя полка · 1');
+    final shelfTab = find.text('Моя библиотека');
     expect(shelfTab, findsOneWidget);
     await tester.ensureVisible(shelfTab);
     await tester.tap(shelfTab);

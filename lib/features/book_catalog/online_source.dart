@@ -117,6 +117,10 @@ class WikisourceClient {
     }
   }
 
+  Future<Uint8List> legacyText(String id,int size)async{
+    if(!RegExp(r'^[a-z0-9._-]{1,120}$').hasMatch(id)||size<1||size>2*1024*1024)throw const WikiFailure('Некорректное издание.');
+    return _bytes(Uri.https(repositoryHost,'/prostoplatidann/MeshUp/852019ebc9b13bbac0cd39465c55af176c2bff7d/assets/books/$id.txt'),size,jsonResponse:false);
+  }
   Future<Uint8List> canonicalText(
       {required String editionId, required int expectedSize}) async {
     if (expectedSize < 1 || expectedSize > 2 * 1024 * 1024)

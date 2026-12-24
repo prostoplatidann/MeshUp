@@ -138,7 +138,10 @@ void main() {
     await f.wait(t, 3600);
     expect(f.recorder.seen.single.cue, FrogCue.waiting);
     expect(find.byType(FrogScene), findsOneWidget);
-    expect(t.widget<FrogActor>(find.byType(FrogActor)).reduceMotion, isTrue);
+    expect(FrogScope.maybeOf(f.context)!.board!.accessible, isTrue);
+    expect(find.byKey(const ValueKey('frog.world.art')), findsNothing,
+        reason:
+            'a policy fixture without an actual card must not paint an artificial perch');
     await f.wait(t, 20000);
     expect(find.byType(FrogScene), findsOneWidget);
     expect(t.binding.transientCallbackCount, 0);

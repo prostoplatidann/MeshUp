@@ -10,6 +10,7 @@ import 'ambient_policy.dart';
 import 'behavior.dart';
 import 'diary_signals.dart';
 import 'events.dart';
+import 'event_bus.dart';
 import 'media_presence.dart';
 
 /// The one clear part of the current header, not a diary record or label.
@@ -30,9 +31,9 @@ class FrogBoard extends ChangeNotifier {
     FrogAmbientPolicy? ambient,
     Future<bool?> Function()? mediaProbe,
     Duration Function()? now,
-  }) : _ambient = ambient ?? FrogAmbientPolicy(),
-       _probe = mediaProbe ?? readFrogMediaActive,
-       _now = now ?? _monotonic();
+  })  : _ambient = ambient ?? FrogAmbientPolicy(),
+        _probe = mediaProbe ?? readFrogMediaActive,
+        _now = now ?? _monotonic();
   static Duration Function() _monotonic() {
     final sw = Stopwatch()..start();
     return () => sw.elapsed;
@@ -41,6 +42,26 @@ class FrogBoard extends ChangeNotifier {
   final FrogAmbientPolicy _ambient;
   final Future<bool?> Function() _probe;
   final Duration Function() _now;
+  final bus = const FrogEventBus();
+  // Purely coarse transient lifecycle facts. Speaking about every resume,
+  // theme or media pulse would overwrite a real grade and consume its budget.
+  FrogCue? lastSystemCue;
+  void systemCue(FrogCue event) {
+    if (_disposed ||
+        options.quiet ||
+        dock == null ||
+        !options.eventsAllowed(dock!.place.name)) return;
+    if (const {
+      FrogCue.appStart,
+      FrogCue.appResume,
+      FrogCue.themeChanged,
+      FrogCue.orientationChanged,
+      FrogCue.mediaStarted,
+      FrogCue.mediaStopped,
+      FrogCue.idleLong
+    }.contains(event)) lastSystemCue = event;
+  }
+
   final _tracker = FrogEventTracker();
   FrogDock? dock;
   FrogDirector? _director;
@@ -123,7 +144,11 @@ class FrogBoard extends ChangeNotifier {
   }
 
   /// Immediate even while the frame clock is stopped. No music timer remains.
-  void interrupt() => _end();
+  void interrupt() {
+    lastSystemCue = null;
+    _end();
+  }
+
   void _end({bool holdRhythm = false}) {
     _epoch++;
     _clearReaction();
@@ -171,8 +196,7 @@ class FrogBoard extends ChangeNotifier {
     if (_disposed || !d.usable()) return;
     final changed = !identical(dock, d) || _director != director;
     if (changed) {
-      final keep =
-          !mode.quiet &&
+      final keep = !mode.quiet &&
           ((dock != null && !hushed && identical(_director, director)) ||
               (identical(_retainDirector, director) &&
                   _retainUntil != null &&
@@ -209,6 +233,16 @@ class FrogBoard extends ChangeNotifier {
       _notify();
     }
     options = mode;
+    if (_showing != null &&
+        (!bus.accepts((place: d.place, cue: _showing!), mode) ||
+            (_showing!.isGradeReaction && was.gradeText != mode.gradeText) ||
+            (_showing!.isGradeReaction &&
+                was.gradeMotion != mode.gradeMotion))) {
+      _clearReaction();
+      gesture = FrogGesture.idle;
+      performance++;
+      _notify();
+    }
     accessible = readingA11y;
     _landscape = landscape;
     if (changed) _restore(d, director, _epoch);
@@ -265,6 +299,13 @@ class FrogBoard extends ChangeNotifier {
     if (!identical(_uiDirector, director)) {
       _seenUi.clear();
       _uiDirector = director;
+    }
+    if (uiCue == FrogCue.appStart ||
+        uiCue == FrogCue.appResume ||
+        uiCue == FrogCue.orientationChanged ||
+        uiCue == FrogCue.themeChanged) {
+      systemCue(uiCue!);
+      uiCue = null; // Entry/resize is already expressed by the body.
     }
     if (uiCue != null && uiCue.isUiReaction) {
       final key = (place: d.place, cue: uiCue, pulse: uiPulse);
@@ -332,8 +373,7 @@ class FrogBoard extends ChangeNotifier {
           e != null &&
           e.cue.isActualReaction &&
           !options.quiet &&
-          (!e.cue.isGradeReaction || options.gradeReactions))
-        _schedule(e);
+          (!e.cue.isGradeReaction || options.gradeReactions)) _schedule(e);
     }
 
     if (left > Duration.zero) {
@@ -355,10 +395,10 @@ class FrogBoard extends ChangeNotifier {
   void _startMedia() {
     if (!_eligible ||
         !_movementAllowed ||
+        !options.idleAllowed(dock!.place.name) ||
         options.quiet ||
         !options.mediaReactions ||
-        _mediaTimer != null)
-      return;
+        _mediaTimer != null) return;
     final now = _now();
     final last = _lastSample;
     final gap = last == null ? Duration.zero : _samplePeriod - (now - last);
@@ -388,6 +428,8 @@ class FrogBoard extends ChangeNotifier {
         if (id != _sampleToken || epoch != _epoch) return;
         _mediaTimer = null;
         if (!live()) return;
+        if (on != null && _media != on)
+          systemCue(on ? FrogCue.mediaStarted : FrogCue.mediaStopped);
         _media = on == true;
         _lastMediaResult = _now();
         _considerLife();
@@ -403,12 +445,10 @@ class FrogBoard extends ChangeNotifier {
         !_movementAllowed ||
         options.quiet ||
         _occupied ||
-        _uiDwell)
-      return;
+        _uiDwell) return;
     final d = _ambient.update(
       place: dock!.place,
-      mediaActive:
-          _media &&
+      mediaActive: _media &&
           _lastMediaResult != null &&
           _now() - _lastMediaResult! <= const Duration(seconds: 6),
       mediaReactions: options.mediaReactions,
@@ -448,14 +488,14 @@ class FrogBoard extends ChangeNotifier {
   /// A safe, explicit UI edge, never a subject, value, route string or title.
   void interaction(FrogPlace place, FrogCue cue) {
     final dir = _director;
-    if (!_eligible ||
+    if (!bus.accepts((place: place, cue: cue), options) ||
+        !_eligible ||
         dock?.place != place ||
         options.quiet ||
         (!_movementAllowed && (!_speechAllowed || !options.speech)) ||
-        !cue.isUiReaction ||
+        !(cue.isUiReaction || cue.isActualReaction) ||
         dir == null ||
-        (cue.isGradeReaction && !options.gradeReactions))
-      return;
+        (cue.isGradeReaction && !options.gradeReactions)) return;
     if (!dir.eligible(cue)) {
       // Return to the available foreground even when the utterance budget
       // is exhausted. No silent queue and no interruption of a fresh reply.
@@ -491,15 +531,16 @@ class FrogBoard extends ChangeNotifier {
         (!_movementAllowed && (!_speechAllowed || !options.speech)) ||
         dir == null ||
         _occupied ||
+        !bus.accepts(e, options) ||
         !dir.eligible(e.cue) ||
-        (e.cue.isGradeReaction && !options.gradeReactions))
-      return;
+        (e.cue.isGradeReaction && !options.gradeReactions)) return;
     _dwell?.cancel();
     _uiDwell = ui;
     final id = ++_ticket;
     bool live() =>
         visible &&
         id == _ticket &&
+        bus.accepts(e, options) &&
         (ui || e == _candidate) &&
         !_occupied &&
         !options.quiet &&
@@ -507,8 +548,8 @@ class FrogBoard extends ChangeNotifier {
     final delay = e.cue == FrogCue.waiting || e.cue == FrogCue.unavailable
         ? dir.timing.slowDwell
         : ui
-        ? const Duration(milliseconds: 350)
-        : dir.timing.dwell;
+            ? const Duration(milliseconds: 350)
+            : dir.timing.dwell;
     _dwell = Timer(delay, () async {
       _dwell = null;
       if (!live()) {
@@ -528,12 +569,17 @@ class FrogBoard extends ChangeNotifier {
       _uiDwell = false;
       _occupied = true;
       _showing = e.cue;
-      line = _speechAllowed && options.speech ? next : null;
-      gesture = !_movementAllowed
-          ? FrogGesture.idle
-          : next.gesture == FrogGesture.read && !_reading
-          ? FrogGesture.ponder
-          : next.gesture;
+      line = _speechAllowed &&
+              options.speech &&
+              (!e.cue.isGradeReaction || options.gradeText)
+          ? next
+          : null;
+      gesture =
+          !_movementAllowed || e.cue.isGradeReaction && !options.gradeMotion
+              ? FrogGesture.idle
+              : next.gesture == FrogGesture.read && !_reading
+                  ? FrogGesture.ponder
+                  : next.gesture;
       performance++;
       _notify();
       _armExpiry(id);
@@ -559,8 +605,7 @@ class FrogBoard extends ChangeNotifier {
 
   void _armExpiry(int id) {
     if ((accessible && options.speech && _speechAllowed && line != null) ||
-        _director == null)
-      return;
+        _director == null) return;
     _expire?.cancel();
     _expire = Timer(_director!.timing.visible, () {
       if (!_disposed && id == _ticket) _resume();

@@ -173,6 +173,7 @@ class AppController extends ChangeNotifier {
   }
 
   void _clearChildDiary() {
+    _verifiedHomeworkWindow=false;
     _watchConsentEpoch++;
     unawaited(NativeBridge.stopWatchSharing());
     _studioMode=StudioMode.off;
@@ -302,6 +303,8 @@ class AppController extends ChangeNotifier {
   final Set<String> _loadingWeeks = {};
   final Set<String> _prefetchingDays = {};
   List<HomeworkItem> _homeworks = [];
+  bool _verifiedHomeworkWindow=false;
+  bool get verifiedHomeworkWindow=>_verifiedHomeworkWindow;
   List<SubjectMarksSummary> _subjects = [];
   final Map<String, List<MealComplex>> _mealsByDate = {};
   MealBalance? _mealBalance;
@@ -1787,7 +1790,7 @@ class AppController extends ChangeNotifier {
     _lessonsByDate
       ..clear()
       ..addAll(DemoData.weekLessons(anchor));
-    _homeworks = DemoData.homeworks();
+    _homeworks = DemoData.homeworks();_verifiedHomeworkWindow=true;
     _subjects = DemoData.subjects();
     _mealsByDate
       ..clear()
@@ -2115,6 +2118,7 @@ class AppController extends ChangeNotifier {
         () async {
           if (studentId <= 0) return;
           try {
+            _verifiedHomeworkWindow=false;
             final res = await _api.fetchHomeworks(
               activeSession,
               studentId: studentId,
@@ -2122,6 +2126,7 @@ class AppController extends ChangeNotifier {
               to: hwTo,
             );
             if (epoch != _nativeEpoch) return;
+            _verifiedHomeworkWindow=true;
             _homeworks = _mergeHomework(
                 _homeworks.where((h) => h.dueDate.compareTo(hwFrom) < 0), res);
           } catch (_) {}

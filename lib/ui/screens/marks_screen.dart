@@ -761,13 +761,15 @@ class _MarksScreenState extends State<MarksScreen> {
                                                             10),
                                                   ),
                                                 ),
-                                                onPressed: () =>
-                                                    ctrl.addVirtualMark(
+                                                onPressed: () {
+                                                  if(ctrl.settings.frogLife.virtualMarks&&ctrl.settings.frogLife.respondsValue(val))
+                                                    FrogScope.react(context,FrogPlace.grades,FrogCue.virtualMarkOpened);
+                                                  ctrl.addVirtualMark(
                                                   subj.subjectId,
                                                   val,
                                                   weight:
                                                       _selectedVirtualWeight,
-                                                ),
+                                                );},
                                                 child: Text(
                                                   '+$val',
                                                   style: const TextStyle(
@@ -1269,6 +1271,7 @@ class _MarksScreenState extends State<MarksScreen> {
   }
 
   void _showSubjectDetailSheet(BuildContext context, SubjectMarksSummary subj) {
+    FrogScope.react(context,FrogPlace.grades,FrogCue.subjectOpened);
     final ctrl = widget.ctrl;
     showModalBottomSheet<void>(
       context: context,

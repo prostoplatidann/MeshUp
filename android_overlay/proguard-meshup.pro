@@ -5,3 +5,5 @@
 -keep class ru.meshup.meshup_app.IMeshupShell$Stub { *; }
 -keep class ru.meshup.meshup_app.IMeshupShell$Stub$Proxy { *; }
 -keep class rikka.shizuku.ShizukuProvider { *; }
+-keep class ru.meshup.meshup_app.FrogNative { *; }
+-keep class ru.meshup.meshup_app.FrogInferenceService { *; }

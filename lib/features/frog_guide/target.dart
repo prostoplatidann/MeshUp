@@ -72,6 +72,7 @@ class FrogRoutes extends NavigatorObserver {
                 identical(top, previousRoute) &&
                 companionSurface == FrogSurface.diary) afterLesson?.call();
           });
+          WidgetsBinding.instance.ensureVisualUpdate();
         }
       });
     }
@@ -136,7 +137,7 @@ class FrogScope extends InheritedWidget {
     if (s == null || s.guide.busy ||
         c.getInheritedWidgetOfExactType<FrogArea>()?.visible == false ||
         ModalRoute.isCurrentOf(c) == false ||
-        s.canSpeak?.call(FrogSurface.diary) != true) return;
+        s.canSpeak?.call(place==FrogPlace.reader?s.ambientSurface??FrogSurface.reader:FrogSurface.diary) != true) return;
     s.board?.interaction(place, cue);
   }
 

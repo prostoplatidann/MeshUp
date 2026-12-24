@@ -8,7 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meshup_app/core/models/auth_session.dart';
 import 'package:meshup_app/features/book_catalog/catalog.dart';
-import 'package:meshup_app/features/book_catalog/library_body.dart';
+import 'package:meshup_app/features/book_catalog/desk.dart';
+import 'package:meshup_app/features/book_catalog/providers.dart';
 import 'package:meshup_app/features/book_catalog/online_source.dart';
 import 'package:meshup_app/features/local_reader/reader.dart';
 import 'package:meshup_app/features/local_reader/reader_model.dart';
@@ -104,29 +105,39 @@ Future<void> _waitReal(WidgetTester tester, Future<void> Function() action,
     await tester.pump();
     for (var i = 0; i < 400 && !ready(); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 15));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 35));
     }
   });
   expect(ready(), isTrue);
   await tester.pump();
 }
 
-Future<void> _searchAndChoose(WidgetTester tester, _Transport transport) async {
-  final input = find.byKey(const ValueKey('catalog_search'));
-  await tester.ensureVisible(input);
-  await tester.enterText(input, _title);
-  await _settleUI(tester);
+BookProviders _catalog() => BookProviders(fetch: (u, max, mimes) async {
+      expect(u.host, 'ru.wikisource.org');
+      expect(u.queryParameters['srsearch'], _title);
+      return Uint8List.fromList(utf8.encode(jsonEncode({
+        'query': {
+          'search': [
+            {'pageid': 5773581, 'ns': 0, 'title': _title}
+          ]
+        }
+      })));
+    });
+Future<void> _searchAndChoose(WidgetTester t, _Transport transport) async {
+  await t.tap(find.byKey(const ValueKey('reader.tab.1')));
+  await _settleUI(t);
+  final input = find.byType(TextField);
+  await t.ensureVisible(input);
+  await t.enterText(input, _title);
+  final search = find.text('Искать онлайн');
+  await t.ensureVisible(search);
+  final download = find.text('Скачать и читать');
+  await _waitReal(t, () => t.tap(search), () => download.evaluate().isNotEmpty);
   expect(transport.urls, isEmpty);
-  FocusManager.instance.primaryFocus?.unfocus();
-  await _settleUI(tester);
-  final tile = find.byKey(const ValueKey('edition_swan-5773581'));
-  final scroll = find
-      .descendant(
-          of: find.byType(CustomScrollView), matching: find.byType(Scrollable))
-      .first;
-  await tester.scrollUntilVisible(tile, 160, scrollable: scroll);
-  await tester.tap(tile);
-  await _settleUI(tester);
+  await t.ensureVisible(download);
+  await t.tap(download);
+  await _settleUI(t);
+  expect(find.text('Скачать и открыть?'), findsOneWidget);
   expect(transport.urls, isEmpty);
 }
 
@@ -174,19 +185,21 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final transport = _Transport(original);
     final wiki = _GateWiki(transport, hold: false);
-    await tester.pumpWidget(
-        MaterialApp(home: LocalReaderLibrary(ctrl: ctrl, wikiClient: wiki)));
+    await tester.pumpWidget(MaterialApp(
+        home: LocalReaderLibrary(
+            ctrl: ctrl, wikiClient: wiki, providers: _catalog())));
     await _settleUI(tester);
     expect(calls.map((x) => x.method), ['load']);
     await _searchAndChoose(tester, transport);
-    final save = find.text('Скачать на мою полку');
+    final save = find.text('Скачать');
     await tester.ensureVisible(save);
-    await _waitReal(tester, () => tester.tap(save), () => persisted != null);
+    await _waitReal(tester, () => tester.tap(save),
+        () => find.textContaining(_firstLine).evaluate().isNotEmpty);
     await _settleUI(tester);
     expect(transport.urls, [WikisourceClient.canonicalUri(_editionId)]);
-    expect(calls.map((x) => x.method), ['load', 'save']);
+    expect(calls.map((x) => x.method), ['load', 'save', 'save']);
     final saved = ReaderShelf.decode(persisted);
-    expect(saved.lastReadIndex, isNull);
+    expect(saved.lastReadIndex, 0);
     final book = saved.books.single;
     expect(book.catalogEditionId, _editionId);
     final expected = parseReaderFile({'name': 'test.txt', 'bytes': fixture});
@@ -213,11 +226,13 @@ void main() {
         home: LocalReaderLibrary(ctrl: ctrl, wikiClient: forbidden)));
     await _settleUI(tester);
     expect(calls.skip(callsBefore).map((x) => x.method), ['load']);
-    final shelfButton = find.text('Моя полка · 1');
+    final shelfButton = find.text('Моя библиотека');
     await tester.ensureVisible(shelfButton);
     await tester.tap(shelfButton);
     await _settleUI(tester);
-    final tile = find.text(_title).last;
+    // The redesigned private shelf labels the exact saved edition, including
+    // its author. Do not select an arbitrary search result with the short title.
+    final tile = find.widgetWithText(ListTile, book.name).last;
     await tester.ensureVisible(tile);
     await tester.tap(tile);
     await _settleUI(tester);
@@ -250,11 +265,12 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final transport = _Transport(original);
       final wiki = _GateWiki(transport, hold: true);
-      await tester.pumpWidget(
-          MaterialApp(home: LocalReaderLibrary(ctrl: ctrl, wikiClient: wiki)));
+      await tester.pumpWidget(MaterialApp(
+          home: LocalReaderLibrary(
+              ctrl: ctrl, wikiClient: wiki, providers: _catalog())));
       await _settleUI(tester);
       await _searchAndChoose(tester, transport);
-      final action = find.text('Скачать на мою полку');
+      final action = find.text('Скачать');
       await tester.ensureVisible(action);
       await _waitReal(
           tester, () => tester.tap(action), () => wiki.extracted.isCompleted);
@@ -266,6 +282,11 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
+        // Follow the real Flutter lifecycle transition, not paused → resumed
+        // directly (AppLifecycleListener rejects that impossible jump).
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding
+            .handleAppLifecycleStateChanged(AppLifecycleState.inactive);
         tester.binding
             .handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       } else {
@@ -279,12 +300,65 @@ void main() {
       await _waitReal(tester, () async {
         wiki.release.complete();
       }, () {
-        final body = find.byType(CatalogLibraryBody);
+        final body = find.byType(ReaderDesk);
         return body.evaluate().length == 1 &&
-            !tester.widget<CatalogLibraryBody>(body).busy;
+            !tester.widget<ReaderDesk>(body).busy;
       });
       await _settleUI(tester);
       expect(calls.map((x) => x.method), ['load']);
+      expect(persisted, isNull);
+      expect(find.textContaining(_firstLine), findsNothing);
+      expect(
+          find.text('Временное чтение · не сохранено на полку'), findsNothing);
+    });
+  }
+  for (final interruption in ['background', 'lock']) {
+    testWidgets(
+        'Unconfirmed public book action cannot revive after $interruption',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final transport = _Transport(original);
+      final wiki = _GateWiki(transport, hold: false);
+      await tester.pumpWidget(MaterialApp(
+          home: LocalReaderLibrary(
+              ctrl: ctrl, wikiClient: wiki, providers: _catalog())));
+      await _settleUI(tester);
+      await _searchAndChoose(tester, transport);
+      // The exact confirmation route is still open; the content GET has not run.
+      expect(transport.urls, isEmpty);
+      if (interruption == 'background') {
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await tester.pump();
+        for (final state in [
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+      } else {
+        ctrl.setLocked(true);
+        await tester.pump();
+        ctrl.setLocked(false);
+      }
+      await _settleUI(tester);
+      // If the original confirmation is still on the navigator, press it. It
+      // is no longer a valid instruction after the revoked lease or lifecycle.
+      final oldConfirm = find.widgetWithText(FilledButton, 'Скачать');
+      if (oldConfirm.evaluate().isNotEmpty) {
+        await tester.tap(oldConfirm);
+        await _settleUI(tester);
+      }
+      await tester.pump(const Duration(seconds: 1));
+      expect(transport.urls, isEmpty);
+      expect(calls.where((c) => c.method == 'save'), isEmpty);
       expect(persisted, isNull);
       expect(find.textContaining(_firstLine), findsNothing);
       expect(
