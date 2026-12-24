@@ -16,14 +16,28 @@ class FrogRoutes extends NavigatorObserver {
   int _revision = 0;
   static const lesson = '/frog/lesson', olympiads = '/frog/olympiads';
   static const calendar = '/frog/calendar', reader = '/frog/reader';
+  static const mark = '/frog/mark';
+  static const _tabPrefix = '/frog/tab/';
+  static String tabRoute(String tab) => '$_tabPrefix$tab';
+  static const _tabNames = {'schedule', 'homeworks', 'marks', 'events',
+    'school', 'profile', 'reader'};
+  static bool _isTab(String? name) => name != null &&
+      name.startsWith(_tabPrefix) &&
+      _tabNames.contains(name.substring(_tabPrefix.length));
   int _departing = 0;
   FrogSurface? get companionSurface => _departing > 0
       ? null
       : top == null || (top!.isFirst && top!.settings.name == '/')
           ? FrogSurface.diary
-          : switch (top!.settings.name) {
+          : _isTab(top!.settings.name)
+              ? FrogSurface.diary
+              : switch (top!.settings.name) {
               calendar => FrogSurface.calendar,
               reader => FrogSurface.reader,
+              '/local-reader/library' => FrogSurface.reader,
+              mark when top!.settings.arguments == FrogPlace.grades ||
+                  top!.settings.arguments == FrogPlace.schedule
+                => FrogSurface.mark,
               _ => null
             };
   bool get allowed =>
@@ -116,6 +130,16 @@ class FrogScope extends InheritedWidget {
     }
   }
 
+  /// Typed edges from real UI handlers, not global taps or recorded data.
+  static void react(BuildContext c, FrogPlace place, FrogCue cue) {
+    final s = c.getInheritedWidgetOfExactType<FrogScope>();
+    if (s == null || s.guide.busy ||
+        c.getInheritedWidgetOfExactType<FrogArea>()?.visible == false ||
+        ModalRoute.isCurrentOf(c) == false ||
+        s.canSpeak?.call(FrogSurface.diary) != true) return;
+    s.board?.interaction(place, cue);
+  }
+
   @override
   bool updateShouldNotify(FrogScope old) =>
       guide != old.guide ||
@@ -128,10 +152,13 @@ class FrogScope extends InheritedWidget {
 }
 
 class FrogArea extends InheritedWidget {
-  const FrogArea({super.key, required this.visible, required super.child});
+  const FrogArea({super.key, required this.visible, this.tabPulse = 0,
+    required super.child});
   final bool visible;
+  final int tabPulse;
   @override
-  bool updateShouldNotify(FrogArea old) => visible != old.visible;
+  bool updateShouldNotify(FrogArea old) =>
+      visible != old.visible || tabPulse != old.tabPulse;
 }
 
 class FrogTarget extends StatefulWidget {

@@ -26,7 +26,47 @@ class FrogLifeOptions {
     this.gradeReactions = true,
     this.mediaReactions = false,
     this.lively = true,
+    this.blockedMovement = 0,
+    this.blockedSpeech = 0,
   });
+  // Stable preference-only vocabulary, independent of navigation order.
+  static const places = <String>[
+    'schedule',
+    'homework',
+    'grades',
+    'events',
+    'school',
+    'profile',
+    'reader'
+  ];
+  final int blockedMovement, blockedSpeech;
+  static int _bit(String place) {
+    final index = places.indexOf(place == 'calendar' ? 'school' : place);
+    return index < 0 ? 0 : 1 << index;
+  }
+
+  bool movementAllowed(String place) =>
+      _bit(place) != 0 && (blockedMovement & _bit(place)) == 0;
+  bool tabSpeechAllowed(String place) =>
+      _bit(place) != 0 && (blockedSpeech & _bit(place)) == 0;
+  bool speechAllowed(String place) => speech && tabSpeechAllowed(place);
+  FrogLifeOptions withTab(String place, {bool? movement, bool? comments}) {
+    final bit = _bit(place);
+    if (bit == 0) return this;
+    return copyWith(
+      blockedMovement: movement == null
+          ? blockedMovement
+          : movement
+              ? blockedMovement & ~bit
+              : blockedMovement | bit,
+      blockedSpeech: comments == null
+          ? blockedSpeech
+          : comments
+              ? blockedSpeech & ~bit
+              : blockedSpeech | bit,
+    );
+  }
+
   final bool speech,
       reduceMotion,
       quiet,
@@ -42,6 +82,8 @@ class FrogLifeOptions {
     bool? gradeReactions,
     bool? mediaReactions,
     bool? lively,
+    int? blockedMovement,
+    int? blockedSpeech,
   }) =>
       FrogLifeOptions(
         speech: speech ?? this.speech,
@@ -51,6 +93,8 @@ class FrogLifeOptions {
         gradeReactions: gradeReactions ?? this.gradeReactions,
         mediaReactions: mediaReactions ?? this.mediaReactions,
         lively: lively ?? this.lively,
+        blockedMovement: blockedMovement ?? this.blockedMovement,
+        blockedSpeech: blockedSpeech ?? this.blockedSpeech,
       );
   Map<String, bool> toJson() => {
         'speech': speech,
@@ -60,6 +104,10 @@ class FrogLifeOptions {
         'gradeReactions': gradeReactions,
         'mediaReactions': mediaReactions,
         'lively': lively,
+        for (final p in places)
+          if (!movementAllowed(p)) 'move.$p': false,
+        for (final p in places)
+          if (!tabSpeechAllowed(p)) 'speak.$p': false,
       };
   static FrogLifeOptions decode(Object? value) {
     if (value is! Map) return const FrogLifeOptions();
@@ -71,7 +119,11 @@ class FrogLifeOptions {
         gradeReactions: value['gradeReactions'] != false,
         // Never enable a system playback check on an upgrade or malformed value.
         mediaReactions: value['mediaReactions'] == true,
-        lively: value['lively'] != false);
+        lively: value['lively'] != false,
+        blockedMovement: places.fold<int>(
+            0, (m, p) => value['move.$p'] == false ? m | _bit(p) : m),
+        blockedSpeech: places.fold<int>(
+            0, (m, p) => value['speak.$p'] == false ? m | _bit(p) : m));
   }
 
   @override
@@ -83,8 +135,10 @@ class FrogLifeOptions {
       pixel == other.pixel &&
       gradeReactions == other.gradeReactions &&
       mediaReactions == other.mediaReactions &&
-      lively == other.lively;
+      lively == other.lively &&
+      blockedMovement == other.blockedMovement &&
+      blockedSpeech == other.blockedSpeech;
   @override
   int get hashCode => Object.hash(speech, reduceMotion, quiet, pixel,
-      gradeReactions, mediaReactions, lively);
+      gradeReactions, mediaReactions, lively, blockedMovement, blockedSpeech);
 }

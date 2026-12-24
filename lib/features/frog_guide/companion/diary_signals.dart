@@ -50,16 +50,16 @@ class FrogObservation {
 
   @override
   int get hashCode => Object.hash(
-        event,
-        markCount,
-        _owner,
-        _schedule,
-        _marks == null
-            ? null
-            : Object.hashAllUnordered(
-                _marks.entries.map((e) => Object.hash(e.key, e.value)),
-              ),
-      );
+    event,
+    markCount,
+    _owner,
+    _schedule,
+    _marks == null
+        ? null
+        : Object.hashAllUnordered(
+            _marks.entries.map((e) => Object.hash(e.key, e.value)),
+          ),
+  );
 }
 
 bool _validDay(String value) {
@@ -149,7 +149,8 @@ FrogObservation _grades(AppController ctrl, DateTime observedAt) {
       }
       final key = Object.hash(s.subjectId, id);
       final previous = marks[key];
-      final canReact = relevant &&
+      final canReact =
+          relevant &&
           m.date.compareTo(earliest) >= 0 &&
           m.date.compareTo(today) <= 0;
       final clue = (
@@ -248,14 +249,19 @@ FrogObservation readFrogObservation(
 }) {
   if (place == FrogPlace.reader) return FrogObservation.reader(readerCue);
   FrogObservation obs(FrogCue cue) => FrogObservation._(
-      (place: place, cue: cue),
-      null,
-      null,
-      null,
-      null,
-      place == FrogPlace.schedule
-          ? ctrl.freshScheduleStamp(ctrl.selectedDate)
-          : null);
+    (place: place, cue: cue),
+    null,
+    null,
+    null,
+    null,
+    place == FrogPlace.schedule
+        ? ctrl.freshScheduleStamp(ctrl.selectedDate)
+        : null,
+  );
+  if (place == FrogPlace.events ||
+      place == FrogPlace.school ||
+      place == FrogPlace.profile)
+    return obs(FrogCue.timetable);
   // Opt-out always invalidates a grade baseline, including while loading.
   // Never reach ctrl.subjects or other grade data before this guard.
   if (place == FrogPlace.grades && !gradeReactions) {
@@ -271,7 +277,7 @@ FrogObservation readFrogObservation(
   final error = calendar
       ? calendarError
       : ctrl.isOfflineBanner ||
-          (schedule ? ctrl.scheduleError != null : ctrl.lastError != null);
+            (schedule ? ctrl.scheduleError != null : ctrl.lastError != null);
   if (loading) return obs(FrogCue.waiting);
   if (error) return obs(FrogCue.unavailable);
   if (place == FrogPlace.grades) return _grades(ctrl, observedAt);
@@ -287,17 +293,19 @@ FrogObservation readFrogObservation(
       !schedule
           ? FrogCue.calendar
           : ctrl.hasScheduleEvidence(date)
-              ? _lessonCue(ctrl, lessons, iso)
-              : FrogCue.lessons,
+          ? _lessonCue(ctrl, lessons, iso)
+          : FrogCue.lessons,
     );
   }
-  final holidays = ctrl.cachedFeed(MeshFeed.holidays, date, 0, 1)?.records ??
+  final holidays =
+      ctrl.cachedFeed(MeshFeed.holidays, date, 0, 1)?.records ??
       const <SectionRecord>[];
   final transferred = holidays.any(
     (r) => r.kind == 'Перенос' && _covers(r, iso),
   );
   if (!transferred) {
-    final periods = ctrl.cachedFeed(MeshFeed.calendar, date, 0, 1)?.records ??
+    final periods =
+        ctrl.cachedFeed(MeshFeed.calendar, date, 0, 1)?.records ??
         const <SectionRecord>[];
     if (periods.any((r) => r.kind == 'Каникулы' && _covers(r, iso))) {
       return obs(FrogCue.vacation);
@@ -342,7 +350,8 @@ class FrogEventTracker {
     if (e.place == FrogPlace.schedule) {
       _resetGrades();
       final stamp = snapshot._schedule, previous = _schedulePrevious;
-      final same = stamp != null &&
+      final same =
+          stamp != null &&
           previous != null &&
           stamp.epoch == previous.epoch &&
           stamp.dayToken == previous.dayToken;

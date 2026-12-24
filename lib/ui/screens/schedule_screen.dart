@@ -92,6 +92,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   void _jumpToDate(DateTime target) {
     final clean = MeshDateUtils.dateOnly(target);
+    final changed = clean != widget.ctrl.selectedDate;
     final targetPage = _initialPage + _offset(clean);
     _syncingPage = true;
     widget.ctrl.selectDate(clean);
@@ -101,6 +102,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       } else { _pageCtrl.jumpToPage(targetPage); }
     }
     _syncingPage = false;
+    if (changed) FrogScope.react(context, FrogPlace.schedule, FrogCue.dayBrowsed);
   }
 
   Future<void> _pickCalendarDate() async {
@@ -221,7 +223,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               onPageChanged: (page) {
                 if (_syncingPage) return;
                 final day = _dateForPage(page);
-                if (day != ctrl.selectedDate) ctrl.selectDate(day);
+                if (day != ctrl.selectedDate) {
+                  ctrl.selectDate(day);
+                  FrogScope.react(context, FrogPlace.schedule, FrogCue.dayBrowsed);
+                }
               },
               itemBuilder: (context, page) {
                 final day = _dateForPage(page);
@@ -391,7 +396,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             ),
                           ),
                         ),
-                        FrogMomentLane(ctrl:ctrl,place:FrogPlace.schedule),
+                        FrogMomentLane(ctrl:ctrl,place:FrogPlace.schedule,preferBody:true),
                         // The return-to-today button slides in and pushes the
                         // identity block smoothly instead of popping in.
                         AnimatedSize(
@@ -1488,7 +1493,7 @@ class _LessonCard extends StatelessWidget {
                                     size: 36,
                                     backdrop: bg,
                                     onTap: () =>
-                                        showMarkDetailSheet(context, ctrl, m),
+                                        showMarkDetailSheet(context, ctrl, m, origin: FrogPlace.schedule),
                                   ),
                                 ),
                               )

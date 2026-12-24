@@ -109,7 +109,7 @@ class _HomeworksScreenState extends State<HomeworksScreen> {
                 style: const TextStyle(
                     fontSize: 20, fontWeight: FontWeight.w800)),
         actions: [
-          if(!_searchOpen) FrogMomentLane(ctrl:ctrl,place:FrogPlace.homework),
+          if(!_searchOpen) FrogMomentLane(ctrl:ctrl,place:FrogPlace.homework,preferBody:true),
           IconButton(
             tooltip: _searchOpen ? 'Закрыть поиск' : 'Поиск',
             icon: Icon(
@@ -456,11 +456,16 @@ class _HomeworkSubjectSection extends StatelessWidget {
             children: [
               InkWell(
                 borderRadius: BorderRadius.circular(8),
-                onTap: () => ctrl.toggleHomeworkDone(
-                  homeworkEntryStudentId: hw.homeworkEntryStudentId,
-                  targetDone: !hw.isDone,
-                  homeworkId: hw.id,
-                ),
+                onTap: () {
+                  final completing = !hw.isDone;
+                  ctrl.toggleHomeworkDone(
+                    homeworkEntryStudentId: hw.homeworkEntryStudentId,
+                    targetDone: completing,
+                    homeworkId: hw.id,
+                  );
+                  if (completing) FrogScope.react(
+                    context, FrogPlace.homework, FrogCue.homeworkChecked);
+                },
                 child: Padding(
                   padding: const EdgeInsets.only(top: 1, right: 10, bottom: 4),
                   child: Container(

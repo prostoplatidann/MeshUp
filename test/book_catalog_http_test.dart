@@ -93,7 +93,7 @@ void main() {
     expect(client.uri!.queryParameters['srsearch'], 'Чехов & Пушкин');
     expect(client.uri!.queryParameters['srnamespace'], '0');
     expect(client.request.followRedirects, isFalse);
-    expect(client.autoUncompress, isFalse);
+    expect(client.autoUncompress, isTrue);
     expect(client.closed, isTrue);
     expect(client.request.headers.recorded.keys.toSet(),
         {'accept', 'accept-encoding', 'user-agent'});
@@ -113,5 +113,21 @@ void main() {
           throwsA(isA<WikiFailure>()));
       expect(c.closed, isTrue);
     }
+  });
+  test(
+      'canonical download uses immutable future tag only and validates response size',
+      () async {
+    final c = FakeClient(FakeResponse([1, 2, 3], type: 'text/plain'));
+    final bytes = await WikisourceClient(clientFactory: () => c)
+        .canonicalText(editionId: 'swan-5773581', expectedSize: 3);
+    expect(bytes, [1, 2, 3]);
+    expect(c.uri.toString(),
+        'https://raw.githubusercontent.com/prostoplatidann/MeshUp/refs/tags/v1.11.1-beta.6/book_library/v1/swan-5773581.txt');
+    expect(c.request.followRedirects, isFalse);
+    final short = FakeClient(FakeResponse([1], type: 'text/plain'));
+    await expectLater(
+        WikisourceClient(clientFactory: () => short)
+            .canonicalText(editionId: 'swan-5773581', expectedSize: 3),
+        throwsA(isA<WikiFailure>()));
   });
 }

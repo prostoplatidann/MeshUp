@@ -1,4 +1,6 @@
 import '../../features/frog_guide/target.dart';
+import '../../features/frog_guide/companion/events.dart';
+import '../../features/frog_guide/companion/lane.dart';
 import '../../features/local_reader/reader.dart';
 import 'diary_guide.dart';
 import '../widgets/section_fade.dart';
@@ -85,6 +87,8 @@ class HomeShell extends StatefulWidget {
 
 class HomeShellState extends State<HomeShell> {
   NavTabId _activeTab = NavTabId.schedule;
+  int _tabPulse = 0;
+  int _nextTabPulse = 0;
 
   bool _checkedGuide = false;
 
@@ -99,16 +103,44 @@ class HomeShellState extends State<HomeShell> {
     if (tabs.contains(target)) {
       if (_activeTab != target) {
         AppDiagnostics.instance.recordTab(target);
-        setState(() => _activeTab = target);
+        setState(() { _activeTab = target; _tabPulse = ++_nextTabPulse; });
       }
       return;
     }
     // Tab was removed from bottom bar by user — open cleanly as a pushed screen
     AppDiagnostics.instance.recordTab(target);
+    final openedPulse = ++_nextTabPulse;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ListenableBuilder(listenable: widget.ctrl,builder: (context,_)=>_buildScreenFor(target,embedded:false)),
+        settings: RouteSettings(name: FrogRoutes.tabRoute(target.name)),
+        builder: (_) => ListenableBuilder(listenable: widget.ctrl,
+          builder: (context,_)=>FrogArea(
+            visible: true, tabPulse: openedPulse,
+            child: _frogTab(target, embedded: false))),
       ),
+    );
+  }
+
+  Widget _frogTab(NavTabId id, {bool embedded = true}) {
+    final screen = _buildScreenFor(id, embedded: embedded);
+    // The local reader owns its own catalog/reading surface, never two actors.
+    if (id == NavTabId.reader) return screen;
+    final place = switch(id) {
+      NavTabId.schedule => FrogPlace.schedule,
+      NavTabId.marks => FrogPlace.grades,
+      NavTabId.homeworks => FrogPlace.homework,
+      NavTabId.events => FrogPlace.events,
+      NavTabId.school => FrogPlace.school,
+      NavTabId.profile => FrogPlace.profile,
+      NavTabId.reader => FrogPlace.reader,
+    };
+    final hasNoHeader = const {NavTabId.events, NavTabId.school,
+      NavTabId.profile}.contains(id);
+    return FrogRoamingBody(
+      ctrl: widget.ctrl, place: place,
+      atTop: const {NavTabId.marks, NavTabId.events,
+        NavTabId.profile}.contains(id),
+      ownCaption: hasNoHeader, staticFallback: hasNoHeader, child: screen,
     );
   }
 
@@ -299,7 +331,9 @@ class HomeShellState extends State<HomeShell> {
           Expanded(
             child: SectionFade(section:_activeTab,child:IndexedStack(
               index: selectedIdx,
-              children: [for(final tab in tabs) FrogArea(key:ValueKey(tab),visible:tab==_activeTab,child:_buildScreenFor(tab))],
+              children: [for(final tab in tabs) FrogArea(key:ValueKey(tab),
+                visible:tab==_activeTab, tabPulse: _tabPulse,
+                child:_frogTab(tab))],
             )),
           ),
         ],
@@ -351,8 +385,10 @@ class HomeShellState extends State<HomeShell> {
                       ctrl.settings.showsBadge(DiaryBadge.homeworkCount);
                   return FrogTarget('navigation.${id.name}', child: InkWell(
                     onTap: () {
-                      if (_activeTab != id) AppDiagnostics.instance.recordTab(id);
-                      setState(() => _activeTab = id);
+                      if (_activeTab != id) {
+                        AppDiagnostics.instance.recordTab(id);
+                        setState(() { _activeTab = id; _tabPulse = ++_nextTabPulse; });
+                      }
                       FrogScope.act(context,'navigation.${id.name}');
                     },
                     onLongPress: () => showChromeMenu(

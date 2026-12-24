@@ -55,7 +55,7 @@ class _CatalogLibraryBodyState extends State<CatalogLibraryBody>
   final _onlineQuery = TextEditingController();
   late final _wiki = widget.wikiClient ?? WikisourceClient();
   final List<WikiHit> _hits = [];
-  late final BookCatalog _approved = BookCatalog.approvedOnline;
+  String? _transferError;
 
   void _cancelOnline({bool clear = false}) {
     _wiki.cancel();
@@ -159,10 +159,8 @@ class _CatalogLibraryBodyState extends State<CatalogLibraryBody>
 
   ReaderBook? _saved(CatalogEdition edition) =>
       widget.books.where(edition.matches).firstOrNull;
-  CatalogEdition? _editionFor(BookCatalog catalog, ReaderBook book) => ([
-        ...catalog.editions,
-        ..._approved.editions
-      ]).where((e) => e.matches(book)).firstOrNull;
+  CatalogEdition? _editionFor(BookCatalog catalog, ReaderBook book) =>
+      catalog.editions.where((e) => e.matches(book)).firstOrNull;
 
   void _read(CatalogEdition edition) {
     final existing = _saved(edition);
@@ -195,12 +193,16 @@ class _CatalogLibraryBodyState extends State<CatalogLibraryBody>
       if (started || !valid()) throw const WikiFailure('Загрузка отменена.');
       started = true;
       try {
+        if (valid()) setState(() => _transferError = null);
         final book = await edition.loadBook(
             wiki: edition.online ? _wiki : null, stillCurrent: valid);
         if (!valid()) throw const WikiFailure('Загрузка отменена.');
         return book;
-      } catch (_) {
+      } catch (e) {
         if (!valid()) throw const WikiFailure('Загрузка отменена.');
+        setState(() => _transferError = e is WikiFailure
+            ? e.message
+            : 'Не удалось загрузить и проверить книгу.');
         rethrow;
       }
     });
@@ -219,392 +221,514 @@ class _CatalogLibraryBodyState extends State<CatalogLibraryBody>
     }
   }
 
+  void _choose(CatalogEdition edition) => setState(() {
+        _cancelOnline();
+        _transferError = null;
+        _selectedId = edition.id;
+        FocusScope.of(context).unfocus();
+      });
+
+  void _closeDetail() => setState(() {
+        _cancelOnline();
+        _selectedId = null;
+        _transferError = null;
+      });
+
   @override
   Widget build(BuildContext context) => FutureBuilder<BookCatalog>(
         future: _future,
         builder: (context, snap) {
-          // Existing user files still work if the bundled catalogue fails.
           final catalog = snap.data ?? const BookCatalog([]);
-          final selected = ([...catalog.editions, ..._approved.editions])
-              .where((e) => e.id == _selectedId)
-              .firstOrNull;
-          final cs = Theme.of(context).colorScheme;
+          final selected =
+              catalog.editions.where((e) => e.id == _selectedId).firstOrNull;
+          final children = <Widget>[];
+          if (widget.busy)
+            children.add(const LinearProgressIndicator(minHeight: 2));
+          if (selected != null) {
+            children.addAll([
+              Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                      onPressed: _closeDetail,
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      label: const Text('К списку книг'))),
+              _detail(context, selected),
+            ]);
+          } else {
+            children.addAll([
+              _title(context, catalog),
+              const SizedBox(height: 14),
+              _tabs(context),
+              const SizedBox(height: 18)
+            ]);
+            if (_shelf) {
+              children.addAll(_myBooks(context, catalog));
+            } else if (_online) {
+              children.addAll(_onlineWidgets(context, catalog));
+            } else {
+              children.addAll([
+                _searchField(context),
+                const SizedBox(height: 10),
+                _filters(context, catalog),
+                const SizedBox(height: 14)
+              ]);
+              if (snap.hasError) {
+                children.add(Card(
+                    child: ListTile(
+                        title: const Text('Не удалось открыть каталог'),
+                        trailing: IconButton(
+                            icon: const Icon(Icons.refresh),
+                            tooltip: 'Повторить',
+                            onPressed: () => setState(
+                                () => _future = BookCatalog.load())))));
+              } else if (!snap.hasData) {
+                children.add(const Center(child: CircularProgressIndicator()));
+              } else {
+                children.addAll(_browse(context, catalog));
+              }
+            }
+          }
           return CustomScrollView(
-            key: ValueKey(selected?.id ?? (_shelf ? 'shelf' : 'catalog')),
+            key: ValueKey(selected?.id ??
+                (_shelf
+                    ? 'shelf'
+                    : _online
+                        ? 'online'
+                        : 'catalog')),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 36),
-                sliver: SliverList.list(children: [
-                  if (widget.busy) const LinearProgressIndicator(),
-                  if (selected != null) ...[
-                    Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: () => setState(() {
-                            _cancelOnline();
-                            _selectedId = null;
-                          }),
-                          icon: const Icon(Icons.arrow_back_rounded),
-                          label: const Text('К списку книг'),
-                        )),
-                    const SizedBox(height: 8),
-                    _detail(context, selected),
-                  ] else ...[
-                    _header(context, catalog),
-                    const SizedBox(height: 12),
-                    Row(children: [
-                      Expanded(
-                          child: _sectionButton(
-                              'Каталог',
-                              !_shelf,
-                              () => setState(() {
-                                    _shelf = false;
-                                    _online = false;
-                                    _cancelOnline(clear: true);
-                                    _query.clear();
-                                  }))),
-                      const SizedBox(width: 8),
-                      Expanded(
-                          child: _sectionButton(
-                              'Моя полка · ${widget.books.length}',
-                              _shelf,
-                              () => setState(() {
-                                    _shelf = true;
-                                    _online = false;
-                                    _cancelOnline(clear: true);
-                                    _query.clear();
-                                  }))),
-                    ]),
-                    const SizedBox(height: 18),
-                    if (_shelf)
-                      ..._shelfWidgets(context, catalog)
-                    else if (_online)
-                      ..._onlineWidgets(context)
-                    else ...[
-                      OutlinedButton.icon(
-                          onPressed: widget.busy ? null : widget.onImport,
-                          icon: const Icon(Icons.add_rounded),
-                          label: const Text('Выбрать файл TXT / EPUB / FB2')),
-                      const SizedBox(height: 12),
-                      TextField(
-                        key: const ValueKey('catalog_search'),
-                        controller: _query,
-                        decoration: InputDecoration(
-                          hintText: 'Автор, название или жанр',
-                          prefixIcon: const Icon(Icons.search_rounded),
-                          suffixIcon: _query.text.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Очистить поиск',
-                                  icon: const Icon(Icons.close),
-                                  onPressed: () => setState(_query.clear)),
-                          filled: true,
-                          fillColor: cs.surfaceContainerHigh,
-                          border: OutlineInputBorder(
-                              borderSide: BorderSide.none,
-                              borderRadius: BorderRadius.circular(20)),
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                          onPressed: _enterOnline,
-                          icon: const Icon(Icons.language_rounded),
-                          label: const Text('Искать онлайн в Викитеке')),
-                      const SizedBox(height: 12),
-                      if (catalog.editions.isNotEmpty)
-                        Wrap(spacing: 7, runSpacing: 4, children: [
-                          for (final g in <String?>[null, ...catalog.genres])
-                            ChoiceChip(
-                                label: Text(g ?? 'Все жанры'),
-                                selected: _genre == g,
-                                onSelected: (_) => setState(() => _genre = g)),
-                        ]),
-                      const SizedBox(height: 16),
-                      if (snap.hasError)
-                        Card(
-                            child: ListTile(
-                          title: const Text('Подборка недоступна'),
-                          subtitle: const Text(
-                              'Свои файлы на полке по-прежнему можно открыть.'),
-                          trailing: IconButton(
-                              tooltip: 'Повторить',
-                              onPressed: () => setState(() {
-                                    _future = BookCatalog.load();
-                                  }),
-                              icon: const Icon(Icons.refresh)),
-                        ))
-                      else if (!snap.hasData)
-                        const Center(child: CircularProgressIndicator())
-                      else
-                        ..._catalogWidgets(context, catalog),
-                      const SizedBox(height: 18),
-                      _links(context),
-                    ],
-                  ],
-                ]),
-              ),
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 30),
+                  sliver: SliverList.list(children: children))
             ],
           );
         },
       );
 
-  Widget _sectionButton(String text, bool active, VoidCallback onTap) {
+  Widget _title(BuildContext context, BookCatalog catalog) {
     final cs = Theme.of(context).colorScheme;
-    return Material(
-      color: active ? cs.primaryContainer : cs.surfaceContainer,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: active ? null : onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
-          child: Center(
-              child: Text(text,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: active
-                          ? cs.onPrimaryContainer
-                          : cs.onSurfaceVariant))),
-        ),
-      ),
-    );
+    return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+      Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Библиотека',
+            style: Theme.of(context)
+                .textTheme
+                .headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -.8)),
+        const SizedBox(height: 4),
+        Text('${catalog.editions.length} изданий · русская классика',
+            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+      ])),
+      IconButton.filledTonal(
+          tooltip: 'Выбрать файл TXT / EPUB / FB2',
+          onPressed: widget.busy ? null : widget.onImport,
+          icon: const Icon(Icons.note_add_outlined)),
+    ]);
   }
 
-  Widget _header(BuildContext context, BookCatalog catalog) {
+  Widget _tabs(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final reading = widget.books
-        .where((b) => b.ordinal > 1 || b.bookmarks.isNotEmpty)
-        .toList();
-    final remembered =
-        widget.books.contains(widget.continueBook) ? widget.continueBook : null;
-    final book = remembered ?? reading.lastOrNull ?? widget.books.lastOrNull;
-    final isContinuing = remembered != null;
-    final edition = book == null ? null : _editionFor(catalog, book);
+    Widget tab(String text, bool selected, VoidCallback action) => Expanded(
+        child: Material(
+            color: selected ? cs.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(13),
+            child: InkWell(
+                borderRadius: BorderRadius.circular(13),
+                onTap: action,
+                child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
+                    child: Text(text,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: selected
+                                ? cs.onSurface
+                                : cs.onSurfaceVariant))))));
     return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-            colors: [cs.primaryContainer, cs.surfaceContainerHigh],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight),
-        border: Border.all(color: cs.outlineVariant),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(Icons.auto_stories_outlined,
-              color: cs.onPrimaryContainer, size: 20),
-          const SizedBox(width: 8),
-          Expanded(
-              child: Text('ЛИЧНАЯ БИБЛИОТЕКА',
-                  style: TextStyle(
-                      letterSpacing: 1.4,
-                      fontSize: 11,
-                      color: cs.onPrimaryContainer,
-                      fontWeight: FontWeight.w700))),
-        ]),
-        const SizedBox(height: 12),
-        Text(
-            book == null
-                ? 'Истории\nрядом'
-                : isContinuing
-                    ? 'Продолжить чтение'
-                    : 'Книга на полке',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: cs.onSurface,
-                fontFamily: 'serif',
-                fontWeight: FontWeight.w700,
-                height: 1.14)),
-        const SizedBox(height: 10),
-        if (book == null) ...[
-          Text(
-              'Русская классика уже на устройстве. Начните читать без поиска файлов и интернета.',
-              style: TextStyle(color: cs.onSurfaceVariant, height: 1.4)),
-          const SizedBox(height: 14),
-          if (catalog.editions.isNotEmpty)
-            FilledButton.tonalIcon(
-                onPressed: widget.busy
-                    ? null
-                    : () => setState(() {
-                          _selectedId = catalog.editions.first.id;
-                        }),
-                icon: const Icon(Icons.arrow_forward_rounded),
-                label: const Text('Выбрать первую книгу')),
-        ] else ...[
-          Text(edition?.title ?? book.name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 7),
-          LinearProgressIndicator(
-              value: book.progress.clamp(0, 1).toDouble(),
-              borderRadius: BorderRadius.circular(8)),
-          const SizedBox(height: 6),
-          Text('Страница ${book.ordinal} из ${book.totalPages}',
-              style: TextStyle(color: cs.onSurfaceVariant)),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-              onPressed: widget.busy ? null : () => widget.onOpenBook(book),
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: Text(isContinuing ? 'Продолжить' : 'Открыть книгу')),
-        ],
-      ]),
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [
+          tab(
+              'Каталог',
+              !_shelf,
+              () => setState(() {
+                    _shelf = false;
+                    _online = false;
+                    _cancelOnline(clear: true);
+                    _selectedId = null;
+                  })),
+          tab(
+              'Моя полка · ${widget.books.length}',
+              _shelf,
+              () => setState(() {
+                    _shelf = true;
+                    _online = false;
+                    _cancelOnline(clear: true);
+                    _selectedId = null;
+                  })),
+        ]));
+  }
+
+  Widget _searchField(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return TextField(
+      key: const ValueKey('catalog_search'),
+      controller: _query,
+      enableSuggestions: false,
+      enableIMEPersonalizedLearning: false,
+      autocorrect: false,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+          hintText: 'Название или автор',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: _query.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Очистить поиск',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(_query.clear)),
+          filled: true,
+          fillColor: cs.surfaceContainerHigh,
+          border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(17),
+              borderSide: BorderSide.none)),
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => FocusScope.of(context).unfocus(),
     );
   }
 
-  List<Widget> _catalogWidgets(BuildContext context, BookCatalog catalog) {
+  Widget _filters(BuildContext context, BookCatalog catalog) {
+    final cs = Theme.of(context).colorScheme;
+    return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (final g in <String?>[null, ...catalog.genres])
+            Padding(
+                padding: const EdgeInsets.only(right: 7),
+                child: ChoiceChip(
+                    label: Text(g ?? 'Все'),
+                    selected: _genre == g,
+                    showCheckmark: false,
+                    selectedColor: cs.primaryContainer,
+                    onSelected: (_) => setState(() => _genre = g))),
+        ]));
+  }
+
+  List<Widget> _browse(BuildContext context, BookCatalog catalog) {
+    final cs = Theme.of(context).colorScheme;
     final results = catalog.search(_query.text, genre: _genre);
     final noSearch = _query.text.trim().isEmpty && _genre == null;
+    final preferredIds = [
+      'captain1978',
+      'father',
+      'kashtanka',
+      'mumu',
+      'queen',
+      'borodino',
+      'khameleon'
+    ];
+    final featured = <CatalogEdition>[];
+    for (final id in preferredIds) {
+      final candidate = catalog.editions
+          .where((e) => e.id.startsWith('$id-') && !e.online)
+          .firstOrNull;
+      if (candidate != null) featured.add(candidate);
+    }
+    if (featured.isEmpty)
+      featured.addAll(catalog.editions.where((e) => !e.online).take(5));
+    final reading = widget.continueBook;
     return [
-      Text(noSearch ? 'Классика на каждый день' : 'Найдено: ${results.length}',
-          style: Theme.of(context)
-              .textTheme
-              .titleLarge
-              ?.copyWith(fontWeight: FontWeight.w800)),
+      if (noSearch && reading != null && widget.books.contains(reading)) ...[
+        _continue(context, catalog, reading),
+        const SizedBox(height: 20)
+      ],
+      if (noSearch && featured.isNotEmpty) ...[
+        Text('Что почитать',
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge
+                ?.copyWith(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 5),
+        Text('На устройстве, можно открыть сразу',
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+        const SizedBox(height: 10),
+        SizedBox(
+            height: 222 +
+                ((MediaQuery.textScalerOf(context).scale(14) / 14 - 1) * 80)
+                    .clamp(0, 120),
+            child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: featured.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (context, i) {
+                  final e = featured[i];
+                  return SizedBox(
+                      width: 120,
+                      child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => _choose(e),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _Cover(edition: e, height: 154),
+                                const SizedBox(height: 7),
+                                Text(e.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        height: 1.15)),
+                                Text(e.author,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: cs.onSurfaceVariant))
+                              ])));
+                })),
+        const SizedBox(height: 12),
+      ],
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(noSearch ? 'Все издания' : 'Результаты · ${results.length}',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text('Встроенные и скачиваемые книги',
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant))
+        ])),
+        TextButton.icon(
+            key: const ValueKey('catalog_online'),
+            onPressed: _enterOnline,
+            icon: const Icon(Icons.language_rounded, size: 17),
+            label: const Text('Викитека')),
+      ]),
       const SizedBox(height: 6),
-      if (noSearch) const Text('Все издания доступны офлайн · без регистрации'),
+      if (results.isEmpty) ...[
+        Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+                color: cs.surfaceContainer,
+                borderRadius: BorderRadius.circular(18)),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('В нашей коллекции такой книги пока нет',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              const Text(
+                  'Измените запрос или поищите в официальной Викитеке. Не каждое найденное там издание можно скачать в МЭШап.'),
+              TextButton.icon(
+                  onPressed: _enterOnline,
+                  icon: const Icon(Icons.language),
+                  label: const Text('Искать онлайн в Викитеке'))
+            ])),
+      ] else ...[
+        for (final e in results) _editionRow(context, e),
+      ],
       const SizedBox(height: 14),
-      if (results.isEmpty)
-        const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
-            child: Text(
-                'Ничего не нашлось. Попробуйте фамилию автора или другой жанр.'))
-      else
-        LayoutBuilder(builder: (context, constraints) {
-          final scaled = MediaQuery.textScalerOf(context).scale(14);
-          final cols = (constraints.maxWidth >= 325 && scaled <= 19)
-              ? (constraints.maxWidth >= 650 ? 3 : 2)
-              : 1;
-          final width = (constraints.maxWidth - 12 * (cols - 1)) / cols;
-          return Wrap(spacing: 12, runSpacing: 14, children: [
-            for (final e in results)
-              SizedBox(width: width, child: _bookCard(context, e)),
-          ]);
-        }),
+      OutlinedButton.icon(
+          onPressed: _enterOnline,
+          icon: const Icon(Icons.language_rounded),
+          label: const Text('Искать онлайн в Викитеке')),
+      TextButton.icon(
+          onPressed: widget.busy ? null : widget.onImport,
+          icon: const Icon(Icons.note_add_outlined),
+          label: const Text('Выбрать файл TXT / EPUB / FB2')),
+      Text(
+          'Поиск по коллекции не требует интернета. Загрузка отдельных изданий обращается только к каталогу МЭШапа на GitHub. Все тексты имеют указанный источник.',
+          style: TextStyle(
+              fontSize: 12, color: cs.onSurfaceVariant, height: 1.45)),
     ];
   }
 
-  Widget _bookCard(BuildContext context, CatalogEdition edition) {
+  Widget _editionRow(BuildContext context, CatalogEdition e) {
     final cs = Theme.of(context).colorScheme;
-    final saved = _saved(edition);
-    return Semantics(
-      button: true,
-      label: '${edition.title}. ${edition.author}',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(17),
-        onTap: () => setState(() => _selectedId = edition.id),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _Cover(edition: edition, height: 154),
-          Padding(
-              padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(edition.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w800)),
-                  Text(edition.author,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
-                  const SizedBox(height: 4),
-                  Text(saved != null ? 'На полке' : edition.genre,
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: cs.primary,
-                          fontWeight: FontWeight.w600)),
-                ],
-              )),
-        ]),
-      ),
-    );
+    final saved = _saved(e) != null;
+    final status = saved
+        ? 'На полке'
+        : e.online
+            ? 'Скачать · ${_size(e.sizeBytes)}'
+            : 'В приложении';
+    return Material(
+        color: Colors.transparent,
+        child: InkWell(
+            key: ValueKey('edition_${e.id}'),
+            onTap: () => _choose(e),
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Row(children: [
+                  SizedBox(
+                      width: 56,
+                      child: _Cover(edition: e, height: 82, mini: true)),
+                  const SizedBox(width: 13),
+                  Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        Text(e.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                    fontWeight: FontWeight.w800, height: 1.16)),
+                        const SizedBox(height: 3),
+                        Text('${e.author} • ${e.genre}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12, color: cs.onSurfaceVariant)),
+                        const SizedBox(height: 6),
+                        Row(children: [
+                          Icon(
+                              saved
+                                  ? Icons.bookmark
+                                  : e.online
+                                      ? Icons.cloud_download_outlined
+                                      : Icons.check_circle_outline,
+                              size: 15,
+                              color: cs.primary),
+                          const SizedBox(width: 5),
+                          Flexible(
+                              child: Text(status,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      color: cs.primary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700)))
+                        ])
+                      ])),
+                  Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant)
+                ]))));
   }
+
+  String _size(int bytes) => bytes < 1024
+      ? '$bytes Б'
+      : bytes < 1024 * 1024
+          ? '${(bytes / 1024).ceil()} КБ'
+          : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} МБ';
 
   Widget _detail(BuildContext context, CatalogEdition e) {
     final cs = Theme.of(context).colorScheme;
     final saved = _saved(e);
+    final requiredDownload = e.online && saved == null;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Center(
-          child: SizedBox(width: 206, child: _Cover(edition: e, height: 238))),
-      const SizedBox(height: 22),
-      Text(e.title,
+      const SizedBox(height: 4),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(width: 103, child: _Cover(edition: e, height: 153)),
+        const SizedBox(width: 16),
+        Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(e.title,
+              style: Theme.of(context)
+                  .textTheme
+                  .headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w800, height: 1.14)),
+          const SizedBox(height: 6),
+          Text(e.author, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 5),
+          Text('${e.genre} · ${e.year}',
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          const SizedBox(height: 10),
+          Text(
+              saved != null
+                  ? 'На вашей полке'
+                  : requiredDownload
+                      ? '${_size(e.sizeBytes)} · загрузка'
+                      : 'Готово к чтению офлайн',
+              style: TextStyle(
+                  fontSize: 12, color: cs.primary, fontWeight: FontWeight.w700))
+        ]))
+      ]),
+      if (e.description.trim().isNotEmpty) ...[
+        const SizedBox(height: 18),
+        Text(e.description,
+            style:
+                Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.42))
+      ],
+      const SizedBox(height: 20),
+      if (requiredDownload) ...[
+        Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: cs.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(12)),
+            child: const Text(
+                'При скачивании GitHub получит номер издания и обычные сетевые сведения, включая IP. Учётные данные МЭШ, оценки и история полки не отправляются. Книга сохранится на устройстве.')),
+        const SizedBox(height: 10),
+        SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+                onPressed: widget.busy ? null : () => _deliver(e, true),
+                icon: const Icon(Icons.download_rounded),
+                label: Text(widget.busy
+                    ? 'Скачиваем и проверяем…'
+                    : 'Скачать на мою полку'))),
+      ] else ...[
+        SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+                onPressed: widget.busy ? null : () => _read(e),
+                icon: const Icon(Icons.auto_stories_rounded),
+                label: Text(saved == null ? 'Читать' : 'Продолжить чтение'))),
+        if (saved == null) ...[
+          const SizedBox(height: 9),
+          SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                  onPressed: widget.busy ? null : () => _deliver(e, true),
+                  icon: const Icon(Icons.bookmark_add_outlined),
+                  label: const Text('На мою полку'))),
+          const SizedBox(height: 6),
+          Text(
+              'Без добавления на полку книга откроется временно; ход чтения не сохранится.',
+              style: TextStyle(
+                  color: cs.onSurfaceVariant, fontSize: 12, height: 1.4))
+        ],
+        if (saved != null)
+          Text(
+              'Книга сохранена. Можно читать и возвращаться к закладкам без интернета.',
+              style: TextStyle(
+                  color: cs.onSurfaceVariant, fontSize: 13, height: 1.4)),
+      ],
+      if (_transferError != null) ...[
+        const SizedBox(height: 12),
+        Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+                color: cs.errorContainer,
+                borderRadius: BorderRadius.circular(12)),
+            child: Text(_transferError!,
+                style: TextStyle(color: cs.onErrorContainer, height: 1.4)))
+      ],
+      const SizedBox(height: 24),
+      Text('Об издании',
           style: Theme.of(context)
               .textTheme
-              .headlineMedium
-              ?.copyWith(fontFamily: 'serif', fontWeight: FontWeight.w800)),
-      const SizedBox(height: 5),
-      Text('${e.author} · ${e.year}',
-          style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: 10),
-      Wrap(spacing: 8, runSpacing: 5, children: [
-        Chip(label: Text(e.genre)),
-        Chip(
-            avatar: Icon(
-                e.online && saved == null
-                    ? Icons.cloud_download_outlined
-                    : Icons.offline_pin_outlined,
-                size: 17),
-            label: Text(
-                e.online && saved == null ? 'Нужен интернет' : 'Уже офлайн')),
-      ]),
-      const SizedBox(height: 15),
-      Text(e.description, style: Theme.of(context).textTheme.bodyLarge),
-      const SizedBox(height: 18),
-      if (e.online && saved == null)
-        const Padding(
-            padding: EdgeInsets.only(bottom: 10),
-            child: Text(
-                'Загрузка по нажатию на кнопку: Викитека получит номер редакции и сетевые сведения (IP и название клиента), но не школьный профиль или историю полки.')),
-      SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: widget.busy ? null : () => _read(e),
-            icon: const Icon(Icons.menu_book_rounded),
-            label: Text(saved == null
-                ? (e.online ? 'Скачать и читать' : 'Читать')
-                : 'Продолжить чтение'),
-          )),
+              .titleMedium
+              ?.copyWith(fontWeight: FontWeight.w800)),
       const SizedBox(height: 8),
-      SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed:
-                widget.busy || saved != null ? null : () => _deliver(e, true),
-            icon: Icon(saved == null
-                ? Icons.bookmark_add_outlined
-                : Icons.check_rounded),
-            label: Text(saved == null
-                ? (e.online ? 'Скачать на мою полку' : 'На мою полку')
-                : 'Уже на полке'),
-          )),
+      Text('${e.sourceTitle}\n${e.sourceEdition}',
+          style: TextStyle(
+              color: cs.onSurfaceVariant, fontSize: 12, height: 1.45)),
       const SizedBox(height: 8),
       Text(
-          saved == null
-              ? (e.online
-                  ? 'Будет отправлен только запрос этой редакции на ru.wikisource.org; сервис видит IP и обычные сетевые сведения. Прогресс без добавления на полку не сохраняется.'
-                  : 'Без добавления на полку прогресс не сохраняется. Книга уже внутри приложения.')
-              : 'Прогресс и закладки сохраняются на личной полке.',
-          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
-      const SizedBox(height: 20),
-      Text('Об издании', style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: 6),
-      Text(
-          'Русский язык · Точный источник: ${e.sourceTitle}. ${e.sourceEdition}',
-          style:
-              TextStyle(height: 1.4, color: cs.onSurfaceVariant, fontSize: 13)),
-      const SizedBox(height: 10),
-      Text(
-          'Оригинальный текст — общественное достояние. Автор умер в ${e.authorDeathYear} г. Цифровая редакция: участники русской Викитеки, редакция №${e.revision}. Убрана служебная разметка, редакционные сноски и номера строк; сохранён основной текст. Охраняемый вклад и оформление цифровой редакции — CC BY-SA 4.0.',
-          style:
-              TextStyle(height: 1.4, color: cs.onSurfaceVariant, fontSize: 12)),
-      Wrap(spacing: 8, children: [
+          'Оригинальный текст находится в общественном достоянии. Цифровая редакция: участники русской Викитеки, №${e.revision}. Удалены служебные элементы и современные примечания; сохранён художественный текст. Охраняемый цифровой вклад — CC BY-SA 4.0.',
+          style: TextStyle(
+              color: cs.onSurfaceVariant, fontSize: 12, height: 1.45)),
+      Wrap(spacing: 4, children: [
         TextButton(
             onPressed: () => _external(e.sourceUri),
             child: const Text('Источник ↗')),
@@ -613,128 +737,182 @@ class _CatalogLibraryBodyState extends State<CatalogLibraryBody>
             child: const Text('История ↗')),
         TextButton(
             onPressed: () => _external(CatalogEdition.licenseUri),
-            child: const Text('Лицензия ↗')),
+            child: const Text('Лицензия ↗'))
       ]),
     ]);
   }
 
-  List<Widget> _shelfWidgets(BuildContext context, BookCatalog catalog) {
+  Widget _continue(BuildContext context, BookCatalog catalog, ReaderBook book) {
+    final cs = Theme.of(context).colorScheme;
+    final e = _editionFor(catalog, book);
+    return Material(
+        color: cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: widget.busy ? null : () => widget.onOpenBook(book),
+            child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(children: [
+                  if (e != null)
+                    SizedBox(
+                        width: 55,
+                        child: _Cover(edition: e, height: 82, mini: true))
+                  else
+                    const Icon(Icons.menu_book_rounded, size: 38),
+                  const SizedBox(width: 13),
+                  Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        Text('Продолжить чтение',
+                            style: TextStyle(
+                                fontSize: 11,
+                                color: cs.onSurfaceVariant,
+                                fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 4),
+                        Text(e?.title ?? book.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 8),
+                        LinearProgressIndicator(
+                            value: book.progress.clamp(0, 1).toDouble(),
+                            borderRadius: BorderRadius.circular(8)),
+                        const SizedBox(height: 4),
+                        Text(
+                            '${book.ordinal} из ${book.totalPages} · ${(book.progress * 100).round()}%',
+                            style: TextStyle(
+                                fontSize: 12, color: cs.onSurfaceVariant))
+                      ])),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                      onPressed:
+                          widget.busy ? null : () => widget.onOpenBook(book),
+                      tooltip: 'Продолжить',
+                      icon: const Icon(Icons.play_arrow_rounded))
+                ]))));
+  }
+
+  List<Widget> _myBooks(BuildContext context, BookCatalog catalog) {
     final cs = Theme.of(context).colorScheme;
     return [
-      Text('Мои книги',
-          style: Theme.of(context)
-              .textTheme
-              .titleLarge
-              ?.copyWith(fontWeight: FontWeight.w800)),
+      if (widget.continueBook != null &&
+          widget.books.contains(widget.continueBook)) ...[
+        _continue(context, catalog, widget.continueBook!),
+        const SizedBox(height: 18)
+      ],
+      Row(children: [
+        Expanded(
+            child: Text('Мои книги',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800))),
+        Text('${widget.books.length} / $readerMaxBooks',
+            style: TextStyle(color: cs.onSurfaceVariant))
+      ]),
       const SizedBox(height: 6),
       Text(
           widget.demo
-              ? 'Демо: эта полка временная. Прогресс может исчезнуть при закрытии.'
-              : 'Копии и закладки остаются на устройстве. Выход из аккаунта очищает полку.',
-          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+              ? 'В деморежиме полка временная.'
+              : 'Сохранённые книги доступны без сети. При выходе из аккаунта личная полка очищается.',
+          style:
+              TextStyle(color: cs.onSurfaceVariant, fontSize: 12, height: 1.4)),
       const SizedBox(height: 12),
-      FilledButton.tonalIcon(
+      OutlinedButton.icon(
           onPressed: widget.busy ? null : widget.onImport,
-          icon: const Icon(Icons.add_rounded),
+          icon: const Icon(Icons.note_add_outlined),
           label: const Text('Выбрать файл TXT / EPUB / FB2')),
-      const SizedBox(height: 6),
-      Text('До $readerMaxBooks книг. UTF-8, только текст; без DRM и PDF.',
-          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
-      const SizedBox(height: 16),
+      const SizedBox(height: 8),
       if (widget.books.isEmpty)
-        Card(
-            child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.bookmarks_outlined, size: 30),
-                    const SizedBox(height: 12),
-                    const Text('Полка ждёт первую книгу'),
-                    const SizedBox(height: 6),
-                    const Text(
-                        'Сохраните понравившуюся книгу из каталога или выберите свой файл.'),
-                    TextButton(
-                        onPressed: () => setState(() => _shelf = false),
-                        child: const Text('К каталогу')),
-                  ],
-                )))
-      else
-        for (var i = 0; i < widget.books.length; i++)
-          _shelfTile(context, catalog, i),
+        Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+                color: cs.surfaceContainer,
+                borderRadius: BorderRadius.circular(18)),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.bookmarks_outlined, size: 30),
+              const SizedBox(height: 10),
+              const Text('Полка ждёт первую книгу',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              const Text('Скачайте книгу из каталога или добавьте свой файл.'),
+              TextButton(
+                  onPressed: () => setState(() => _shelf = false),
+                  child: const Text('К каталогу'))
+            ])),
+      for (var i = 0; i < widget.books.length; i++)
+        _savedRow(context, catalog, i),
     ];
   }
 
-  Widget _shelfTile(BuildContext context, BookCatalog catalog, int i) {
-    final book = widget.books[i];
-    final e = _editionFor(catalog, book);
-    return Card(
-      child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(
-            children: [
-              if (e == null)
-                const SizedBox(
-                    width: 54,
-                    height: 76,
-                    child: Icon(Icons.description_outlined))
-              else
-                SizedBox(
-                    width: 58,
-                    height: 76,
-                    child: _Cover(edition: e, height: 76, mini: true)),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: InkWell(
-                onTap: widget.busy ? null : () => widget.onOpenBook(book),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(e?.title ?? book.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w800)),
-                      if (e != null)
-                        Text(e.author,
-                            maxLines: 1, overflow: TextOverflow.ellipsis),
-                      const SizedBox(height: 5),
-                      LinearProgressIndicator(
-                          value: book.progress.clamp(0, 1).toDouble(),
-                          borderRadius: BorderRadius.circular(8)),
-                      const SizedBox(height: 3),
-                      Text('${book.ordinal} / ${book.totalPages}',
-                          style: const TextStyle(fontSize: 12)),
-                    ]),
-              )),
-              PopupMenuButton<String>(
-                tooltip: 'Действия с книгой',
-                enabled: !widget.busy,
-                onSelected: (value) {
-                  if (value == 'details' && e != null) {
-                    setState(() => _selectedId = e.id);
-                  } else if (value == 'remove') {
-                    widget.onRemoveBook(i);
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (e != null)
+  Widget _savedRow(BuildContext context, BookCatalog catalog, int index) {
+    final book = widget.books[index], e = _editionFor(catalog, book);
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(children: [
+          if (e != null)
+            SizedBox(
+                width: 56, child: _Cover(edition: e, height: 82, mini: true))
+          else
+            const SizedBox(
+                width: 56, height: 72, child: Icon(Icons.description_outlined)),
+          const SizedBox(width: 12),
+          Expanded(
+              child: InkWell(
+                  onTap: widget.busy ? null : () => widget.onOpenBook(book),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(e?.title ?? book.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w800)),
+                        if (e != null)
+                          Text(e.author,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: cs.onSurfaceVariant, fontSize: 12)),
+                        const SizedBox(height: 7),
+                        LinearProgressIndicator(
+                            value: book.progress.clamp(0, 1).toDouble(),
+                            borderRadius: BorderRadius.circular(6)),
+                        const SizedBox(height: 3),
+                        Text('${book.ordinal}/${book.totalPages}',
+                            style: TextStyle(
+                                fontSize: 11, color: cs.onSurfaceVariant))
+                      ]))),
+          PopupMenuButton<String>(
+              tooltip: 'Действия с книгой',
+              enabled: !widget.busy,
+              onSelected: (value) {
+                if (value == 'detail' && e != null) {
+                  _choose(e);
+                } else if (value == 'remove') {
+                  widget.onRemoveBook(index);
+                }
+              },
+              itemBuilder: (_) => [
+                    if (e != null)
+                      const PopupMenuItem(
+                          value: 'detail', child: Text('Об издании')),
                     const PopupMenuItem(
-                        value: 'details', child: Text('Об издании')),
-                  const PopupMenuItem(
-                      value: 'remove', child: Text('Удалить с полки')),
-                ],
-              ),
-            ],
-          )),
-    );
+                        value: 'remove', child: Text('Удалить с полки'))
+                  ])
+        ]));
   }
 
-  List<Widget> _onlineWidgets(BuildContext context) {
+  List<Widget> _onlineWidgets(BuildContext context, BookCatalog catalog) {
     final cs = Theme.of(context).colorScheme;
-    final approved = _lastQuery == null || _lastQuery!.trim().length < 2
-        ? <CatalogEdition>[]
-        : _approved.search(_lastQuery!);
-    final approvedSource = approved.map((e) => e.sourceTitle).toSet();
+    final approved =
+        _lastQuery == null ? <CatalogEdition>[] : catalog.search(_lastQuery!);
+    final known = approved.map((e) => e.sourceTitle).toSet();
     return [
       Align(
           alignment: Alignment.centerLeft,
@@ -744,25 +922,31 @@ class _CatalogLibraryBodyState extends State<CatalogLibraryBody>
                     _online = false;
                   }),
               icon: const Icon(Icons.arrow_back_rounded),
-              label: const Text('К офлайн-каталогу'))),
-      Text('Поиск в русской Викитеке',
+              label: const Text('К каталогу МЭШапа'))),
+      Text('Поиск в Викитеке',
           style: Theme.of(context)
               .textTheme
               .titleLarge
               ?.copyWith(fontWeight: FontWeight.w800)),
-      const SizedBox(height: 8),
+      const SizedBox(height: 6),
+      const Text(
+          'Это официальный внешний каталог. Результаты вне коллекции МЭШапа можно открыть в браузере, но не автоматически скачать.'),
+      const SizedBox(height: 12),
       Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(
               color: cs.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(14)),
           child: const Text(
-              'Только по нажатию «Отправить поиск» введённый книжный запрос и обычные сетевые сведения (IP и название клиента) получит ru.wikisource.org. Учётные данные МЭШ, оценки, cookies, идентификаторы учеников и история полки не отправляются. Не вводите личные данные.')),
+              'При нажатии «Отправить поиск» введённый книжный запрос, IP и обычные сведения клиента получит ru.wikisource.org. Школьные аккаунты, оценки и история полки не передаются. Не вводите личные данные.')),
       const SizedBox(height: 12),
       TextField(
           key: const ValueKey('wiki_query'),
           controller: _onlineQuery,
           maxLength: 120,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
+          autocorrect: false,
           decoration: const InputDecoration(
               labelText: 'Название или автор',
               prefixIcon: Icon(Icons.search),
@@ -773,7 +957,7 @@ class _CatalogLibraryBodyState extends State<CatalogLibraryBody>
           onPressed: _onlineBusy || !_foreground || !_visible
               ? null
               : () => _searchOnline(),
-          icon: const Icon(Icons.language_rounded),
+          icon: const Icon(Icons.search_rounded),
           label: const Text('Отправить поиск')),
       if (_onlineBusy) ...[
         const LinearProgressIndicator(),
@@ -782,48 +966,40 @@ class _CatalogLibraryBodyState extends State<CatalogLibraryBody>
             child: const Text('Отменить'))
       ],
       if (_onlineError != null)
-        Padding(
-            padding: const EdgeInsets.all(10),
-            child: Text(_onlineError!, style: TextStyle(color: cs.error))),
+        Container(
+            margin: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: cs.errorContainer,
+                borderRadius: BorderRadius.circular(12)),
+            child: Text(_onlineError!,
+                style: TextStyle(color: cs.onErrorContainer))),
       if (_lastQuery != null && !_onlineBusy) ...[
-        const SizedBox(height: 18),
         if (approved.isNotEmpty) ...[
-          Text('Проверенные издания для загрузки · ${approved.length}',
+          const SizedBox(height: 17),
+          Text('В коллекции МЭШапа · ${approved.length}',
               style: Theme.of(context)
                   .textTheme
                   .titleMedium
                   ?.copyWith(fontWeight: FontWeight.w800)),
-          for (final e in approved)
-            Card(
-                child: ListTile(
-                    leading: const Icon(Icons.cloud_download_outlined),
-                    title: Text(e.title),
-                    subtitle: Text(
-                        '${e.author} · ${e.genre} · ${(e.sizeBytes / 1024).ceil()} КиБ чистого текста'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => setState(() => _selectedId = e.id))),
+          for (final e in approved) _editionRow(context, e)
         ],
-        const SizedBox(height: 10),
+        const SizedBox(height: 16),
         Text('Результаты всей Викитеки',
             style: Theme.of(context)
                 .textTheme
                 .titleMedium
                 ?.copyWith(fontWeight: FontWeight.w800)),
-        const Text(
-            'У непроверенных результатов доступна только официальная страница; право и совместимость файлов ещё не подтверждены.'),
         if (_hits.isEmpty && _onlineError == null)
           const Padding(
               padding: EdgeInsets.all(12),
               child: Text('Викитека не вернула совпадений.')),
-        for (final hit
-            in _hits.where((hit) => !approvedSource.contains(hit.title)))
-          Card(
-              child: ListTile(
-                  leading: const Icon(Icons.open_in_new),
-                  title: Text(hit.title),
-                  subtitle:
-                      const Text('Открыть источник · не загружается в МЭШап'),
-                  onTap: () => _external(hit.uri))),
+        for (final hit in _hits.where((hit) => !known.contains(hit.title)))
+          ListTile(
+              leading: const Icon(Icons.open_in_new),
+              title: Text(hit.title),
+              subtitle: const Text('Внешняя страница · не загружается в МЭШап'),
+              onTap: () => _external(hit.uri)),
         if (_nextOffset != null)
           OutlinedButton(
               onPressed: () => _searchOnline(more: true),
@@ -831,37 +1007,9 @@ class _CatalogLibraryBodyState extends State<CatalogLibraryBody>
       ],
     ];
   }
-
-  Widget _links(BuildContext context) => Card(
-        child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Ещё книги',
-                    style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 6),
-                const Text(
-                    'Внешние официальные каталоги. Для чтения у источника потребуется интернет; их книги не загружаются сюда автоматически.'),
-                ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.open_in_new),
-                    title: const Text('Библиотека МЭШ'),
-                    onTap: () =>
-                        _external(Uri.https('uchebnik.mos.ru', '/catalogue'))),
-                ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.open_in_new),
-                    title: const Text('РГБ · «Свет»'),
-                    onTap: () =>
-                        _external(Uri.https('svetapp.rusneb.ru', '/catalog'))),
-              ],
-            )),
-      );
 }
 
-/// Original vector-like typeset book covers (not artwork downloaded from a
-/// publisher; each layout uses only local Flutter text and simple shapes).
+/// A small, consistent set of original typographic covers, not publisher art.
 class _Cover extends StatelessWidget {
   const _Cover(
       {required this.edition, required this.height, this.mini = false});
@@ -871,69 +1019,156 @@ class _Cover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tone = switch (edition.color) {
-      'terracotta' => const Color(0xff783d36),
-      'ochre' => const Color(0xff795321),
-      'leaf' => const Color(0xff3d6652),
-      'navy' => const Color(0xff344969),
-      _ => const Color(0xff435668),
+      'terracotta' => const Color(0xff8a4538),
+      'ochre' => const Color(0xff755523),
+      'leaf' => const Color(0xff385e48),
+      'navy' => const Color(0xff354b73),
+      _ => const Color(0xff4c5369)
     };
-    return Semantics(
-        excludeSemantics: true,
+    const paper = Color(0xfff9ecd4);
+    return ExcludeSemantics(
         child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.15,
-            child: Container(
-              height: height,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                color: tone,
-                border: Border(
-                    left: BorderSide(
-                        width: mini ? 4 : 7, color: const Color(0x35000000))),
-              ),
-              padding: EdgeInsets.all(mini ? 7 : 12),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('МЭШап / ${edition.genre}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: const Color(0xfffaf3e6),
-                          fontSize: mini ? 6 : 10,
-                          letterSpacing: mini ? 0 : .5)),
-                  Expanded(
-                      child: Center(
-                          child: Text(
-                    edition.title,
-                    maxLines: mini ? 3 : 4,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        fontFamily: 'serif',
-                        color: const Color(0xfffaf3e6),
-                        fontSize: mini ? 8 : (height > 200 ? 27 : 18),
-                        fontWeight: FontWeight.w700,
-                        height: 1.14),
-                  ))),
-                  if (!mini)
-                    Row(children: [
-                      Expanded(
-                          child: Text('${edition.year}',
-                              maxLines: 1,
-                              style: const TextStyle(
-                                  color: Color(0xfffaf3e6), fontSize: 11))),
-                      Icon(
-                          edition.genre == 'Поэзия'
-                              ? Icons.auto_awesome_outlined
-                              : edition.genre == 'Басни'
-                                  ? Icons.eco_outlined
-                                  : Icons.notes_rounded,
-                          color: const Color(0xfffaf3e6),
-                          size: 17),
-                    ]),
-                ],
-              ),
-            )));
+            maxScaleFactor: 1.1,
+            child: ClipRRect(
+                borderRadius: BorderRadius.circular(mini ? 7 : 10),
+                child: Container(
+                    height: height,
+                    decoration: BoxDecoration(
+                        color: tone,
+                        border: Border(
+                            left: BorderSide(
+                                color: const Color(0x35000000),
+                                width: mini ? 4 : 7))),
+                    child: Stack(fit: StackFit.expand, children: [
+                      CustomPaint(
+                          painter: _CoverLines(
+                              seed: edition.id.codeUnits
+                                  .fold<int>(0, (n, c) => n + c),
+                              color: paper.withValues(alpha: .27))),
+                      Padding(
+                          padding: EdgeInsets.all(mini ? 5 : 11),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (!mini)
+                                  Text(
+                                      (edition.author
+                                                  .split(' ')
+                                                  .first
+                                                  .characters
+                                                  .first +
+                                              '. ' +
+                                              edition.author.split(' ').last)
+                                          .toUpperCase(),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          color: paper,
+                                          fontSize: 8.5,
+                                          letterSpacing: .6,
+                                          fontWeight: FontWeight.w700)),
+                                Expanded(child: LayoutBuilder(
+                                    builder: (context, constraints) {
+                                  if (mini)
+                                    return Center(
+                                        child: Text(
+                                            edition.title.characters.first
+                                                .toUpperCase(),
+                                            style: const TextStyle(
+                                                color: paper,
+                                                fontFamily: 'serif',
+                                                fontSize: 21,
+                                                fontWeight: FontWeight.w700)));
+                                  final words = edition.title
+                                      .split(RegExp(r'[\s–—-]+'))
+                                      .where((w) => w.isNotEmpty);
+                                  var size = 17.0;
+                                  final scaler =
+                                      MediaQuery.textScalerOf(context);
+                                  double measure(String word, double fontSize) {
+                                    final painter = TextPainter(
+                                        textDirection: TextDirection.ltr,
+                                        textScaler: scaler,
+                                        text: TextSpan(
+                                            text: word,
+                                            style: TextStyle(
+                                                fontFamily: 'serif',
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: fontSize)));
+                                    painter.layout();
+                                    final width = painter.width;
+                                    painter.dispose();
+                                    return width;
+                                  }
+
+                                  while (size > 9.5 &&
+                                      words.any((w) =>
+                                          measure(w, size) >
+                                          constraints.maxWidth)) size -= .5;
+                                  return Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(edition.title,
+                                          maxLines: 5,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              color: paper,
+                                              fontFamily: 'serif',
+                                              fontSize: size,
+                                              height: 1.16,
+                                              fontWeight: FontWeight.w700)));
+                                })),
+                                if (!mini)
+                                  Text('${edition.year}',
+                                      style: const TextStyle(
+                                          color: paper,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w600)),
+                              ])),
+                    ])))));
   }
+}
+
+class _CoverLines extends CustomPainter {
+  const _CoverLines({required this.seed, required this.color});
+  final int seed;
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final x = size.width, y = size.height;
+    canvas.drawRect(Rect.fromLTWH(3, 3, x - 6, y - 6), p);
+    if (seed % 3 == 0) {
+      for (var i = 0; i < 5; i++) {
+        canvas.drawArc(
+            Rect.fromCenter(
+                center: Offset(x * .98, y * .83),
+                width: x * (.38 + i * .25),
+                height: y * (.16 + i * .18)),
+            3.1,
+            3.0,
+            false,
+            p);
+      }
+    } else if (seed % 3 == 1) {
+      for (var i = 0; i < 5; i++) {
+        canvas.drawLine(
+            Offset(x * .5 + i * 4, y), Offset(x, y * .35 + i * 6), p);
+      }
+    } else {
+      final q = Path()
+        ..moveTo(x * .56, y * .14)
+        ..lineTo(x * .9, y * .33)
+        ..lineTo(x * .71, y * .56)
+        ..lineTo(x * .95, y * .78);
+      canvas.drawPath(q, p);
+      canvas.drawCircle(Offset(x * .83, y * .72), x * .15, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CoverLines old) =>
+      old.seed != seed || old.color != color;
 }

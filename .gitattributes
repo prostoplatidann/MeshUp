@@ -4,3 +4,5 @@ assets/books/*.txt text eol=lf
 assets/books/catalog.json text eol=lf
 assets/frog_life/manifest.json text eol=lf
 test/fixtures/online_*.txt text eol=lf
+# Canonical public-domain library files are served byte-for-byte from tag.
+book_library/v1/*.txt text eol=lf

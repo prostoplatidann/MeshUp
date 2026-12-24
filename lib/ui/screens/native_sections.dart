@@ -472,9 +472,9 @@ class _SectionState extends State<_SectionScreen> {
     final isExamTab = (tile == SchoolTileId.testAndExams ||
             tile == SchoolTileId.academicDebts) &&
         tab != 2;
-    return Scaffold(
+    final pageWidget = Scaffold(
         appBar: AppBar(title: ChromeTitle(ctrl, 'section-${tile.name}', tile == SchoolTileId.yearCalendar ? 'Календарь' : tile.title), actions: [
-          if(calendar && query.isEmpty) FrogMomentLane(ctrl:ctrl,place:FrogPlace.calendar,calendarDate:date,calendarLoading:busy,calendarError:errors.isNotEmpty),
+          if(calendar && query.isEmpty) FrogMomentLane(ctrl:ctrl,place:FrogPlace.calendar,calendarDate:date,calendarLoading:busy,calendarError:errors.isNotEmpty,preferBody:true),
           IconButton(
               tooltip: 'Обновить',
               icon: const Icon(Icons.refresh),
@@ -819,5 +819,9 @@ class _SectionState extends State<_SectionScreen> {
                         child: const Text('Загрузить ещё')),
                   NativeWebFallbackFooter(ctrl: ctrl, url: tile.meshWebUrl!),
                 ]))));
+    if (!calendar || query.isNotEmpty) return pageWidget;
+    return FrogRoamingBody(ctrl: ctrl, place: FrogPlace.calendar,
+      calendarDate: date, calendarLoading: busy,
+      calendarError: errors.isNotEmpty, child: pageWidget);
   }
 }

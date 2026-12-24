@@ -8,9 +8,10 @@ import '../sprite_player.dart';
 import 'asset_catalog.dart';
 import 'events.dart';
 
-enum _Movement { none, hop, arrive, depart, breath, smile, nod }
+enum _Movement { none, hop, roamHop, arrive, depart, breath, smile, nod }
 
-/// Fits a dedicated, bounded header pocket; never handles taps elsewhere in it.
+/// Fits one explicitly reserved header pocket or body rail. The rail itself
+/// never listens to pointers; only the moving body has a small hit target.
 class FrogActor extends StatefulWidget {
   const FrogActor({
     super.key,
@@ -21,10 +22,11 @@ class FrogActor extends StatefulWidget {
     required this.onTap,
     this.onLongPress,
     this.onPerformanceComplete,
+    this.roaming = false,
   });
 
   final FrogGesture gesture;
-  final bool pixel, reduceMotion;
+  final bool pixel, reduceMotion, roaming;
   final int performance;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
@@ -48,6 +50,21 @@ class _FrogActorState extends State<FrogActor>
   _Movement _movement = _Movement.none;
   Timer? _idleWait;
   int _idlePulse = 0, _completionToken = 0;
+  static const _perches = 4;
+  double _roamPosition = 0, _roamStart = 0;
+  int _roamTarget = 0, _roamDirection = 1;
+
+  int _nextPerch() {
+    if (_roamPosition <= .001) _roamDirection = 1;
+    if (_roamPosition >= _perches - 1.001) _roamDirection = -1;
+    final next = _roamDirection > 0
+        ? _roamPosition.floor() + 1
+        : _roamPosition.ceil() - 1;
+    return next.clamp(0, _perches - 1).toInt();
+  }
+
+  double _hopPhase(double phase) =>
+      ((phase * 700 - 300) / 240).clamp(0.0, 1.0).toDouble();
   bool _transitionComplete = false;
   bool get _transition =>
       widget.gesture == FrogGesture.arrive ||
@@ -143,15 +160,17 @@ class _FrogActorState extends State<FrogActor>
     final newPerformance = widget.performance != oldWidget.performance ||
         widget.gesture != oldWidget.gesture;
     final newSkin = widget.pixel != oldWidget.pixel;
+    final newRail = widget.roaming != oldWidget.roaming;
     if (newPerformance ||
         newSkin ||
+        newRail ||
         widget.reduceMotion != oldWidget.reduceMotion) {
       _broken = false;
       if (newPerformance) {
         _completionToken++;
         _transitionComplete = false;
       }
-      _restart(play: newPerformance || newSkin);
+      _restart(play: newPerformance || newSkin || newRail);
     }
   }
 
@@ -160,6 +179,13 @@ class _FrogActorState extends State<FrogActor>
     _step = null;
     _idleWait?.cancel();
     _idleWait = null;
+    if (widget.roaming &&
+        (_movement == _Movement.hop || _movement == _Movement.roamHop)) {
+      // If an actual event interrupts mid-hop, preserve its current rail
+      // coordinate instead of teleporting to the previous perch.
+      _roamPosition =
+          _roamStart + (_roamTarget - _roamStart) * _hopPhase(_motion.value);
+    }
     _motion.stop();
     _movement = _Movement.none;
   }
@@ -171,6 +197,11 @@ class _FrogActorState extends State<FrogActor>
   }
 
   void _startMovement(_Movement movement, Duration duration) {
+    if (widget.roaming &&
+        (movement == _Movement.hop || movement == _Movement.roamHop)) {
+      _roamStart = _roamPosition;
+      _roamTarget = _nextPerch();
+    }
     _movement = movement;
     _motion.duration = duration;
     _motion.forward(from: 0);
@@ -215,6 +246,11 @@ class _FrogActorState extends State<FrogActor>
       );
     } else if (_hop && _animation!.frames.length == 4) {
       _startMovement(_Movement.hop, const Duration(milliseconds: 700));
+    } else if (widget.roaming && widget.gesture == FrogGesture.idle) {
+      // The visible rail includes four safe anchor points, not a header-sized
+      // hop. One actual idle episode traverses three adjacent anchors, with
+      // pauses and no continuous ticker. A later policy event may restart it.
+      _planIdlePulse();
     } else {
       _schedule();
       if (widget.pixel && widget.gesture != FrogGesture.idle) {
@@ -235,13 +271,19 @@ class _FrogActorState extends State<FrogActor>
 
   void _planIdlePulse() {
     if (!_enabled || _broken || _idlePulse >= 3 || _departing) return;
-    const gaps = [320, 1380, 730];
+    final roamingIdle = widget.roaming && widget.gesture == FrogGesture.idle;
+    final gaps = roamingIdle ? const [420, 1150, 780] : const [320, 1380, 730];
     final jitter = (widget.performance.abs() % 3) * 90;
     _idleWait = Timer(Duration(milliseconds: gaps[_idlePulse] + jitter), () {
       _idleWait = null;
       if (!mounted || !_enabled || _broken) return;
       setState(() {
         final pulse = _idlePulse++;
+        if (roamingIdle) {
+          _choose('jump');
+          _startMovement(_Movement.roamHop, const Duration(milliseconds: 700));
+          return;
+        }
         _startMovement(
             switch (pulse) {
               0 => _Movement.breath,
@@ -260,9 +302,14 @@ class _FrogActorState extends State<FrogActor>
     setState(() {
       final finished = _movement;
       _movement = _Movement.none;
-      if (finished == _Movement.hop) {
-        _right = !_right;
+      if (finished == _Movement.hop || finished == _Movement.roamHop) {
+        if (widget.roaming) {
+          _roamPosition = _roamTarget.toDouble();
+        } else {
+          _right = !_right;
+        }
         _choose(_settled);
+        if (finished == _Movement.roamHop) _planIdlePulse();
       } else if (finished == _Movement.arrive || finished == _Movement.depart) {
         _choose(_settled);
         _completeTransition();
@@ -344,25 +391,36 @@ class _FrogActorState extends State<FrogActor>
           final w = c.maxWidth, h = c.maxHeight;
           // A single common source scale keeps the foot anchor stable across all
           // poses, even when individual alpha bounding boxes change dimensions.
-          final arc = math.min(8.0, h * .15);
-          final scale = math.min((h - arc - 2) / 462, (w - 4) / 516);
+          final normalArc = math.min(8.0, h * .15);
+          final arc = widget.roaming ? math.min(13.0, h * .25) : normalArc;
+          final scale = math.min((h - normalArc - 2) / 462, (w - 4) / 516);
+          double boundedLift(Rect bounds) =>
+              math.min(arc, math.max(0.0, h - 2 - bounds.height * scale));
           final inset = 258 * scale + 2;
           final left = inset;
           final right = math.max(left, w - inset);
-          var x = _right ? right : left;
+          double perch(num index) =>
+              left + (right - left) * index / (_perches - 1);
+          var x =
+              widget.roaming ? perch(_roamPosition) : (_right ? right : left);
           var y = h - 1;
           var index = _frame;
           final animation = _animation;
           var sy = 1.0, opacity = 1.0;
           final phase = _motion.value;
-          final direction = _right ? -1.0 : 1.0;
+          final direction = widget.roaming
+              ? (_roamPosition >= _perches - 1 ? -1.0 : 1.0)
+              : (_right ? -1.0 : 1.0);
           FrogArtFrame? alternate;
-          if (_movement == _Movement.hop && animation != null) {
+          if ((_movement == _Movement.hop || _movement == _Movement.roamHop) &&
+              animation != null) {
             // Pixel art uses the same physical path, but only its approved poses.
             final ms = phase * 700;
-            final t = ((ms - 300) / 240).clamp(0.0, 1.0);
-            x += (_right ? left - right : right - left) * t;
-            y -= 4 * arc * t * (1 - t);
+            final t = _hopPhase(phase);
+            x += (widget.roaming
+                    ? perch(_roamTarget) - perch(_roamStart)
+                    : (_right ? left - right : right - left)) *
+                t;
             index = widget.pixel
                 ? (ms < 180
                     ? 0
@@ -372,6 +430,8 @@ class _FrogActorState extends State<FrogActor>
                             ? 3
                             : 0)
                 : animation.indexAt(Duration(milliseconds: ms.round()));
+            final lift = boundedLift(animation.frames[index].bounds);
+            y -= 4 * lift * t * (1 - t);
           } else if (_movement == _Movement.arrive ||
               _movement == _Movement.depart) {
             // Reveal only inside a dedicated header pocket: enter/exit past its
@@ -380,8 +440,15 @@ class _FrogActorState extends State<FrogActor>
             final t = entering ? phase : 1 - phase;
             final eased = Curves.easeOutCubic.transform(t);
             final outside = math.min(18.0, inset * .7);
-            x -= direction * outside * (1 - eased);
-            y -= arc * math.sin(math.pi * t);
+            if (widget.roaming) {
+              // Depart toward the nearest rail edge, not a random interior
+              // point. Arrival begins at its new rail's nearest safe endpoint.
+              final edge = _roamPosition < (_perches - 1) / 2 ? left : right;
+              final edgeSign = edge == left ? -1.0 : 1.0;
+              x = x * eased + (edge + edgeSign * outside) * (1 - eased);
+            } else {
+              x -= direction * outside * (1 - eased);
+            }
             opacity = (t / .46).clamp(0.0, 1.0);
             if (animation != null) {
               index = widget.pixel
@@ -396,6 +463,10 @@ class _FrogActorState extends State<FrogActor>
                           ? 2
                           : 3;
             }
+            final lift = animation == null
+                ? normalArc
+                : boundedLift(animation.frames[index].bounds);
+            y -= lift * math.sin(math.pi * t);
           } else if (_movement != _Movement.none) {
             final pulse = math.sin(math.pi * phase);
             // Keep the feet on their original anchor; only tiny squash/lean.
@@ -426,6 +497,7 @@ class _FrogActorState extends State<FrogActor>
           if (frame != null && _enabled && animation != null) {
             FrogArtFrame? next;
             if (widget.gesture == FrogGesture.idle &&
+                !widget.roaming &&
                 !widget.pixel &&
                 _idlePulse < 3 &&
                 alternate == null) {
@@ -435,7 +507,10 @@ class _FrogActorState extends State<FrogActor>
             } else {
               final nextIndex = _movement == _Movement.depart
                   ? index - 1
-                  : _movement == _Movement.hop && widget.pixel && index == 1
+                  : (_movement == _Movement.hop ||
+                              _movement == _Movement.roamHop) &&
+                          widget.pixel &&
+                          index == 1
                       ? 3
                       : index + 1;
               if (nextIndex >= 0 && nextIndex < animation.frames.length) {

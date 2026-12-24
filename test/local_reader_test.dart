@@ -405,9 +405,9 @@ void main() {
     final add = find.widgetWithText(OutlinedButton, 'На мою полку');
     await tester.ensureVisible(add);
     expect(tester.widget<OutlinedButton>(add).onPressed, isNotNull);
-    await tapAndWaitForAsset(tester, add, find.text('Уже на полке'));
+    await tapAndWaitForAsset(tester, add, find.text('На вашей полке'));
     expect(calls.map((c) => c.method), ['load', 'save']);
-    expect(find.text('Уже на полке'), findsOneWidget);
+    expect(find.text('На вашей полке'), findsOneWidget);
     final savedShelf =
         ReaderShelf.decode(calls.last.arguments['payload'] as String);
     expect(savedShelf.lastReadIndex, isNull);
@@ -430,7 +430,7 @@ void main() {
     expect(updated.bookmarks, {'0:0'});
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Уже на полке'), findsOneWidget);
+    expect(find.text('На вашей полке'), findsOneWidget);
   });
   test(
       'Old shelves migrate with no invented reading history; invalid pointer is discarded',
@@ -513,7 +513,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Продолжить чтение'), findsOneWidget);
-    final continueButton = find.widgetWithText(FilledButton, 'Продолжить');
+    final continueButton = find.byTooltip('Продолжить');
     await tester.ensureVisible(continueButton);
     await tester.tap(continueButton);
     await tester.pumpAndSettle();
@@ -621,6 +621,13 @@ void main() {
     ]).encode());
     await tester.pumpAndSettle();
     expect(find.text('Устаревший.txt'), findsNothing);
+    final shelfTab = find.text('Моя полка · 1');
+    expect(shelfTab, findsOneWidget);
+    await tester.ensureVisible(shelfTab);
+    await tester.tap(shelfTab);
+    await tester.pumpAndSettle();
+    expect(loads.length, 2);
+    expect(find.text('Устаревший.txt'), findsNothing);
     expect(find.text('Актуальный.txt'), findsOneWidget);
   });
 
@@ -662,6 +669,13 @@ void main() {
           {'name': 'Текущий ученик.txt', 'bytes': bytes('Новое содержание')})
     ]).encode());
     await tester.pumpAndSettle();
+    expect(find.text('Старый ученик.txt'), findsNothing);
+    final shelfTab = find.text('Моя полка · 1');
+    expect(shelfTab, findsOneWidget);
+    await tester.ensureVisible(shelfTab);
+    await tester.tap(shelfTab);
+    await tester.pumpAndSettle();
+    expect(loads.length, 2);
     expect(find.text('Старый ученик.txt'), findsNothing);
     expect(find.text('Текущий ученик.txt'), findsOneWidget);
   });

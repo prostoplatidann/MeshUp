@@ -1,8 +1,10 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show LayerLink;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart' show Size;
+
 import '../../../core/models/frog_presence.dart';
 import 'ambient_policy.dart';
 import 'behavior.dart';
@@ -12,7 +14,8 @@ import 'media_presence.dart';
 
 /// The one clear part of the current header, not a diary record or label.
 class FrogDock {
-  FrogDock(this.place, this.usable, this.openSettings);
+  FrogDock(this.place, this.usable, this.openSettings, {this.roaming = false});
+  final bool roaming;
   final FrogPlace place;
   final bool Function() usable;
   final void Function() openSettings;
@@ -23,13 +26,13 @@ class FrogDock {
 /// Owns the sole foreground encounter for one authenticated (or demo) host.
 /// Revocation > entrusted short reaction > silent independent life. No backlog.
 class FrogBoard extends ChangeNotifier {
-  FrogBoard(
-      {FrogAmbientPolicy? ambient,
-      Future<bool?> Function()? mediaProbe,
-      Duration Function()? now})
-      : _ambient = ambient ?? FrogAmbientPolicy(),
-        _probe = mediaProbe ?? readFrogMediaActive,
-        _now = now ?? _monotonic();
+  FrogBoard({
+    FrogAmbientPolicy? ambient,
+    Future<bool?> Function()? mediaProbe,
+    Duration Function()? now,
+  }) : _ambient = ambient ?? FrogAmbientPolicy(),
+       _probe = mediaProbe ?? readFrogMediaActive,
+       _now = now ?? _monotonic();
   static Duration Function() _monotonic() {
     final sw = Stopwatch()..start();
     return () => sw.elapsed;
@@ -43,13 +46,20 @@ class FrogBoard extends ChangeNotifier {
   FrogDirector? _director;
   FrogObservation? _last;
   int _lastPulse = 0;
+  final _seenUi = <({FrogPlace place, FrogCue cue, int pulse})>{};
+  FrogDirector? _uiDirector;
+  FrogCue? _pendingUi;
+  bool _reading = false,
+      _speechAllowed = true,
+      _uiDwell = false,
+      _movementAllowed = true;
   FrogLifeOptions options = const FrogLifeOptions();
   bool accessible = false, hushed = true, _disposed = false, _deferred = false;
   bool _landscape = false, _away = false, _media = false, _occupied = false;
   bool _departFinished = false, _explicitHush = false;
   bool get acceptsObservations => !_explicitHush && !_disposed;
   int _epoch = 0, _ticket = 0, _sampleToken = 0, performance = 0, _hellos = 0;
-  Duration? _lastSample, _lastHello, _retainUntil;
+  Duration? _lastSample, _lastHello, _retainUntil, _lastMediaResult;
   FrogDirector? _retainDirector;
   Timer? _dwell, _expire, _unhush, _returnIdle, _life, _mediaTimer;
   FrogLine? line;
@@ -86,6 +96,7 @@ class FrogBoard extends ChangeNotifier {
     _expire = null;
     _returnIdle = null;
     _occupied = false;
+    _uiDwell = false;
     _showing = null;
     line = null;
   }
@@ -96,7 +107,10 @@ class FrogBoard extends ChangeNotifier {
     _mediaTimer?.cancel();
     _mediaTimer = null;
     _sampleToken++;
-    _media = false;
+    if (!holdRhythm) {
+      _media = false;
+      _lastMediaResult = null;
+    }
     _away = false;
     _departFinished = false;
     if (holdRhythm) {
@@ -118,6 +132,7 @@ class FrogBoard extends ChangeNotifier {
     _unhush?.cancel();
     _unhush = null;
     _candidate = null;
+    _pendingUi = null;
     _last = null;
     _explicitHush = false;
     dock = null;
@@ -139,13 +154,25 @@ class FrogBoard extends ChangeNotifier {
     _end(holdRhythm: keep);
   }
 
-  void engage(FrogDock d, FrogDirector director, FrogObservation? obs,
-      FrogLifeOptions mode, bool readingA11y,
-      {int pulse = 0, bool landscape = false}) {
+  void engage(
+    FrogDock d,
+    FrogDirector director,
+    FrogObservation? obs,
+    FrogLifeOptions mode,
+    bool readingA11y, {
+    int pulse = 0,
+    bool landscape = false,
+    bool reading = false,
+    FrogCue? uiCue,
+    int uiPulse = 0,
+    bool speechAllowed = true,
+    bool movementAllowed = true,
+  }) {
     if (_disposed || !d.usable()) return;
     final changed = !identical(dock, d) || _director != director;
     if (changed) {
-      final keep = !mode.quiet &&
+      final keep =
+          !mode.quiet &&
           ((dock != null && !hushed && identical(_director, director)) ||
               (identical(_retainDirector, director) &&
                   _retainUntil != null &&
@@ -160,6 +187,27 @@ class FrogBoard extends ChangeNotifier {
     final was = options,
         wasAccessible = accessible,
         rotated = _landscape != landscape;
+    final readingChanged = _reading != reading;
+    _reading = reading;
+    final movementChanged = _movementAllowed != movementAllowed;
+    _movementAllowed = movementAllowed;
+    if (movementChanged && !movementAllowed) {
+      _stopLife();
+      gesture = FrogGesture.idle;
+      performance++;
+      _notify();
+    }
+    _speechAllowed = speechAllowed;
+    if (!speechAllowed && line != null) {
+      line = null;
+      _armExpiry(_ticket);
+      _notify();
+    }
+    if (!reading && gesture == FrogGesture.read) {
+      gesture = FrogGesture.idle;
+      performance++;
+      _notify();
+    }
     options = mode;
     accessible = readingA11y;
     _landscape = landscape;
@@ -189,6 +237,7 @@ class FrogBoard extends ChangeNotifier {
       _mediaTimer?.cancel();
       _mediaTimer = null;
       _media = false;
+      _lastMediaResult = null;
     }
     if (accessible != wasAccessible && line != null) {
       if (accessible && mode.speech) {
@@ -205,9 +254,30 @@ class FrogBoard extends ChangeNotifier {
     }
     if (was != mode) _notify();
     if (rotated && _occupied) _ambient.forgetEnvironment();
-    if (changed || was != mode || rotated) {
+    if (changed ||
+        was != mode ||
+        rotated ||
+        readingChanged ||
+        movementChanged) {
       _considerLife();
       _startMedia();
+    }
+    if (!identical(_uiDirector, director)) {
+      _seenUi.clear();
+      _uiDirector = director;
+    }
+    if (uiCue != null && uiCue.isUiReaction) {
+      final key = (place: d.place, cue: uiCue, pulse: uiPulse);
+      if (_seenUi.add(key)) {
+        if (_seenUi.length > 32) _seenUi.remove(_seenUi.first);
+        if (!options.quiet && !_explicitHush) {
+          if (hushed) {
+            _pendingUi = uiCue;
+          } else {
+            interaction(d.place, uiCue);
+          }
+        }
+      }
     }
     final freshPulse = pulse != _lastPulse;
     _lastPulse = pulse;
@@ -220,7 +290,7 @@ class FrogBoard extends ChangeNotifier {
     if (!e.cue.isActualReaction ||
         (e.cue.isGradeReaction && !options.gradeReactions)) {
       // A one-frame loading/error that has already cleared must not be announced.
-      if (oldCandidate != e && _dwell != null) {
+      if (oldCandidate != e && _dwell != null && !_uiDwell) {
         _ticket++;
         _dwell?.cancel();
         _dwell = null;
@@ -229,7 +299,8 @@ class FrogBoard extends ChangeNotifier {
     }
     if (e != oldCandidate ||
         (freshPulse && e.cue == FrogCue.chapterCompleted)) {
-      if (!hushed && !_occupied) _schedule(e);
+      if (!hushed && !_occupied && !_uiDwell && _pendingUi == null)
+        _schedule(e);
     }
   }
 
@@ -250,16 +321,24 @@ class FrogBoard extends ChangeNotifier {
       _notify();
       _considerLife();
       _startMedia();
+      final ui = _pendingUi;
+      _pendingUi = null;
+      if (left == Duration.zero && ui != null) {
+        interaction(d.place, ui);
+        return;
+      }
       final e = _candidate;
       if (left == Duration.zero &&
           e != null &&
           e.cue.isActualReaction &&
           !options.quiet &&
-          (!e.cue.isGradeReaction || options.gradeReactions)) _schedule(e);
+          (!e.cue.isGradeReaction || options.gradeReactions))
+        _schedule(e);
     }
 
     if (left > Duration.zero) {
       _explicitHush = true;
+      _pendingUi = null;
       _candidate = null;
       _last = null;
       _tracker.reset();
@@ -270,72 +349,77 @@ class FrogBoard extends ChangeNotifier {
     }
   }
 
-  // At most one coarse OS-boolean probe in a 15 s window, only after opt-in,
+  // At most one coarse OS-boolean probe in a 4 s window, only after opt-in,
   // while a visible, approved header owns foreground. Never listens to audio.
-  static const _samplePeriod = Duration(seconds: 15);
+  static const _samplePeriod = Duration(seconds: 4);
   void _startMedia() {
     if (!_eligible ||
-        _away ||
+        !_movementAllowed ||
         options.quiet ||
         !options.mediaReactions ||
-        _occupied ||
-        _mediaTimer != null) return;
+        _mediaTimer != null)
+      return;
     final now = _now();
     final last = _lastSample;
     final gap = last == null ? Duration.zero : _samplePeriod - (now - last);
     final id = _sampleToken, epoch = _epoch;
-    _mediaTimer =
-        Timer(gap > Duration.zero ? gap : const Duration(milliseconds: 500),
-            () async {
-      bool live() =>
-          !_disposed &&
-          id == _sampleToken &&
-          epoch == _epoch &&
-          _eligible &&
-          !_occupied &&
-          !_away &&
-          options.mediaReactions &&
-          !options.quiet;
-      if (!live()) {
-        if (id == _sampleToken) _mediaTimer = null;
-        return;
-      }
-      _lastSample = _now();
-      bool? on;
-      try {
-        on = await _probe().timeout(const Duration(milliseconds: 1000));
-      } catch (_) {
-        on = null;
-      }
-      if (id != _sampleToken || epoch != _epoch) return;
-      _mediaTimer = null;
-      if (!live()) return;
-      _media = on == true;
-      _considerLife();
-      _startMedia();
-    });
+    _mediaTimer = Timer(
+      gap > Duration.zero ? gap : const Duration(milliseconds: 500),
+      () async {
+        bool live() =>
+            !_disposed &&
+            id == _sampleToken &&
+            epoch == _epoch &&
+            _eligible &&
+            _movementAllowed &&
+            options.mediaReactions &&
+            !options.quiet;
+        if (!live()) {
+          if (id == _sampleToken) _mediaTimer = null;
+          return;
+        }
+        _lastSample = _now();
+        bool? on;
+        try {
+          on = await _probe().timeout(const Duration(milliseconds: 1000));
+        } catch (_) {
+          on = null;
+        }
+        if (id != _sampleToken || epoch != _epoch) return;
+        _mediaTimer = null;
+        if (!live()) return;
+        _media = on == true;
+        _lastMediaResult = _now();
+        _considerLife();
+        _startMedia();
+      },
+    );
   }
 
   void _considerLife() {
     _life?.cancel();
     _life = null;
-    if (!_eligible || options.quiet || _occupied) return;
+    if (!_eligible ||
+        !_movementAllowed ||
+        options.quiet ||
+        _occupied ||
+        _uiDwell)
+      return;
     final d = _ambient.update(
-        place: dock!.place,
-        mediaActive: _media,
-        mediaReactions: options.mediaReactions,
-        landscape: _landscape,
-        lively: options.lively);
+      place: dock!.place,
+      mediaActive:
+          _media &&
+          _lastMediaResult != null &&
+          _now() - _lastMediaResult! <= const Duration(seconds: 6),
+      mediaReactions: options.mediaReactions,
+      landscape: _landscape,
+      lively: options.lively,
+      reading: _reading,
+    );
     final departing = d.presence == FrogAmbientPresence.departing;
     if (!departing) _departFinished = false;
     final away = !d.visible || (departing && _departFinished);
     if (away != _away || gesture != d.gesture) {
-      if (away && !_away) {
-        _sampleToken++;
-        _mediaTimer?.cancel();
-        _mediaTimer = null;
-        _media = false;
-      }
       _away = away;
       gesture = d.gesture;
       performance++;
@@ -348,7 +432,7 @@ class FrogBoard extends ChangeNotifier {
         _startMedia();
       }
     });
-    if (!_away) _startMedia();
+    _startMedia();
   }
 
   /// Exact serial protects against a late painter callback from a prior dock.
@@ -357,37 +441,61 @@ class FrogBoard extends ChangeNotifier {
     if (gesture == FrogGesture.depart) {
       _departFinished = true;
       _away = true;
-      _sampleToken++;
-      _mediaTimer?.cancel();
-      _mediaTimer = null;
-      _media = false;
       _notify();
     }
   }
 
   /// A safe, explicit UI edge, never a subject, value, route string or title.
   void interaction(FrogPlace place, FrogCue cue) {
-    if (!visible ||
+    final dir = _director;
+    if (!_eligible ||
         dock?.place != place ||
         options.quiet ||
-        _occupied ||
-        (cue != FrogCue.calculatorOpened && cue != FrogCue.lessonOpened))
+        (!_movementAllowed && (!_speechAllowed || !options.speech)) ||
+        !cue.isUiReaction ||
+        dir == null ||
+        (cue.isGradeReaction && !options.gradeReactions))
       return;
-    final e = (place: place, cue: cue);
-    _schedule(e, ui: true);
+    if (!dir.eligible(cue)) {
+      // Return to the available foreground even when the utterance budget
+      // is exhausted. No silent queue and no interruption of a fresh reply.
+      if (_away || gesture == FrogGesture.depart) {
+        _away = false;
+        _departFinished = false;
+        _ambient.wake();
+        gesture = FrogGesture.idle;
+        performance++;
+        _notify();
+        _considerLife();
+      }
+      return;
+    }
+    _clearReaction();
+    _life?.cancel();
+    _life = null;
+    _away = false;
+    _departFinished = false;
+    _ambient.wake();
+    gesture = FrogGesture.idle;
+    performance++;
+    _notify();
+    _schedule((place: place, cue: cue), ui: true);
   }
 
   void _schedule(FrogEvent e, {bool ui = false}) {
     final dir = _director;
     if (!visible ||
-        gesture == FrogGesture.depart ||
-        gesture == FrogGesture.arrive ||
+        (!ui &&
+            (gesture == FrogGesture.depart || gesture == FrogGesture.arrive)) ||
         options.quiet ||
+        (!_movementAllowed && (!_speechAllowed || !options.speech)) ||
         dir == null ||
         _occupied ||
         !dir.eligible(e.cue) ||
-        (e.cue.isGradeReaction && !options.gradeReactions)) return;
+        (e.cue.isGradeReaction && !options.gradeReactions))
+      return;
     _dwell?.cancel();
+    _uiDwell = ui;
     final id = ++_ticket;
     bool live() =>
         visible &&
@@ -398,18 +506,34 @@ class FrogBoard extends ChangeNotifier {
         (!e.cue.isGradeReaction || options.gradeReactions);
     final delay = e.cue == FrogCue.waiting || e.cue == FrogCue.unavailable
         ? dir.timing.slowDwell
+        : ui
+        ? const Duration(milliseconds: 350)
         : dir.timing.dwell;
     _dwell = Timer(delay, () async {
       _dwell = null;
-      if (!live()) return;
+      if (!live()) {
+        _uiDwell = false;
+        return;
+      }
       final next = await dir.choose(e, live);
-      if (!live() || next == null) return;
+      if (!live() || next == null) {
+        if (id == _ticket) {
+          _uiDwell = false;
+          if (ui && _eligible) _considerLife();
+        }
+        return;
+      }
       _life?.cancel();
       _life = null;
+      _uiDwell = false;
       _occupied = true;
       _showing = e.cue;
-      line = next;
-      gesture = next.gesture;
+      line = _speechAllowed && options.speech ? next : null;
+      gesture = !_movementAllowed
+          ? FrogGesture.idle
+          : next.gesture == FrogGesture.read && !_reading
+          ? FrogGesture.ponder
+          : next.gesture;
       performance++;
       _notify();
       _armExpiry(id);
@@ -417,24 +541,26 @@ class FrogBoard extends ChangeNotifier {
         FrogGesture.happy,
         FrogGesture.sad,
         FrogGesture.surprised,
-        FrogGesture.happyHop
+        FrogGesture.happyHop,
       }.contains(gesture)) {
         _returnIdle = Timer(
-            Duration(
-                milliseconds: gesture == FrogGesture.happyHop ? 1850 : 1100),
-            () {
-          if (id == _ticket && visible) {
-            gesture = FrogGesture.idle;
-            performance++;
-            _notify();
-          }
-        });
+          Duration(milliseconds: gesture == FrogGesture.happyHop ? 1850 : 1100),
+          () {
+            if (id == _ticket && visible) {
+              gesture = FrogGesture.idle;
+              performance++;
+              _notify();
+            }
+          },
+        );
       }
     });
   }
 
   void _armExpiry(int id) {
-    if ((accessible && options.speech) || _director == null) return;
+    if ((accessible && options.speech && _speechAllowed && line != null) ||
+        _director == null)
+      return;
     _expire?.cancel();
     _expire = Timer(_director!.timing.visible, () {
       if (!_disposed && id == _ticket) _resume();
@@ -460,11 +586,13 @@ class FrogBoard extends ChangeNotifier {
     _life?.cancel();
     _life = null;
     _occupied = true;
-    gesture = const [
-      FrogGesture.salute,
-      FrogGesture.peek,
-      FrogGesture.happy
-    ][_hellos++ % 3];
+    gesture = !_movementAllowed
+        ? FrogGesture.idle
+        : const [
+            FrogGesture.salute,
+            FrogGesture.peek,
+            FrogGesture.happy,
+          ][_hellos++ % 3];
     performance++;
     _notify();
     final id = _ticket;
@@ -495,7 +623,9 @@ class FrogBoard extends ChangeNotifier {
     _resume();
     try {
       c.activate();
-    } catch (_) {/* The diary remains usable. */}
+    } catch (_) {
+      /* The diary remains usable. */
+    }
   }
 
   @override

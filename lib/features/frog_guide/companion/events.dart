@@ -1,8 +1,17 @@
 /// Closed, coarse event vocabulary. No arbitrary payload, IDs, numeric marks,
 /// error strings, credentials, names, subjects or dates leave the UI adapter.
-enum FrogPlace { schedule, grades, homework, calendar, reader }
+enum FrogPlace {
+  schedule,
+  grades,
+  homework,
+  calendar,
+  reader,
+  events,
+  school,
+  profile,
+}
 
-enum FrogSurface { diary, calendar, reader }
+enum FrogSurface { diary, calendar, reader, mark }
 
 enum FrogCue {
   timetable,
@@ -23,6 +32,15 @@ enum FrogCue {
   gradeWarm,
   gradeSteady,
   gradeSupport,
+  gradeDetailJoy,
+  gradeDetailWarm,
+  gradeDetailSteady,
+  gradeDetailSupport,
+  tabOpened,
+  dayBrowsed,
+  homeworkChecked,
+  readerPageTurned,
+  readerCatalogOpened,
   lessonOpened,
   calculatorOpened,
   readerOpened,
@@ -41,7 +59,27 @@ extension FrogCuePolicy on FrogCue {
         FrogCue.gradeWarm ||
         FrogCue.gradeSteady ||
         FrogCue.gradeSupport ||
+        FrogCue.gradeDetailJoy ||
+        FrogCue.gradeDetailWarm ||
+        FrogCue.gradeDetailSteady ||
+        FrogCue.gradeDetailSupport ||
         FrogCue.gradeListGrew =>
+          true,
+        _ => false,
+      };
+
+  bool get isUiReaction => switch (this) {
+        FrogCue.gradeDetailJoy ||
+        FrogCue.gradeDetailWarm ||
+        FrogCue.gradeDetailSteady ||
+        FrogCue.gradeDetailSupport ||
+        FrogCue.tabOpened ||
+        FrogCue.dayBrowsed ||
+        FrogCue.homeworkChecked ||
+        FrogCue.readerPageTurned ||
+        FrogCue.readerCatalogOpened ||
+        FrogCue.calculatorOpened ||
+        FrogCue.lessonOpened =>
           true,
         _ => false,
       };

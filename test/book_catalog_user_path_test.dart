@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:meshup_app/features/frog_guide/companion/lane.dart';
+import 'package:meshup_app/features/frog_guide/companion/events.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -142,7 +144,7 @@ void main() {
     await t.enterText(search, 'чехов хамелеон');
     await land();
     t.testTextInput.hide();
-    expect(find.text('Найдено: 1'), findsOneWidget);
+    expect(find.text('Результаты · 1'), findsOneWidget);
     final card = find
         .text('Хамелеон')
         .last; // Caption on the same visible card as its cover.
@@ -156,7 +158,7 @@ void main() {
     }
     await tapVisible(card);
     expect(find.text('К списку книг'), findsOneWidget);
-    expect(find.text('Уже офлайн'), findsOneWidget);
+    expect(find.text('Готово к чтению офлайн'), findsOneWidget);
 
     final preview = find.text('Временное чтение · не сохранено на полку');
     final literaryText = find.byWidgetPredicate((w) =>
@@ -216,12 +218,11 @@ void main() {
     expect(find.byType(CatalogLibraryBody), findsOneWidget);
 
     await assetAction(find.widgetWithText(OutlinedButton, 'На мою полку'),
-        find.text('Уже на полке'));
+        find.text('На вашей полке'));
     ReaderShelf storedShelf() => ReaderShelf.decode(disk[owner]);
     expect(storedShelf().books, hasLength(1));
     expect(storedShelf().books.single.catalogEditionId, 'khameleon-5321506');
-    final already = find.widgetWithText(OutlinedButton, 'Уже на полке');
-    expect(t.widget<OutlinedButton>(already).onPressed, isNull);
+    expect(find.widgetWithText(OutlinedButton, 'На мою полку'), findsNothing);
     expect(storedShelf().books.single.bookmarks, isEmpty);
     expect(storedShelf().books.single.ordinal, 1);
     expect(storedShelf().lastReadIndex, isNull);
@@ -249,6 +250,11 @@ void main() {
     expect(preview, findsNothing);
     expect(literaryText, findsOneWidget);
     await tapVisible(find.byTooltip('Следующая страница'));
+    final readingRail = t
+        .widgetList<FrogRoamingBody>(find.byType(FrogRoamingBody))
+        .singleWhere((w) => w.reading);
+    expect(readingRail.uiCue, FrogCue.readerPageTurned);
+    expect(readingRail.uiPulse, 1);
     await tapVisible(find.byTooltip('Закладка'));
     final saved = storedShelf().books.single;
     expect(saved.ordinal, 2);

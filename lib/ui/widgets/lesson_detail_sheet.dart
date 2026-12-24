@@ -1,4 +1,5 @@
 import '../../features/frog_guide/target.dart';
+import '../../features/frog_guide/companion/events.dart';
 import '../studio/studio_host.dart';
 import '../studio/studio_block.dart';
 import '../../core/models/interaction_style.dart';
@@ -290,7 +291,7 @@ class _LessonDetailSheetState extends State<LessonDetailSheet> {
                         settings: settings,
                         size: 42,
                         onTap: () =>
-                            showMarkDetailSheet(context, widget.ctrl, m),
+                            showMarkDetailSheet(context, widget.ctrl, m, origin: FrogPlace.schedule),
                       ),
                     )
                     .toList(),

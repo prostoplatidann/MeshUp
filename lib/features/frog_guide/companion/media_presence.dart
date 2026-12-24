@@ -19,3 +19,61 @@ Future<bool?> readFrogMediaActive() async {
     return null;
   }
 }
+
+enum FrogMediaStatus {
+  active,
+  inactive,
+  unavailable,
+  notResumed,
+  notFocused,
+  hostUnavailable,
+  serviceUnavailable,
+  partial,
+}
+
+class FrogMediaDiagnostic {
+  const FrogMediaDiagnostic(
+    this.active,
+    this.streamActive,
+    this.mediaActive,
+    this.status,
+  );
+  final bool? active, streamActive, mediaActive;
+  final FrogMediaStatus status;
+}
+
+/// Explicit settings diagnostic only. No metadata, arbitrary strings or logs.
+Future<FrogMediaDiagnostic> readFrogMediaDiagnostic() async {
+  const unknown = FrogMediaDiagnostic(
+    null,
+    null,
+    null,
+    FrogMediaStatus.unavailable,
+  );
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return unknown;
+  try {
+    final raw = await _channel.invokeMethod<Object?>('readDiagnostic');
+    if (raw is! Map) return unknown;
+    bool? flag(String key) => raw[key] is bool ? raw[key] as bool : null;
+    final status = switch (raw['reason']) {
+      'active' => FrogMediaStatus.active,
+      'inactive' => FrogMediaStatus.inactive,
+      'not_resumed' => FrogMediaStatus.notResumed,
+      'not_focused' => FrogMediaStatus.notFocused,
+      'host_unavailable' => FrogMediaStatus.hostUnavailable,
+      'service_unavailable' => FrogMediaStatus.serviceUnavailable,
+      'partial' => FrogMediaStatus.partial,
+      _ => FrogMediaStatus.unavailable,
+    };
+    return FrogMediaDiagnostic(
+      flag('active'),
+      flag('streamActive'),
+      flag('mediaActive'),
+      status,
+    );
+  } on MissingPluginException {
+    return unknown;
+  } on PlatformException {
+    return unknown;
+  }
+}

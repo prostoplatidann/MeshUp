@@ -17,11 +17,10 @@ import 'package:meshup_app/state/app_controller.dart';
 
 import 'book_catalog_http_test.dart' as http_fixture;
 
-const _editionId = 'lion-5641650';
-const _title = 'Лев и собачка';
-const _sourceTitle = 'Лев и собачка (Толстой)';
-const _sha = '282d65a728746ca3c176355d1e10fc66c3a7d6dd542394df01afe1ad8f48c134';
-const _firstLine = 'В Лондоне показывали диких зверей';
+const _editionId = 'swan-5773581';
+const _title = 'Лебедь, щука и рак';
+const _sha = 'ee3952d8b9a45a52e2fdbadf1a0a0a58e4249c1241dd71045e76a79df38cfb69';
+const _firstLine = 'Когда в товарищах согласья нет';
 
 class _Controller extends AppController {
   @override
@@ -55,26 +54,9 @@ class _Transport {
   http_fixture.FakeResponse response(Uri uri) {
     urls.add(uri);
     expect(uri.scheme, 'https');
-    expect(uri.host, 'ru.wikisource.org');
-    expect(uri.path, '/w/api.php');
-    final query = uri.queryParameters;
-    if (query['action'] == 'query') {
-      expect(query['srsearch'], _title);
-      return http_fixture.FakeResponse(utf8.encode(jsonEncode({
-        'query': {
-          'search': [
-            {'ns': 0, 'pageid': 123, 'title': _sourceTitle}
-          ]
-        }
-      })));
-    }
-    expect(query['action'], 'parse');
-    expect(query['oldid'], '5641650');
-    final html =
-        '<div class="indent">${text.split('\n\n').map((p) => '<p>${const HtmlEscape().convert(p)}</p>').join()}</div>';
-    return http_fixture.FakeResponse(utf8.encode(jsonEncode({
-      'parse': {'revid': 5641650, 'title': _sourceTitle, 'text': html}
-    })));
+    expect(uri.host, 'raw.githubusercontent.com');
+    expect(uri, WikisourceClient.canonicalUri(_editionId));
+    return http_fixture.FakeResponse(utf8.encode(text), type: 'text/plain');
   }
 }
 
@@ -98,18 +80,10 @@ class _GateWiki extends WikisourceClient {
   final extracted = Completer<void>();
   final release = Completer<void>();
   @override
-  Future<Uint8List> editionText(
-      {required int revision,
-      required String expectedTitle,
-      required String block,
-      required int blockIndex,
-      required bool verse}) async {
-    final bytes = await super.editionText(
-        revision: revision,
-        expectedTitle: expectedTitle,
-        block: block,
-        blockIndex: blockIndex,
-        verse: verse);
+  Future<Uint8List> canonicalText(
+      {required String editionId, required int expectedSize}) async {
+    final bytes = await super
+        .canonicalText(editionId: editionId, expectedSize: expectedSize);
     expect(sha256.convert(bytes).toString(), _sha);
     if (!extracted.isCompleted) extracted.complete();
     if (hold) await release.future;
@@ -138,44 +112,22 @@ Future<void> _waitReal(WidgetTester tester, Future<void> Function() action,
 }
 
 Future<void> _searchAndChoose(WidgetTester tester, _Transport transport) async {
-  final online = find.text('Искать онлайн в Викитеке');
-  await tester.ensureVisible(online);
-  await tester.tap(online);
-  await _settleUI(tester);
-  final input = find.byKey(const ValueKey('wiki_query'));
+  final input = find.byKey(const ValueKey('catalog_search'));
   await tester.ensureVisible(input);
   await tester.enterText(input, _title);
   await _settleUI(tester);
   expect(transport.urls, isEmpty);
   FocusManager.instance.primaryFocus?.unfocus();
   await _settleUI(tester);
-  final submit = find.byKey(const ValueKey('wiki_submit'));
-  await tester.ensureVisible(submit);
-  final tile = find.widgetWithText(ListTile, _title);
-  await _waitReal(tester, () => tester.tap(submit), () {
-    return transport.urls.length == 1 &&
-        submit.evaluate().length == 1 &&
-        tester.widget<FilledButton>(submit).onPressed != null;
-  });
-  await _settleUI(tester);
-  expect(transport.urls.length, 1);
-  // Search results are lazily built under the catalog scroll view.
+  final tile = find.byKey(const ValueKey('edition_swan-5773581'));
   final scroll = find
       .descendant(
           of: find.byType(CustomScrollView), matching: find.byType(Scrollable))
       .first;
-  for (var i = 0; i < 8 && tile.evaluate().isEmpty; i++) {
-    if (scroll.evaluate().isEmpty) break;
-    await tester.drag(scroll, const Offset(0, -180));
-    await _settleUI(tester);
-  }
-  expect(tile, findsOneWidget,
-      reason:
-          'Catalog screen: ${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data ?? t.textSpan?.toPlainText()).toList()}');
-  await tester.ensureVisible(tile);
+  await tester.scrollUntilVisible(tile, 160, scrollable: scroll);
   await tester.tap(tile);
   await _settleUI(tester);
-  expect(transport.urls.length, 1);
+  expect(transport.urls, isEmpty);
 }
 
 void main() {
@@ -189,9 +141,9 @@ void main() {
   late List<MethodCall> calls;
   String? persisted;
   setUp(() {
-    fixture = File('test/fixtures/online_lion.txt').readAsBytesSync();
+    fixture = File('book_library/v1/swan-5773581.txt').readAsBytesSync();
     original = utf8.decode(fixture);
-    expect(fixture.length, 3299);
+    expect(fixture.length, 751);
     expect(sha256.convert(fixture).toString(), _sha);
     final edition = BookCatalog.approvedOnline.editions
         .singleWhere((e) => e.id == _editionId);
@@ -216,7 +168,7 @@ void main() {
   });
 
   testWidgets(
-      'Real online search and pinned revision load saves exactly the verified book; recreate offline, read and bookmark with no network',
+      'Real local search and pinned tag download saves exact verified book; recreate offline, read and bookmark without network',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -231,8 +183,7 @@ void main() {
     await tester.ensureVisible(save);
     await _waitReal(tester, () => tester.tap(save), () => persisted != null);
     await _settleUI(tester);
-    expect(transport.urls.map((u) => u.queryParameters['action']),
-        ['query', 'parse']);
+    expect(transport.urls, [WikisourceClient.canonicalUri(_editionId)]);
     expect(calls.map((x) => x.method), ['load', 'save']);
     final saved = ReaderShelf.decode(persisted);
     expect(saved.lastReadIndex, isNull);
@@ -276,7 +227,7 @@ void main() {
     await _settleUI(tester);
     expect(ReaderShelf.decode(persisted).books.single.bookmarks, {'0:0'});
     expect(offlineCalls, 0);
-    expect(transport.urls.length, 2);
+    expect(transport.urls.length, 1);
     final owners = calls
         .where((c) => c.method == 'load')
         .map((c) => c.arguments['owner'])
@@ -290,12 +241,7 @@ void main() {
         true);
   });
 
-  for (final scenario in [
-    ('background', true),
-    ('background', false),
-    ('lock', true),
-    ('lock', false)
-  ]) {
+  for (final scenario in [('background', true), ('lock', true)]) {
     final (interruption, saveOnly) = scenario;
     testWidgets(
         'Completed public text for ${saveOnly ? 'save' : 'preview'} after $interruption and quick return never saves stale book or opens route',
@@ -308,12 +254,11 @@ void main() {
           MaterialApp(home: LocalReaderLibrary(ctrl: ctrl, wikiClient: wiki)));
       await _settleUI(tester);
       await _searchAndChoose(tester, transport);
-      final action =
-          find.text(saveOnly ? 'Скачать на мою полку' : 'Скачать и читать');
+      final action = find.text('Скачать на мою полку');
       await tester.ensureVisible(action);
       await _waitReal(
           tester, () => tester.tap(action), () => wiki.extracted.isCompleted);
-      expect(transport.urls.length, 2);
+      expect(transport.urls.length, 1);
       expect(persisted, isNull);
       if (interruption == 'background') {
         tester.binding

@@ -5,25 +5,30 @@ import 'package:meshup_app/features/frog_guide/companion/ambient_policy.dart';
 import 'package:meshup_app/features/frog_guide/companion/events.dart';
 
 void main() {
-  test('safe perch change forgets sensor pose but preserves the quiet deadline',
-      () {
-    var at = Duration.zero;
-    final p = FrogAmbientPolicy(now: () => at, random: Random(42));
-    final initial = p.update(place: FrogPlace.reader);
-    var d = p.update(
-        place: FrogPlace.reader, mediaActive: true, mediaReactions: true);
-    at += d.nextCheck;
-    d = p.update(
-        place: FrogPlace.reader, mediaActive: true, mediaReactions: true);
-    expect(d.gesture, FrogGesture.music);
-    p.forgetEnvironment();
-    d = p.update(place: FrogPlace.schedule, landscape: true);
-    expect(d.gesture, FrogGesture.idle);
-    expect(d.nextCheck, initial.nextCheck - at);
-    at += const Duration(seconds: 1);
-    expect(p.update(place: FrogPlace.schedule, landscape: true).gesture,
-        FrogGesture.idle);
-  });
+  test(
+    'safe perch change forgets sensor pose but preserves the quiet deadline',
+    () {
+      var at = Duration.zero;
+      final p = FrogAmbientPolicy(now: () => at, random: Random(42));
+      final initial = p.update(place: FrogPlace.reader);
+      var d = p.update(
+        place: FrogPlace.reader,
+        mediaActive: true,
+        mediaReactions: true,
+      );
+
+      expect(d.gesture, FrogGesture.music);
+      p.forgetEnvironment();
+      d = p.update(place: FrogPlace.schedule, landscape: true);
+      expect(d.gesture, FrogGesture.idle);
+      expect(d.nextCheck, initial.nextCheck - at);
+      at += const Duration(seconds: 1);
+      expect(
+        p.update(place: FrogPlace.schedule, landscape: true).gesture,
+        FrogGesture.idle,
+      );
+    },
+  );
   test(
     'quiet autonomous poses change only on bounded deadlines, not navigation',
     () {
@@ -32,18 +37,36 @@ void main() {
       final first = p.update(place: FrogPlace.schedule);
       expect(first.gesture, FrogGesture.idle);
       expect(first.presence, FrogAmbientPresence.present);
-      expect(first.nextCheck.inSeconds, inInclusiveRange(8, 15));
+      expect(first.nextCheck.inSeconds, inInclusiveRange(8, 18));
       at += const Duration(seconds: 5);
       final moved = p.update(place: FrogPlace.homework, lively: false);
       expect(moved.gesture, first.gesture);
       expect(moved.nextCheck, first.nextCheck - const Duration(seconds: 5));
       at += moved.nextCheck;
       final quiet = p.update(place: FrogPlace.reader, lively: false);
-      expect(quiet.gesture, anyOf(FrogGesture.read, FrogGesture.rest));
+      expect(quiet.gesture, FrogGesture.rest);
       expect(quiet.nextCheck.inSeconds, greaterThan(60));
       expect(p.update(place: FrogPlace.schedule).gesture, quiet.gesture);
     },
   );
+  test('lively hops every 8–18 seconds, with a short settled interval', () {
+    var at = Duration.zero;
+    final p = FrogAmbientPolicy(now: () => at, random: Random(11));
+    var d = p.update(place: FrogPlace.homework);
+    at += d.nextCheck;
+    d = p.update(place: FrogPlace.homework);
+    expect(d.gesture, FrogGesture.hop);
+    for (var i = 0; i < 5; i++) {
+      final last = at;
+      at += d.nextCheck;
+      d = p.update(place: FrogPlace.homework);
+      expect(d.gesture, anyOf(FrogGesture.idle, FrogGesture.rest));
+      at += d.nextCheck;
+      d = p.update(place: FrogPlace.homework);
+      expect(d.gesture, FrogGesture.hop);
+      expect((at - last).inSeconds, inInclusiveRange(8, 18));
+    }
+  });
   test('lively flag changes cadence, not initial pose or speech budgets', () {
     final lively = FrogAmbientPolicy(
       now: () => Duration.zero,
@@ -63,7 +86,7 @@ void main() {
       final p = FrogAmbientPolicy(now: () => at, random: Random(8));
       var decision = p.update(place: FrogPlace.schedule);
       for (var i = 0;
-          i < 10 && decision.presence == FrogAmbientPresence.present;
+          i < 60 && decision.presence == FrogAmbientPresence.present;
           i++) {
         expect(decision.nextCheck, greaterThan(Duration.zero));
         at += decision.nextCheck;
@@ -111,7 +134,7 @@ void main() {
     expect(read(true).gesture, isNot(FrogGesture.surprised));
     final quick = read(false);
     expect(quick.gesture, isNot(FrogGesture.stretch));
-    expect(quick.nextCheck.inSeconds, greaterThan(30));
+    expect(quick.nextCheck.inSeconds, greaterThanOrEqualTo(2));
   });
   test('late rotation and pause never play an offscreen orientation event', () {
     var at = Duration.zero;
@@ -122,7 +145,7 @@ void main() {
     at += const Duration(seconds: 8);
     expect(
       p.update(place: FrogPlace.schedule, landscape: true).gesture,
-      anyOf(FrogGesture.idle, FrogGesture.rest, FrogGesture.read),
+      anyOf(FrogGesture.idle, FrogGesture.rest, FrogGesture.hop),
     );
     p.pause();
     at += const Duration(hours: 1);
@@ -132,7 +155,7 @@ void main() {
     );
   });
   test(
-    'media pose requires opt-in and actual active signal; stops immediately',
+    'media is a current opt-in level and restores after wake; no random music',
     () {
       var at = Duration.zero;
       final p = FrogAmbientPolicy(now: () => at, random: Random(7));
@@ -142,40 +165,33 @@ void main() {
             mediaReactions: enabled,
           );
       expect(read(true, false).gesture, FrogGesture.idle);
-      final onset = read(true, true);
-      expect(onset.gesture, FrogGesture.idle);
-      expect(onset.nextCheck, const Duration(milliseconds: 850));
-      at += onset.nextCheck;
-      final playing = read(true, true);
-      expect(playing.gesture, FrogGesture.music);
-      expect(playing.nextCheck, const Duration(seconds: 16));
-      at += const Duration(seconds: 2);
+      expect(read(true, true).gesture, FrogGesture.music);
+      at += const Duration(minutes: 10);
+      expect(read(true, true).gesture, FrogGesture.music);
+      p.wake();
+      expect(read(true, true).gesture, FrogGesture.music);
       expect(read(false, true).gesture, isNot(FrogGesture.music));
-      expect(read(true, true).gesture, isNot(FrogGesture.music));
       expect(read(true, false).gesture, isNot(FrogGesture.music));
     },
   );
   test(
-    'continuously active media is one finite pose, never a repeated loop',
+    'only actual book content permits reading, never random on other tabs',
     () {
       var at = Duration.zero;
       final p = FrogAmbientPolicy(now: () => at, random: Random(9));
-      FrogAmbientDecision read() => p.update(
-            place: FrogPlace.reader,
-            mediaActive: true,
-            mediaReactions: true,
-          );
-      final first = read();
-      at += first.nextCheck;
-      final music = read();
-      expect(music.gesture, FrogGesture.music);
-      at += music.nextCheck;
-      final after = read();
-      expect(after.gesture, isNot(FrogGesture.music));
-      for (var i = 0; i < 8; i++) {
-        final current = read();
-        expect(current.gesture, isNot(FrogGesture.music));
-        at += current.nextCheck;
+      expect(
+        p.update(place: FrogPlace.reader, reading: true).gesture,
+        FrogGesture.read,
+      );
+      expect(
+        p.update(place: FrogPlace.reader, reading: false).gesture,
+        isNot(FrogGesture.read),
+      );
+      for (var i = 0; i < 60; i++) {
+        final d = p.update(place: FrogPlace.schedule, reading: true);
+        expect(d.gesture, isNot(FrogGesture.read));
+        expect(d.gesture, isNot(FrogGesture.music));
+        at += d.nextCheck;
       }
     },
   );

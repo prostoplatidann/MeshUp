@@ -66,6 +66,8 @@ class FrogDirector {
   final Duration Function() _now;
   final Random _random;
   final _shown = <Duration>[];
+  final _uiShown = <Duration>[];
+  final _tabShown = <Duration>[];
   final _interrupts = <void Function()>{};
   void watch(void Function() stop) => _interrupts.add(stop);
   void unwatch(void Function() stop) => _interrupts.remove(stop);
@@ -96,6 +98,20 @@ class FrogDirector {
   bool eligible(FrogCue cue) {
     final at = _now(), last = _lastCue[cue];
     _shown.removeWhere((s) => at - s >= timing.window);
+    _uiShown.removeWhere((s) => at - s >= timing.window);
+    _tabShown.removeWhere((s) => at - s >= timing.window);
+    if (cue == FrogCue.tabOpened) {
+      return (_hushedUntil == null || at >= _hushedUntil!) &&
+          _tabShown.length < 2 &&
+          (last == null || at - last >= const Duration(minutes: 2));
+    }
+    if (cue.isUiReaction) {
+      return (_hushedUntil == null || at >= _hushedUntil!) &&
+          _uiShown.length < 5 &&
+          (_uiShown.isEmpty ||
+              at - _uiShown.last >= const Duration(seconds: 16)) &&
+          (last == null || at - last >= const Duration(seconds: 40));
+    }
     return (_hushedUntil == null || at >= _hushedUntil!) &&
         _shown.length < timing.limit &&
         (_shown.isEmpty || at - _shown.last >= timing.gap) &&
@@ -128,9 +144,15 @@ class FrogDirector {
           (_cursor[event.cue] ?? _random.nextInt(lines.length)) % lines.length;
       _cursor[event.cue] = (i + 1) % lines.length;
       final at = _now();
-      _shown.add(at);
+      if (event.cue == FrogCue.tabOpened) {
+        _tabShown.add(at);
+      } else if (event.cue.isUiReaction) {
+        _uiShown.add(at);
+      } else {
+        _shown.add(at);
+      }
       _lastCue[event.cue] = at;
-      if (event.cue.isGradeReaction) _lastGrade = at;
+      if (event.cue.isGradeReaction && !event.cue.isUiReaction) _lastGrade = at;
       return lines[i];
     }
     return null;

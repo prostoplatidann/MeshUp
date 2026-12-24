@@ -27,20 +27,17 @@ class FrogAmbientPolicy {
   final Duration Function() _now;
   final Random _random;
   static const _turnDebounce = Duration(milliseconds: 600);
-  static const _mediaDebounce = Duration(milliseconds: 850);
   static const _ephemeralExpiry = Duration(seconds: 3);
   static const _expressiveGap = Duration(seconds: 90);
   static const _sameSpecial = Duration(minutes: 3);
   static const _turnPose = Duration(milliseconds: 1400);
-  static const _musicPose = Duration(seconds: 16);
   static const _transit = Duration(milliseconds: 900);
   FrogAmbientPresence _presence = FrogAmbientPresence.present;
   FrogGesture _gesture = FrogGesture.idle;
   Duration? _lastAt, _deadline, _leaveAt, _quietBeforeSpecial;
   bool? _landscape, _stableLandscape;
-  bool _media = false;
-  Duration? _pendingTurn, _pendingMedia;
-  Duration? _lastTurn, _lastMedia, _lastExpressive;
+  Duration? _pendingTurn;
+  Duration? _lastTurn, _lastExpressive;
   bool _special = false;
 
   static Duration Function() _monotonic() {
@@ -59,8 +56,7 @@ class FrogAmbientPolicy {
     _gesture = FrogGesture.idle;
     _lastAt = _deadline = _leaveAt = _quietBeforeSpecial = null;
     _landscape = _stableLandscape = null;
-    _media = false;
-    _pendingTurn = _pendingMedia = null;
+    _pendingTurn = null;
     _special = false;
   }
 
@@ -71,9 +67,10 @@ class FrogAmbientPolicy {
   /// use pause() instead.
   void forgetEnvironment() {
     _landscape = _stableLandscape = null;
-    _media = false;
-    _pendingTurn = _pendingMedia = null;
-    if (_special) {
+    _pendingTurn = null;
+    if (_special ||
+        _gesture == FrogGesture.music ||
+        _gesture == FrogGesture.read) {
       _special = false;
       _gesture = FrogGesture.idle;
       _deadline = _quietBeforeSpecial ?? _deadline;
@@ -92,7 +89,7 @@ class FrogAmbientPolicy {
   void _start(Duration at, bool landscape, bool lively) {
     _presence = FrogAmbientPresence.present;
     _gesture = FrogGesture.idle;
-    _deadline = at + (lively ? _seconds(8, 7) : _seconds(90, 60));
+    _deadline = at + (lively ? _seconds(8, 10) : _seconds(90, 60));
     _leaveAt = at + _seconds(240, 120);
     _landscape =
         _stableLandscape = landscape; // first measurement is never a rotation
@@ -100,15 +97,30 @@ class FrogAmbientPolicy {
     _quietBeforeSpecial = null;
   }
 
-  void _quietActivity(Duration at, FrogPlace place, bool lively) {
+  void _quietActivity(Duration at, bool reading, bool lively) {
     final poses = <FrogGesture>[
       FrogGesture.idle,
       FrogGesture.rest,
-      FrogGesture.read,
-      if (place == FrogPlace.reader) FrogGesture.read,
+      if (lively) FrogGesture.hop,
+      if (reading) FrogGesture.read,
     ]..removeWhere((g) => g == _gesture);
-    _gesture = poses[_random.nextInt(poses.length)];
-    _deadline = at + (lively ? _seconds(40, 35) : _seconds(150, 90));
+    _gesture = lively && _gesture != FrogGesture.hop
+        ? FrogGesture.hop
+        : poses[_random.nextInt(poses.length)];
+    _deadline = at +
+        (lively
+            ? (_gesture == FrogGesture.hop ? _seconds(2, 3) : _seconds(6, 7))
+            : _seconds(150, 90));
+    _special = false;
+    _quietBeforeSpecial = null;
+  }
+
+  /// Explicit UI action wakes the pet; sensor state is recomputed by update.
+  void wake() {
+    _presence = FrogAmbientPresence.present;
+    _gesture = FrogGesture.idle;
+    _deadline = null;
+    _pendingTurn = null;
     _special = false;
     _quietBeforeSpecial = null;
   }
@@ -120,7 +132,7 @@ class FrogAmbientPolicy {
     _deadline = at + duration;
     _lastExpressive = at;
     // At most one event wins; an older pending event is not played later.
-    _pendingTurn = _pendingMedia = null;
+    _pendingTurn = null;
   }
 
   FrogAmbientDecision update({
@@ -129,6 +141,7 @@ class FrogAmbientPolicy {
     bool mediaReactions = false,
     bool landscape = false,
     bool lively = true,
+    bool reading = false,
   }) {
     final at = _now(), previousAt = _lastAt;
     if (previousAt != null && at < previousAt) {
@@ -153,26 +166,45 @@ class FrogAmbientPolicy {
       }
     }
     final permittedMedia = mediaReactions && mediaActive;
-    if (permittedMedia != _media) {
-      _media = permittedMedia;
-      _pendingMedia = permittedMedia &&
-              _canExpress(at) &&
-              _cooled(at, _lastMedia, _sameSpecial)
-          ? at + _mediaDebounce
-          : null;
+    final realReading = reading && place == FrogPlace.reader;
+    // A current, foreground playback level wins ambient activity, including
+    // absence. It cannot be consumed by a cooldown or a short reaction.
+    if (permittedMedia) {
+      if (_gesture != FrogGesture.music) _quietBeforeSpecial = _deadline;
+      _presence = FrogAmbientPresence.present;
+      _gesture = FrogGesture.music;
+      _special = false;
+      _pendingTurn = null;
+      _stableLandscape = landscape;
+      _deadline = at + const Duration(seconds: 4);
+      return const FrogAmbientDecision(
+        FrogAmbientPresence.present,
+        FrogGesture.music,
+        Duration(seconds: 4),
+      );
     }
-    // Stop the music pose upon disabled/ended activity without an exit show.
-    if (!_media && _gesture == FrogGesture.music) {
-      _quietActivity(at, place, lively);
+    if (realReading) {
+      if (_gesture != FrogGesture.read) _quietBeforeSpecial = _deadline;
+      _presence = FrogAmbientPresence.present;
+      _gesture = FrogGesture.read;
+      _special = false;
+      _pendingTurn = null;
+      _stableLandscape = landscape;
+      _deadline = at + const Duration(seconds: 4);
+      return const FrogAmbientDecision(
+        FrogAmbientPresence.present,
+        FrogGesture.read,
+        Duration(seconds: 4),
+      );
     }
-
-    final pendingTurn = _pendingTurn, pendingMedia = _pendingMedia;
+    if (_gesture == FrogGesture.music ||
+        (_gesture == FrogGesture.read && !realReading)) {
+      _start(at, landscape, lively);
+    }
+    final pendingTurn = _pendingTurn;
     if (pendingTurn != null && at - pendingTurn > _ephemeralExpiry) {
       _pendingTurn = null;
       _stableLandscape = landscape;
-    }
-    if (pendingMedia != null && at - pendingMedia > _ephemeralExpiry) {
-      _pendingMedia = null;
     }
 
     final deadline = _deadline!;
@@ -195,9 +227,9 @@ class FrogAmbientPolicy {
         }
       case FrogAmbientPresence.present:
         if (_special && at >= deadline) {
-          _quietActivity(at, place, lively);
+          _quietActivity(at, realReading, lively);
         } else if (!_special) {
-          final turn = _pendingTurn, media = _pendingMedia;
+          final turn = _pendingTurn;
           if (turn != null &&
               at >= turn &&
               _canExpress(at) &&
@@ -210,27 +242,20 @@ class FrogAmbientPolicy {
               landscape ? FrogGesture.surprised : FrogGesture.stretch,
               _turnPose,
             );
-          } else if (media != null &&
-              at >= media &&
-              _media &&
-              _canExpress(at) &&
-              _cooled(at, _lastMedia, _sameSpecial)) {
-            _lastMedia = at;
-            _playSpecial(at, FrogGesture.music, _musicPose);
           } else if (at >= _leaveAt!) {
             _presence = FrogAmbientPresence.departing;
             _gesture = FrogGesture.depart;
             _deadline = at + _transit;
-            _pendingTurn = _pendingMedia = null;
+            _pendingTurn = null;
           } else if (at >= deadline) {
-            _quietActivity(at, place, lively);
+            _quietActivity(at, realReading, lively);
           }
         }
     }
 
     var due = _deadline!;
     if (_presence == FrogAmbientPresence.present && !_special) {
-      for (final time in [_leaveAt, _pendingTurn, _pendingMedia]) {
+      for (final time in [_leaveAt, _pendingTurn]) {
         if (time != null && time < due) due = time;
       }
     }

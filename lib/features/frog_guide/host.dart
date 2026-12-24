@@ -62,7 +62,9 @@ class _FrogHostState extends State<FrogHost> with WidgetsBindingObserver {
       foreground &&
       !keyboardOpen &&
       widget.companionEnabled &&
-      widget.routes.companionSurface == surface &&
+      (widget.routes.companionSurface == surface ||
+          (surface == FrogSurface.reader &&
+              widget.routes.companionSurface == FrogSurface.diary)) &&
       !guide.busy;
   void guideChanged() {
     if (guide.busy) {

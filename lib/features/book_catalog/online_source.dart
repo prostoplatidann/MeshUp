@@ -19,7 +19,7 @@ class WikisourceClient {
   static HttpClient _defaultClient() =>
       HttpClient()..findProxy = HttpClient.findProxyFromEnvironment;
   static const host = 'ru.wikisource.org';
-  static const timeout = Duration(seconds: 18);
+  static const timeout = Duration(seconds: 25);
   HttpClient? _active;
   int _epoch = 0;
 
@@ -29,64 +29,116 @@ class WikisourceClient {
     _active = null;
   }
 
-  Future<Map<String, dynamic>> _get(
-      Map<String, String> parameters, int cap) async {
+  static const repositoryHost = 'raw.githubusercontent.com';
+  static const libraryTag = 'v1.11.1-beta.6';
+
+  /// Fixed project-owned, versioned edition. The catalogue pins every byte
+  /// using SHA-256 independently of GitHub. No search terms or student IDs.
+  static Uri canonicalUri(String id) {
+    if (!RegExp(r'^[a-z0-9._-]{1,120}$').hasMatch(id)) {
+      throw const WikiFailure('Некорректный номер издания.');
+    }
+    return Uri.https(repositoryHost,
+        '/prostoplatidann/MeshUp/refs/tags/$libraryTag/book_library/v1/$id.txt');
+  }
+
+  Future<Uint8List> _bytes(Uri uri, int cap,
+      {required bool jsonResponse}) async {
     cancel();
     final generation = _epoch;
     final client = _createClient()
-      ..connectionTimeout = const Duration(seconds: 7);
-    client.autoUncompress = false;
+      ..connectionTimeout = const Duration(seconds: 9);
+    // Bound the *decoded* body: a gzip response must not break valid access,
+    // nor may it inflate beyond the cap. No custom CA or unsafe redirect.
+    client.autoUncompress = true;
     _active = client;
-    final uri = Uri.https(host, '/w/api.php', {
-      'format': 'json',
-      'formatversion': '2',
-      ...parameters,
-    });
+    final service = jsonResponse ? 'Викитека' : 'GitHub';
     try {
       return await (() async {
         final request = await client.getUrl(uri);
         request.followRedirects = false;
-        request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-        request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+        request.headers.set(
+            HttpHeaders.acceptHeader,
+            jsonResponse
+                ? 'application/json'
+                : 'text/plain, application/octet-stream');
+        request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip, identity');
         request.headers.set(HttpHeaders.userAgentHeader,
-            'MeshUpReader/1.0 (+https://github.com/prostoplatidann/MeshUp)');
+            'MeshUpReader/1.1 (+https://github.com/prostoplatidann/MeshUp)');
         final response = await request.close();
-        if (response.statusCode == 429 || response.statusCode == 503) {
-          throw const WikiFailure('Сервис занят. Повторите позже.');
+        final status = response.statusCode;
+        if (status == 429 || status == 503)
+          throw WikiFailure(
+              '$service временно перегружен (HTTP $status). Попробуйте позже.');
+        if (status == 404 && !jsonResponse)
+          throw const WikiFailure(
+              'Издание ещё не доступно для этой версии МЭШапа (HTTP 404).');
+        if (status != 200 || response.redirects.isNotEmpty)
+          throw WikiFailure(
+              '$service не выдал файл или каталог (HTTP $status).');
+        final type = response.headers.contentType?.mimeType;
+        if (jsonResponse
+            ? type != 'application/json'
+            : !const {'text/plain', 'application/octet-stream'}
+                .contains(type)) {
+          throw WikiFailure('$service вернул неожиданный формат.');
         }
-        if (response.statusCode != 200 ||
-            response.redirects.isNotEmpty ||
-            response.headers.contentType?.mimeType != 'application/json' ||
-            response.contentLength > cap) {
-          throw const WikiFailure('Сервис не вернул допустимый ответ.');
-        }
+        if (response.contentLength > cap)
+          throw const WikiFailure('Размер ответа превышает безопасный предел.');
         final data = BytesBuilder(copy: false);
         await for (final chunk in response) {
-          if (data.length + chunk.length > cap || generation != _epoch) {
-            throw const WikiFailure('Ответ превышает лимит или отменён.');
-          }
+          if (generation != _epoch) throw const WikiFailure('Запрос отменён.');
+          if (data.length + chunk.length > cap)
+            throw const WikiFailure(
+                'Размер ответа превышает безопасный предел.');
           data.add(chunk);
         }
         if (generation != _epoch) throw const WikiFailure('Запрос отменён.');
-        final responseBytes = data.takeBytes();
-        final decoded = await _decodeResponse(responseBytes);
-        if (generation != _epoch) throw const WikiFailure('Запрос отменён.');
-        if (decoded is! Map<String, dynamic> || decoded.containsKey('error')) {
-          throw const WikiFailure('Викитека не смогла выполнить запрос.');
-        }
-        return decoded;
+        return data.takeBytes();
       })()
-          .timeout(timeout, onTimeout: () {
-        throw const WikiFailure('Викитека не ответила вовремя.');
-      });
+          .timeout(const Duration(seconds: 25),
+              onTimeout: () => throw WikiFailure(
+                  '$service не ответил за 25 секунд. Проверьте соединение и повторите.'));
     } on WikiFailure {
       rethrow;
+    } on HandshakeException {
+      throw WikiFailure('Не удалось проверить HTTPS-соединение с $service.');
+    } on SocketException {
+      throw WikiFailure(
+          'Нет соединения с $service (DNS или сеть). Встроенные книги доступны.');
+    } on TimeoutException {
+      throw WikiFailure('$service не ответил вовремя.');
     } catch (_) {
-      throw const WikiFailure('Не удалось связаться с Викитекой.');
+      throw WikiFailure(
+          'Не удалось получить данные от $service. Встроенные книги доступны.');
     } finally {
       client.close(force: true);
       if (identical(_active, client)) _active = null;
     }
+  }
+
+  Future<Uint8List> canonicalText(
+      {required String editionId, required int expectedSize}) async {
+    if (expectedSize < 1 || expectedSize > 2 * 1024 * 1024)
+      throw const WikiFailure('Размер книги превышает предел читалки.');
+    final data = await _bytes(canonicalUri(editionId), expectedSize,
+        jsonResponse: false);
+    if (data.length != expectedSize)
+      throw const WikiFailure('Получена неполная книга. Скачивание отменено.');
+    return data;
+  }
+
+  Future<Map<String, dynamic>> _get(
+      Map<String, String> parameters, int cap) async {
+    final uri = Uri.https(host, '/w/api.php',
+        {'format': 'json', 'formatversion': '2', ...parameters});
+    final bytes = await _bytes(uri, cap, jsonResponse: true);
+    final generation = _epoch;
+    final decoded = await _decodeResponse(bytes);
+    if (generation != _epoch) throw const WikiFailure('Запрос отменён.');
+    if (decoded is! Map<String, dynamic> || decoded.containsKey('error'))
+      throw const WikiFailure('Викитека не смогла выполнить запрос.');
+    return decoded;
   }
 
   Future<WikiSearchPage> search(String raw, {int offset = 0}) async {

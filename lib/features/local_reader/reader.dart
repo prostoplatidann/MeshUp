@@ -667,11 +667,22 @@ class _LibraryState extends State<_Library> with WidgetsBindingObserver {
           final visibleBody = TickerMode(
               enabled: _foreground && _areaVisible && _routeVisible,
               child: body);
-          return widget.embedded
+          final content = widget.embedded
               ? visibleBody
               : Scaffold(
                   appBar: AppBar(title: const Text('Читалка')),
                   body: visibleBody);
+          return TickerMode(
+              enabled: _foreground && _areaVisible && _routeVisible,
+              child: FrogReaderSurface(
+                  child: FrogRoamingBody(
+                      ctrl: widget.ctrl,
+                      place: FrogPlace.reader,
+                      reading: false,
+                      atTop: true,
+                      staticFallback: true,
+                      ownCaption: true,
+                      child: content)));
         },
       );
 }
@@ -710,7 +721,22 @@ class _BookPageState extends State<_BookPage> {
   final completed = <int>{};
   final scroller = ScrollController();
   int chapterTick = 0;
+  int pageUiPulse = 0;
+  FrogCue? pageUiCue;
   bool saving = false;
+  double? _scrub;
+  void _seek(int ordinal) {
+    if (saving || !widget.guard.visible) return;
+    var left = ordinal.clamp(1, book.totalPages).toInt() - 1;
+    for (var c = 0; c < book.chapters.length; c++) {
+      final length = book.chapters[c].pages.length;
+      if (left < length) {
+        _move(c, left);
+        return;
+      }
+      left -= length;
+    }
+  }
 
   @override
   void dispose() {
@@ -769,6 +795,10 @@ class _BookPageState extends State<_BookPage> {
       if (ok && newlyCompleted) {
         completed.add(oldC);
         chapterTick++;
+        pageUiCue = null;
+      } else if (ok && widget.guard.visible && (c != oldC || p != oldP)) {
+        pageUiCue = FrogCue.readerPageTurned;
+        pageUiPulse++;
       }
     });
     if (ok && !finish) _top();
@@ -871,143 +901,214 @@ class _BookPageState extends State<_BookPage> {
           final chapter = book.chapters[book.chapter];
           final last = book.chapter == book.chapters.length - 1 &&
               book.page == chapter.pages.length - 1;
-          return Scaffold(
-            appBar: AppBar(
-              title:
-                  Text(book.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              actions: [
-                FrogMomentLane(
-                  ctrl: widget.guard.ctrl,
-                  place: FrogPlace.reader,
-                  chapterTick: chapterTick,
-                ),
-                IconButton(
-                  tooltip: 'Закладка',
-                  onPressed: saving ? null : _mark,
-                  icon: Icon(
-                    book.bookmarks.contains(book.position)
-                        ? Icons.bookmark
-                        : Icons.bookmark_border,
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  enabled: !saving,
-                  tooltip: 'Настройки чтения',
-                  onSelected: (v) {
-                    if (v == 'toc') {
-                      _index(_IndexKind.toc);
-                    } else if (v == 'marks') {
-                      _index(_IndexKind.marks);
-                    } else if (v == 'search') {
-                      _index(_IndexKind.search);
-                    } else if (v == 'smaller') {
-                      _appearance(
-                          shelf.theme, (shelf.scale - .1).clamp(.9, 1.5));
-                    } else if (v == 'larger') {
-                      _appearance(
-                          shelf.theme, (shelf.scale + .1).clamp(.9, 1.5));
-                    } else {
-                      _appearance(int.parse(v), shelf.scale);
-                    }
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'toc', child: Text('Оглавление')),
-                    PopupMenuItem(value: 'marks', child: Text('Закладки')),
-                    PopupMenuItem(value: 'search', child: Text('Поиск')),
-                    PopupMenuItem(value: '0', child: Text('Светлая тема')),
-                    PopupMenuItem(value: '1', child: Text('Тёмная тема')),
-                    PopupMenuItem(value: '2', child: Text('Тёплая тема')),
-                    PopupMenuItem(
-                        value: 'larger', child: Text('Увеличить текст')),
-                    PopupMenuItem(
-                        value: 'smaller', child: Text('Уменьшить текст')),
-                  ],
-                ),
-              ],
-            ),
-            body: SafeArea(
-              child: Column(
-                children: [
-                  const FrogCaption(place: FrogPlace.reader),
-                  if (widget.store == null)
-                    const Padding(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                      child: Text(
-                        'Временное чтение · не сохранено на полку',
-                        textAlign: TextAlign.center,
+          return FrogRoamingBody(
+              ctrl: widget.guard.ctrl,
+              place: FrogPlace.reader,
+              reading: true,
+              chapterTick: chapterTick,
+              uiCue: pageUiCue,
+              uiPulse: pageUiPulse,
+              atTop: true,
+              child: Scaffold(
+                backgroundColor: bg,
+                appBar: AppBar(
+                  backgroundColor: bg,
+                  foregroundColor: fg,
+                  elevation: 0,
+                  title: Text(book.name,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  actions: [
+                    FrogMomentLane(
+                      ctrl: widget.guard.ctrl,
+                      place: FrogPlace.reader,
+                      chapterTick: chapterTick,
+                      uiCue: pageUiCue,
+                      uiPulse: pageUiPulse,
+                      reading: true,
+                      preferBody: true,
+                    ),
+                    IconButton(
+                      tooltip: 'Закладка',
+                      onPressed: saving ? null : _mark,
+                      icon: Icon(
+                        book.bookmarks.contains(book.position)
+                            ? Icons.bookmark
+                            : Icons.bookmark_border,
                       ),
                     ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 6,
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          chapter.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        LinearProgressIndicator(value: book.progress),
-                        Text('Страница ${book.ordinal} из ${book.totalPages}'),
+                    PopupMenuButton<String>(
+                      enabled: !saving,
+                      tooltip: 'Настройки чтения',
+                      onSelected: (v) {
+                        if (v == 'toc') {
+                          _index(_IndexKind.toc);
+                        } else if (v == 'marks') {
+                          _index(_IndexKind.marks);
+                        } else if (v == 'search') {
+                          _index(_IndexKind.search);
+                        } else if (v == 'smaller') {
+                          _appearance(
+                              shelf.theme, (shelf.scale - .1).clamp(.9, 1.5));
+                        } else if (v == 'larger') {
+                          _appearance(
+                              shelf.theme, (shelf.scale + .1).clamp(.9, 1.5));
+                        } else {
+                          _appearance(int.parse(v), shelf.scale);
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'toc', child: Text('Оглавление')),
+                        PopupMenuItem(value: 'marks', child: Text('Закладки')),
+                        PopupMenuItem(value: 'search', child: Text('Поиск')),
+                        PopupMenuItem(value: '0', child: Text('Светлая тема')),
+                        PopupMenuItem(value: '1', child: Text('Тёмная тема')),
+                        PopupMenuItem(value: '2', child: Text('Тёплая тема')),
+                        PopupMenuItem(
+                            value: 'larger', child: Text('Увеличить текст')),
+                        PopupMenuItem(
+                            value: 'smaller', child: Text('Уменьшить текст')),
                       ],
                     ),
-                  ),
-                  Expanded(
-                    child: ColoredBox(
-                      color: bg,
+                  ],
+                ),
+                body: SafeArea(
+                  child: Column(children: [
+                    const FrogCaption(place: FrogPlace.reader),
+                    if (widget.store == null)
+                      Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 2, 18, 3),
+                          child: Text(
+                              'Временное чтение · не сохранено на полку',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: fg.withValues(alpha: .68),
+                                  fontSize: 11))),
+                    if (book.chapters.length > 1)
+                      Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 8, 18, 2),
+                          child: Text(chapter.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: fg.withValues(alpha: .72),
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12))),
+                    Expanded(
+                        child: GestureDetector(
+                      onHorizontalDragEnd: (details) {
+                        if (saving) return;
+                        final velocity = details.primaryVelocity ?? 0;
+                        if (velocity < -160 && !last) {
+                          _next();
+                        } else if (velocity > 160 && book.ordinal > 1) {
+                          _previous();
+                        }
+                      },
                       child: Scrollbar(
                         controller: scroller,
                         child: SingleChildScrollView(
-                          controller: scroller,
-                          padding: const EdgeInsets.all(20),
-                          child: SelectableText(
-                            chapter.pages[book.page],
-                            style: TextStyle(
-                              color: fg,
-                              fontSize: 18 * shelf.scale,
-                              height: 1.55,
-                            ),
-                          ),
-                        ),
+                            controller: scroller,
+                            padding: const EdgeInsets.fromLTRB(24, 22, 24, 40),
+                            child: Align(
+                                alignment: Alignment.topCenter,
+                                child: ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 680),
+                                    child: SelectableText(
+                                        chapter.pages[book.page],
+                                        style: TextStyle(
+                                            color: fg,
+                                            fontFamily: 'serif',
+                                            fontSize: 19 * shelf.scale,
+                                            height: 1.75,
+                                            letterSpacing: .1))))),
                       ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        IconButton(
-                          tooltip: 'Предыдущая страница',
-                          onPressed:
-                              saving || book.ordinal == 1 ? null : _previous,
-                          icon: const Icon(Icons.arrow_back),
-                        ),
-                        Flexible(
-                          child: Text(
-                            last ? 'Конец книги' : 'Листайте страницы',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip:
-                              last ? 'Завершить книгу' : 'Следующая страница',
-                          onPressed: saving ||
-                                  (last && completed.contains(book.chapter))
-                              ? null
-                              : _next,
-                          icon: Icon(last ? Icons.check : Icons.arrow_forward),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
+                    )),
+                    Container(
+                        decoration: BoxDecoration(
+                            border: Border(
+                                top: BorderSide(
+                                    color: fg.withValues(alpha: .09)))),
+                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 5),
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                          Row(children: [
+                            IconButton(
+                                tooltip: 'Предыдущая страница',
+                                onPressed: saving || book.ordinal == 1
+                                    ? null
+                                    : _previous,
+                                icon: const Icon(Icons.chevron_left_rounded),
+                                color: fg),
+                            Expanded(
+                                child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                  if (book.totalPages > 1)
+                                    SliderTheme(
+                                        data: SliderTheme.of(context).copyWith(
+                                            trackHeight: 3,
+                                            thumbShape:
+                                                const RoundSliderThumbShape(
+                                                    enabledThumbRadius: 6),
+                                            overlayShape:
+                                                const RoundSliderOverlayShape(
+                                                    overlayRadius: 12),
+                                            activeTrackColor:
+                                                fg.withValues(alpha: .65),
+                                            inactiveTrackColor:
+                                                fg.withValues(alpha: .12),
+                                            thumbColor: fg),
+                                        child: Slider(
+                                            value: (_scrub ??
+                                                    book.ordinal.toDouble())
+                                                .clamp(1,
+                                                    book.totalPages.toDouble())
+                                                .toDouble(),
+                                            min: 1,
+                                            max: book.totalPages.toDouble(),
+                                            divisions: book.totalPages - 1,
+                                            onChanged: saving
+                                                ? null
+                                                : (value) => setState(
+                                                    () => _scrub = value),
+                                            onChangeEnd: (value) {
+                                              setState(() => _scrub = null);
+                                              _seek(value.round());
+                                            },
+                                            semanticFormatterCallback: (value) =>
+                                                'Страница ${value.round()}')),
+                                  Text(
+                                      'Страница ${(_scrub ?? book.ordinal.toDouble()).round()} из ${book.totalPages}',
+                                      style: TextStyle(
+                                          color: fg.withValues(alpha: .72),
+                                          fontSize: 12),
+                                      textAlign: TextAlign.center),
+                                ])),
+                            IconButton(
+                                tooltip: last
+                                    ? 'Завершить книгу'
+                                    : 'Следующая страница',
+                                onPressed: saving ||
+                                        (last &&
+                                            completed.contains(book.chapter))
+                                    ? null
+                                    : _next,
+                                color: fg,
+                                icon: Icon(last
+                                    ? Icons.check_rounded
+                                    : Icons.chevron_right_rounded)),
+                          ]),
+                          if (last)
+                            Text('Конец книги',
+                                style: TextStyle(
+                                    color: fg.withValues(alpha: .65),
+                                    fontSize: 11)),
+                        ])),
+                  ]),
+                ),
+              ));
         },
       );
 }

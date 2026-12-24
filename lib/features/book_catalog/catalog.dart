@@ -8,7 +8,6 @@ import '../local_reader/reader_model.dart';
 import 'online_source.dart';
 
 part 'catalog_data.dart';
-part 'online_catalog_data.dart';
 
 /// Immutable curated metadata. Bundled editions require no network; pinned
 /// online editions require an explicit client supplied by the guarded UI.
@@ -31,6 +30,7 @@ class CatalogEdition {
     this.remoteBlock,
     this.blockIndex = 0,
     this.verse = false,
+    this.chapterHeaders = const [],
   });
 
   final String id, title, author, genre, description, color, asset, sha;
@@ -39,7 +39,10 @@ class CatalogEdition {
   final String? remoteBlock;
   final int blockIndex;
   final bool verse;
-  bool get online => remoteBlock != null;
+  final List<String> chapterHeaders;
+  bool get online => asset.isEmpty;
+  String get sourceLabel =>
+      online ? 'Коллекция МЭШапа · GitHub' : 'В приложении';
 
   String get bookName => '$author — $title';
   Uri get sourceUri => Uri.https(
@@ -68,19 +71,14 @@ class CatalogEdition {
     if (online) {
       if (wiki == null)
         throw const WikiFailure('Загрузка книги требует явного действия.');
-      bytes = await wiki.editionText(
-          revision: revision,
-          expectedTitle: sourceTitle,
-          block: remoteBlock!,
-          blockIndex: blockIndex,
-          verse: verse);
+      bytes = await wiki.canonicalText(editionId: id, expectedSize: sizeBytes);
     } else {
       final raw = await (bundle ?? rootBundle).load(asset);
       bytes = raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes);
     }
     checkCurrent();
-    final book =
-        await compute(_verifiedBook, (id, bookName, bytes, sizeBytes, sha));
+    final book = await compute(
+        _verifiedBook, (id, bookName, bytes, sizeBytes, sha, chapterHeaders));
     checkCurrent();
     return book;
   }
@@ -103,11 +101,8 @@ class CatalogEdition {
     if (id is! String ||
         !RegExp(r'^[a-z0-9._-]{1,120}$').hasMatch(id) ||
         asset is! String ||
-        (remote == null &&
-            !RegExp(r'^assets/books/[a-z0-9_-]+\.txt$').hasMatch(asset)) ||
-        (remote != null &&
-            (!const {'text', 'indent', 'poem'}.contains(remote) ||
-                asset.isNotEmpty)) ||
+        (asset.isNotEmpty &&
+            !RegExp(r'^assets/books/[a-z0-9._-]+\.txt$').hasMatch(asset)) ||
         rev is! int ||
         rev <= 0 ||
         bytes is! int ||
@@ -137,17 +132,56 @@ class CatalogEdition {
       remoteBlock: remote as String?,
       blockIndex: ((data['blockIndex'] ?? 0) as int),
       verse: data['verse'] == true,
+      chapterHeaders: List<String>.unmodifiable((data['chapterHeaders'] is List
+              ? data['chapterHeaders'] as List
+              : const [])
+          .whereType<String>()
+          .where((s) => s.length <= 160)
+          .take(readerMaxChapters - 1)),
     );
   }
 }
 
-ReaderBook _verifiedBook((String, String, Uint8List, int, String) input) {
-  final (id, name, bytes, size, sha) = input;
+ReaderBook _verifiedBook(
+    (String, String, Uint8List, int, String, List<String>) input) {
+  final (id, name, bytes, size, sha, headings) = input;
   if (bytes.length != size || sha256.convert(bytes).toString() != sha)
     throw const WikiFailure(
         'Текст не совпал с проверенной редакцией. Загрузка отменена.');
   final parsed = parseReaderFile({'name': '$id.txt', 'bytes': bytes});
-  return ReaderBook(name, parsed.chapters, catalogEditionId: id);
+  // The byte hash protects the complete text. Chapters are optional display
+  // boundaries in that same text, not a reconstruction or a network source.
+  if (headings.isEmpty)
+    return ReaderBook(name, parsed.chapters, catalogEditionId: id);
+  final text = utf8.decode(bytes);
+  final paragraphs = text.split('\n\n');
+  final indices = <int>[];
+  int last = -1;
+  for (final h in headings) {
+    final index = paragraphs.indexWhere((p) => p.trim() == h, last + 1);
+    if (index < 0)
+      return ReaderBook(name, parsed.chapters, catalogEditionId: id);
+    indices.add(index);
+    last = index;
+  }
+  final chapters = <ReaderChapter>[];
+  void block(int start, int end, String title) {
+    if (end <= start) return;
+    final chunk = paragraphs.sublist(start, end).join('\n\n').trim();
+    if (chunk.isEmpty) return;
+    final section = parseReaderFile(
+        {'name': '$id.txt', 'bytes': Uint8List.fromList(utf8.encode(chunk))});
+    chapters.add(ReaderChapter(title, section.chapters.single.pages));
+  }
+
+  if (indices.first > 0) block(0, indices.first, 'Вступление');
+  for (int j = 0; j < indices.length; j++) {
+    final title = headings[j];
+    block(indices[j],
+        j + 1 == indices.length ? paragraphs.length : indices[j + 1], title);
+  }
+  return ReaderBook(name, chapters.isEmpty ? parsed.chapters : chapters,
+      catalogEditionId: id);
 }
 
 class BookCatalog {
@@ -160,7 +194,10 @@ class BookCatalog {
     return decode(raw);
   }
 
-  static BookCatalog get approvedOnline => decode(_onlineCatalogManifest);
+  static BookCatalog get approvedOnline => BookCatalog(decode(_catalogManifest)
+      .editions
+      .where((e) => e.online)
+      .toList(growable: false));
 
   static BookCatalog decode(String raw) {
     if (raw.length > 1000000) throw const FormatException();
@@ -185,8 +222,10 @@ class BookCatalog {
       .trim();
 
   List<CatalogEdition> search(String query, {String? genre}) {
-    final terms =
+    final tokens =
         normalize(query).split(' ').where((s) => s.isNotEmpty).toList();
+    final terms =
+        tokens.length > 1 ? tokens.where((s) => s.length > 1).toList() : tokens;
     final results = <(CatalogEdition, int)>[];
     for (final edition in editions) {
       if (genre != null && edition.genre != genre) continue;
@@ -198,7 +237,10 @@ class BookCatalog {
       for (final term in terms) {
         if (title.contains(term)) {
           score += title.startsWith(term) ? 5 : 4;
-        } else if (author.contains(term)) {
+        } else if (author.contains(term) ||
+            (term.length > 4 &&
+                author.contains(
+                    term.replaceFirst(RegExp(r'(а|у|ом|ым|я|ого)$'), '')))) {
           score += 3;
         } else if (description.contains(term)) {
           score += 1;

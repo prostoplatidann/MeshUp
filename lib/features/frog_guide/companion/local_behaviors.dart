@@ -36,12 +36,12 @@ const timetableBehavior = _LocalLines({
   ],
   FrogCue.longDay: [
     FrogLine(
-      'В расписании много уроков. Пусть найдётся время и для передышки.',
-      FrogGesture.rest,
+      'Многосерийный учебный день. Перемены — наши титры.',
+      FrogGesture.stretch,
     ),
     FrogLine(
-      'Длинный учебный день. Я останусь рядом, но не буду мешать.',
-      FrogGesture.idle,
+      'Расписание уровня босс. Идём по одному уроку, без спидрана.',
+      FrogGesture.salute,
     ),
   ],
   FrogCue.shortDay: [
@@ -56,11 +56,13 @@ const timetableBehavior = _LocalLines({
   ],
   FrogCue.scheduleChanged: [
     FrogLine(
-        'В обновлённом расписании есть изменение. Можно спокойно проверить уроки.',
-        FrogGesture.ponder),
+      'В обновлённом расписании есть изменение. Можно спокойно проверить уроки.',
+      FrogGesture.ponder,
+    ),
     FrogLine(
-        'Расписание обновилось, и кое-что поменялось. Загляни, когда удобно.',
-        FrogGesture.surprised),
+      'Расписание обновилось, и кое-что поменялось. Загляни, когда удобно.',
+      FrogGesture.surprised,
+    ),
   ],
   FrogCue.scheduleGap: [
     FrogLine(
@@ -192,6 +194,45 @@ const diaryBehavior = _LocalLines({
       'Не обязательно со всем справляться прямо сейчас. Можно вернуться позже.',
       FrogGesture.rest,
     ),
+  ],
+  FrogCue.gradeDetailJoy: [
+    FrogLine(
+      'У меня вспыхнул внутренний фейерверк. Без спецэффектов!',
+      FrogGesture.happyHop,
+    ),
+    FrogLine('Вот повод улыбнуться.', FrogGesture.happy),
+  ],
+  FrogCue.gradeDetailWarm: [
+    FrogLine('Хороший результат. Я рядом.', FrogGesture.happy),
+    FrogLine('Можно спокойно посмотреть подробности.', FrogGesture.happy),
+  ],
+  FrogCue.gradeDetailSteady: [
+    FrogLine('Посмотрим спокойно, без спешки.', FrogGesture.ponder),
+    FrogLine('Один результат не определяет всё.', FrogGesture.idle),
+  ],
+  FrogCue.gradeDetailSupport: [
+    FrogLine('Если хочется, сделай паузу. Я рядом.', FrogGesture.rest),
+    FrogLine('Не обязательно решать всё сразу.', FrogGesture.rest),
+  ],
+  FrogCue.tabOpened: [
+    FrogLine('Телепортировался. Лапы на месте.', FrogGesture.hop),
+    FrogLine('Осваиваю новый берег.', FrogGesture.salute),
+  ],
+  FrogCue.dayBrowsed: [
+    FrogLine('Перелистнули день. Машина времени на лапках.', FrogGesture.hop),
+    FrogLine('Смена декораций!', FrogGesture.peek),
+  ],
+  FrogCue.homeworkChecked: [
+    FrogLine('Галочка! Маленький ритуал большого мира.', FrogGesture.happyHop),
+    FrogLine('Кажется, настало время потянуть лапки.', FrogGesture.stretch),
+  ],
+  FrogCue.readerPageTurned: [
+    FrogLine('Читаем дальше в своём темпе.', FrogGesture.read),
+    FrogLine('Не спешим.', FrogGesture.read),
+  ],
+  FrogCue.readerCatalogOpened: [
+    FrogLine('Выбираем, что почитать.', FrogGesture.ponder),
+    FrogLine('Сколько интересного впереди.', FrogGesture.happy),
   ],
   FrogCue.lessonOpened: [
     FrogLine(

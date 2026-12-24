@@ -175,7 +175,7 @@ class _MarksScreenState extends State<MarksScreen> {
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         actions: [
           if(!ctrl.hasAnyVirtualMarks || MediaQuery.sizeOf(context).width>=410)
-            FrogMomentLane(ctrl:ctrl,place:FrogPlace.grades),
+            FrogMomentLane(ctrl:ctrl,place:FrogPlace.grades,preferBody:true),
           if (ctrl.hasAnyVirtualMarks)
             TextButton(
               onPressed: ctrl.clearAllVirtualMarks,

@@ -7,12 +7,24 @@ HERE = Path(__file__).parent
 class FrogMediaPresenceTest(unittest.TestCase):
     def test_only_coarse_foreground_signal(self):
         text = (HERE / 'FrogMediaPresence.kt').read_text()
-        self.assertIn('?.isMusicActive', text)
+        self.assertIn('audio.isMusicActive', text)
+        self.assertIn('Build.VERSION.SDK_INT >= Build.VERSION_CODES.O', text)
+        self.assertIn('audio.activePlaybackConfigurations.any', text)
+        self.assertIn('it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA', text)
         self.assertIn('Lifecycle.State.RESUMED', text)
         self.assertIn('!current.hasWindowFocus()', text)
-        self.assertIn('result.success(active)', text)
+        self.assertLess(text.index('Lifecycle.State.RESUMED'), text.index('getSystemService'))
+        self.assertLess(text.index('!current.hasWindowFocus()'), text.index('getSystemService'))
+        self.assertIn('FrogMediaSnapshot.unavailable("not_resumed")', text)
+        self.assertIn('FrogMediaSnapshot.unavailable("not_focused")', text)
+        self.assertIn('result.success(sample.active)', text)
+        self.assertIn('result.success(sample.diagnostic())', text)
+        for key in ('active', 'streamActive', 'mediaActive', 'reason'):
+            self.assertIn(f'"{key}" to', text)
         self.assertIn('catch (_: Exception)', text)
-        for forbidden in ('getActivePlaybackConfigurations', 'MediaSessionManager',
+        for forbidden in ('MediaSessionManager', 'getClientUid', 'getClientPid', 'getPlayerInterfaceId',
+                          'getAudioSessionId', 'getAudioDeviceInfo', 'clientUid', 'clientPid',
+                          'playerInterfaceId', 'audioSessionId', 'audioDeviceInfo',
                           'AudioRecord', 'NotificationListenerService', 'requestPermissions(',
                           'registerAudioPlaybackCallback', 'getInstalledPackages(',
                           'requestAudioFocus(', 'Log.', 'getSharedPreferences('):

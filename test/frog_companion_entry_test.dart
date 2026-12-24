@@ -11,6 +11,7 @@ import 'package:meshup_app/features/frog_guide/target.dart';
 import 'package:meshup_app/ui/screens/home_shell.dart';
 import 'package:meshup_app/ui/screens/native_sections.dart';
 import 'package:meshup_app/features/frog_guide/companion/events.dart';
+import 'package:meshup_app/features/frog_guide/companion/local_behaviors.dart';
 
 void main() {
   testWidgets(
@@ -18,6 +19,8 @@ void main() {
       (t) async {
     SharedPreferences.setMockInitialValues({});
     const ch = MethodChannel('ru.meshup/native');
+    const mediaChannel = MethodChannel('ru.meshup/frog_media_presence');
+    var diagnosticCalls = 0;
     final messenger = t.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
         ch,
@@ -36,6 +39,13 @@ void main() {
               _ => null
             });
     addTearDown(() => messenger.setMockMethodCallHandler(ch, null));
+    messenger.setMockMethodCallHandler(mediaChannel, (call) async {
+      if (call.method != 'readDiagnostic') return null;
+      diagnosticCalls++;
+      return {'active': true, 'streamActive': false, 'mediaActive': true,
+        'reason': 'active', 'ignored': 'never expose this'};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(mediaChannel, null));
     t.view.physicalSize = const Size(360, 780);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
@@ -65,6 +75,18 @@ void main() {
     Future<void> visit(String id) async {
       await t.tap(tab(id));
       await t.pumpAndSettle();
+    }
+
+    void onlyTabGreeting(FrogPlace place, {bool required = false}) {
+      final scenes = find.byType(FrogScene);
+      expect(scenes.evaluate().length, lessThanOrEqualTo(1));
+      if (required) expect(scenes, findsOneWidget);
+      final allowed = diaryBehavior.propose((place: place, cue: FrogCue.tabOpened))
+          .map((line) => line.text).toSet();
+      for (final scene in t.widgetList<FrogScene>(scenes)) {
+        expect(allowed, contains(scene.line.text),
+          reason: 'Tab greeting, never a fake new diary record');
+      }
     }
 
     Future<void> touch(String label) async {
@@ -107,7 +129,7 @@ void main() {
     await t.longPress(hit);
     await t.pumpAndSettle();
     expect(find.text('Лягушка МЭШапа'), findsOneWidget);
-    final gradeToggle = find.text('Реагировать на новые оценки');
+    final gradeToggle = find.text('Реагировать на оценки');
     await t.ensureVisible(gradeToggle);
     await t.tap(gradeToggle);
     await t.pump();
@@ -119,8 +141,37 @@ void main() {
     await t.pump();
     expect(
         (await SettingsService().loadSettings()).frogLife.mediaReactions, true);
+    final diagnostic = find.byKey(const ValueKey('frog.media.check'));
+    await t.ensureVisible(diagnostic);
+    await t.tap(diagnostic);
+    await t.pumpAndSettle();
+    expect(diagnosticCalls, 1);
+    expect(find.textContaining('Воспроизведение обнаружено'), findsOneWidget);
+    expect(find.textContaining('never expose this'), findsNothing);
+    await t.ensureVisible(media);
     await t.tap(media);
     await t.pump();
+    final motion = find.byKey(const ValueKey('frog.tab.homework.motion'));
+    final speech = find.byKey(const ValueKey('frog.tab.homework.speech'));
+    await t.ensureVisible(motion);
+    await t.tap(motion);
+    await t.pumpAndSettle();
+    expect((await SettingsService().loadSettings()).frogLife
+        .movementAllowed('homework'), isFalse);
+    expect((await SettingsService().loadSettings()).frogLife
+        .speechAllowed('homework'), isTrue);
+    await t.ensureVisible(speech);
+    await t.tap(speech);
+    await t.pumpAndSettle();
+    final rules = (await SettingsService().loadSettings()).frogLife;
+    expect(rules.speechAllowed('homework'), isFalse);
+    expect(rules.movementAllowed('schedule'), isTrue);
+    await t.ensureVisible(motion);
+    await t.tap(motion);
+    await t.pumpAndSettle();
+    await t.ensureVisible(speech);
+    await t.tap(speech);
+    await t.pumpAndSettle();
     // Bottom sheet: simulate the platform back button, not an AppBar arrow.
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
@@ -128,14 +179,14 @@ void main() {
     await visit('homeworks');
     await t.pump(const Duration(milliseconds: 2300));
     await t.pump();
-    // Merely changing tabs is not a new event and uses no speech budget.
-    expect(find.byType(FrogScene), findsNothing);
+    // Beta.6 recognizes real navigation, with a separate bounded greeting.
+    onlyTabGreeting(FrogPlace.homework);
     await t.pumpWidget(const SizedBox());
     await t.pump();
     await demo();
     await visit('school');
     await t.pump(const Duration(seconds: 4));
-    expect(find.byType(FrogScene), findsNothing);
+    onlyTabGreeting(FrogPlace.school, required: true);
     final calendarButton = find.text('Календарь учебного года');
     final schoolList = find
         .descendant(
@@ -143,9 +194,14 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
-    await t.scrollUntilVisible(calendarButton, 260, scrollable: schoolList);
+    await t.scrollUntilVisible(calendarButton, 150, scrollable: schoolList);
     await t.ensureVisible(calendarButton);
-    await t.tap(calendarButton);
+    for (var i = 0; i < 12 && calendarButton.hitTestable().evaluate().isEmpty; i++) {
+      await t.drag(schoolList, const Offset(0, -130));
+      await t.pumpAndSettle();
+    }
+    expect(calendarButton.hitTestable(), findsOneWidget);
+    await t.tap(calendarButton.hitTestable());
     await t.pumpAndSettle();
     expect(find.byType(AcademicYearCalendarScreen), findsOneWidget);
     final calendarCtx = t.element(find.byType(AcademicYearCalendarScreen));
@@ -156,24 +212,23 @@ void main() {
     expect(find.byType(FrogActor), findsOneWidget);
     Navigator.of(calendarCtx).pop();
     await t.pumpAndSettle();
-    expect(find.byType(FrogScene), findsNothing);
+    onlyTabGreeting(FrogPlace.school);
     await t.pumpWidget(const SizedBox());
     await t.pump();
     await demo();
     await visit('marks');
     await t.pump(const Duration(milliseconds: 2300));
     await t.pump();
-    expect(find.byType(FrogScene), findsNothing,
-        reason: 'First demo marks are never reported as a new grade');
+    onlyTabGreeting(FrogPlace.grades, required: true);
     expect(find.byType(FrogActor), findsOneWidget);
     await visit('profile');
-    expect(find.byType(FrogScene), findsNothing);
+    onlyTabGreeting(FrogPlace.profile);
     await touch('Лягушка МЭШапа');
     await t.tap(find.text('Выключена'));
     await t.pumpAndSettle();
     expect(find.byType(FrogActor), findsNothing);
     await touch('Читалка');
-    expect(find.text('Выбрать файл TXT / EPUB / FB2'), findsOneWidget);
+    expect(find.byTooltip('Выбрать файл TXT / EPUB / FB2'), findsOneWidget);
     expect(find.byType(FrogActor), findsNothing);
     await t.pageBack();
     await t.pumpAndSettle();

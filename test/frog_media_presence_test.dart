@@ -26,6 +26,32 @@ void main() {
     }
   });
 
+  test('explicit diagnostic sanitizes native fields and never returns arbitrary text', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'readDiagnostic');
+      expect(call.arguments, isNull);
+      return {
+        'active': true,
+        'streamActive': false,
+        'mediaActive': true,
+        'reason': 'active',
+        'title': 'private',
+      };
+    });
+    final result = await readFrogMediaDiagnostic();
+    expect(result.active, true);
+    expect(result.streamActive, false);
+    expect(result.mediaActive, true);
+    expect(result.status, FrogMediaStatus.active);
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {'active': 'true', 'reason': 'private'},
+    );
+    final bad = await readFrogMediaDiagnostic();
+    expect(bad.active, isNull);
+    expect(bad.status, FrogMediaStatus.unavailable);
+  });
+
   test('unknown or unexpected response is null', () async {
     for (final unexpected in <Object?>[
       null,

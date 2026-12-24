@@ -16,12 +16,8 @@ class StubWiki extends WikisourceClient {
   Completer<Uint8List>? pendingText;
   int downloadCalls = 0;
   @override
-  Future<Uint8List> editionText(
-      {required int revision,
-      required String expectedTitle,
-      required String block,
-      required int blockIndex,
-      required bool verse}) {
+  Future<Uint8List> canonicalText(
+      {required String editionId, required int expectedSize}) {
     downloadCalls++;
     pendingText = Completer<Uint8List>();
     return pendingText!.future;
@@ -45,15 +41,14 @@ void main() {
       'remote allowlist covers actual distinct school literature and never imports arbitrary search results',
       () {
     final index = BookCatalog.approvedOnline;
-    expect(index.editions.length, 22);
+    expect(index.editions.length, 23);
     expect(
         index.editions
             .every((e) => e.online && e.asset.isEmpty && e.sha.length == 64),
         isTrue);
-    expect(index.search('Пушкин капитанская дочка').single.title,
-        'Капитанская дочка');
-    expect(index.search('Тургенев отцы и дети').single.title, 'Отцы и дети');
-    expect(index.search('Каштанка').single.revision, 5628147);
+    expect(index.search('Пушкин пиковая дама').single.title, 'Пиковая дама');
+    expect(index.search('Достоевский белые ночи').single.title, 'Белые ночи');
+    expect(index.search('Мцыри').single.revision, 5839474);
     expect(index.search('современный коммерческий роман'), isEmpty);
   });
   test(
@@ -130,7 +125,7 @@ void main() {
               onOpenEdition: (e, save, load) => open.add(e.id)));
     }))));
     await tester.pumpAndSettle();
-    final online = find.text('Искать онлайн в Викитеке');
+    final online = find.byKey(const ValueKey('catalog_online'));
     await tester.ensureVisible(online);
     await tester.tap(online);
     await tester.pumpAndSettle();
@@ -154,13 +149,13 @@ void main() {
         scrollable: find.byType(Scrollable).first);
     expect(outside, findsOneWidget);
     await tester.scrollUntilVisible(
-        find.widgetWithText(ListTile, 'Каштанка'), -150,
+        find.byKey(const ValueKey('edition_kashtanka-5628147')), -150,
         scrollable: find.byType(Scrollable).first);
-    final tile = find.widgetWithText(ListTile, 'Каштанка');
+    final tile = find.byKey(const ValueKey('edition_kashtanka-5628147'));
     await tester.ensureVisible(tile);
     await tester.tap(tile);
     await tester.pumpAndSettle();
-    final download = find.text('Скачать и читать');
+    final download = find.text('Читать');
     await tester.ensureVisible(download);
     await tester.tap(download);
     await tester.pumpAndSettle();
@@ -189,7 +184,7 @@ void main() {
   });
 
   test('remote edition refuses implicit client', () async {
-    final lion = BookCatalog.approvedOnline.search('Лев и собачка').single;
+    final lion = BookCatalog.approvedOnline.search('Лебедь щука рак').single;
     await expectLater(
         lion.loadBook(),
         throwsA(predicate(
@@ -201,7 +196,7 @@ void main() {
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final fixture = File('test/fixtures/online_lion.txt').readAsBytesSync();
+    final fixture = File('book_library/v1/swan-5773581.txt').readAsBytesSync();
     final wiki = StubWiki();
     final saved = <ReaderBook>[];
     final failures = <String>[];
@@ -234,22 +229,22 @@ void main() {
       },
     ))));
     await tester.pumpAndSettle();
-    final online = find.text('Искать онлайн в Викитеке');
+    final online = find.byKey(const ValueKey('catalog_online'));
     await tester.ensureVisible(online);
     await tester.tap(online);
     await tester.pumpAndSettle();
     final input = find.byKey(const ValueKey('wiki_query'));
     await tester.ensureVisible(input);
-    await tester.enterText(input, 'Лев и собачка');
+    await tester.enterText(input, 'Лебедь, щука и рак');
     await tester.pumpAndSettle();
     final send = find.byKey(const ValueKey('wiki_submit'));
     await tester.ensureVisible(send);
     await tester.tap(send);
     await tester.pump(const Duration(milliseconds: 100));
-    wiki.pending!.complete(
-        const WikiSearchPage([WikiHit(12, 'Лев и собачка (Толстой)')], null));
+    wiki.pending!.complete(const WikiSearchPage(
+        [WikiHit(12, 'Лебедь, Щука и Рак (Крылов)')], null));
     await tester.pumpAndSettle();
-    final tile = find.widgetWithText(ListTile, 'Лев и собачка');
+    final tile = find.byKey(const ValueKey('edition_swan-5773581'));
     await tester.scrollUntilVisible(tile, 200,
         scrollable: find.byType(Scrollable).first);
     await tester.tap(tile);
