@@ -31,7 +31,17 @@
     "frogmodels_sha256": "9fae0b0859b620119a3c672408b43d14e969c795a450a100e39ba142fce683fd"
   },
   "host_cpp_link": true,
-  "native_gemma_inference": "NOT RUN (no confirmation of Gemma Terms)",
+  "native_gemma_inference": {
+    "actual_model_sha256": "2f8c3d137f2496dcb4019e17a50f2974b89c1be1a742db3c80cc86f91cafeeef",
+    "actual_bytes": 806058400,
+    "original_native_source_sha256": "2b8374a9ea3fe1b986100bfdc7e604785f5e886f9128f5d34eb1edab4dc36853",
+    "exact_uninstrumented_json_pass": 2,
+    "instrumented_host_json_pass": 13,
+    "raw_completed": 3,
+    "purpose": "verified runtime; semantic quality not guaranteed",
+    "environment": "Linux x86_64 CPU; actual Android NOT RUN",
+    "more": "GEMMA-RUNTIME-VALIDATION.md"
+  },
   "android_runtime": "NOT RUN",
   "flutter_build_bundle": {
     "exit": 1,
@@ -69,5 +79,12 @@
       "source_sha256": "32ac2e21bc397cf44a98d569dde8229f436f6789ffe91135c0fb8ff664eb0534",
       "test_bundle_sha256": "32ac2e21bc397cf44a98d569dde8229f436f6789ffe91135c0fb8ff664eb0534"
     }
-  ]
+  ],
+  "prompt_experiment": {
+    "baseline_unmodified_casual_json_valid": 4,
+    "trial_casual_json_valid": 4,
+    "trial_development_json_valid": 2,
+    "decision": "NOT ADOPTED; semantic development issues not fixed; baseline functional code unchanged",
+    "no_training": true
+  }
 }

@@ -1,0 +1,10 @@
+{
+  "bytes": 806058400,
+  "sha256": "2f8c3d137f2496dcb4019e17a50f2974b89c1be1a742db3c80cc86f91cafeeef",
+  "wall_seconds": 48.318,
+  "source": "https://registry.ollama.ai/v2/library/gemma3/blobs/sha256:2f8c3d137f2496dcb4019e17a50f2974b89c1be1a742db3c80cc86f91cafeeef",
+  "host": "dd20bb891979d25aebc8bec07b2b3bbc.r2.cloudflarestorage.com",
+  "status": 200,
+  "terms_accepted_explicitly": true,
+  "environment_recovered": true
+}

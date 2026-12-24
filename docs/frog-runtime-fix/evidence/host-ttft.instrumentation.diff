@@ -1,0 +1,22 @@
+--- production/frog_engine.cpp
++++ host-only/frog_engine.cpp
+@@ -68,6 +68,9 @@
+     std::unique_lock<std::mutex> only(gate,std::try_to_lock);
+     if(!only.owns_lock()){init_status(token);return fail(BUSY);}
+     init_status(token);
++#ifndef __ANDROID__
++    const auto request_start=Clock::now(); // host-only measurement
++#endif
+     Call call{token};
+     if(cancelled(call))return fail(CANCELLED);
+     struct stat identity{};
+@@ -133,6 +136,9 @@
+         char buf[192];int n=llama_token_to_piece(vocab,t,buf,sizeof(buf),0,false);
+         if(n<0||text.size()+n>1500){status[8].store(millis(gen_start));return fail(INVALID_OUTPUT);}
+         text.append(buf,n);status[4].store(k+1);
++#ifndef __ANDROID__
++        if(k==0)std::fprintf(stderr,"host_ttft request_ms=%lld after_prefill_ms=%lld\n",millis(request_start),millis(gen_start));
++#endif
+         if(constrained&&closed_object(text)){complete=true;break;}
+         auto batch=llama_batch_get_one(&t,1);if(llama_decode(ctx.get(),batch)){status[8].store(millis(gen_start));return fail(failure(call,GENERATION_FAILED));}
+     }

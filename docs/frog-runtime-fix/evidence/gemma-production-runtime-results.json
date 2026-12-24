@@ -1,0 +1,337 @@
+{
+  "model_sha256": "2f8c3d137f2496dcb4019e17a50f2974b89c1be1a742db3c80cc86f91cafeeef",
+  "model_bytes": 806058400,
+  "synthetic_only": true,
+  "results": [
+    {
+      "id": "cold-warm-threads-1",
+      "exit": 0,
+      "raw_output": "{ \"line\": \"Привет! Как дела?\" , \"emotion\": \"kind\" , \"action\": \"nod\" }\n{ \"line\": \"Привет! Как дела?\" , \"emotion\": \"kind\" , \"action\": \"nod\" }\n",
+      "stderr": "host_ttft request_ms=5218 after_prefill_ms=267\nphase=5 code=1 warm=0 load_ms=1255 context_ms=34 prefill_ms=3658 generate_ms=3894 tokens=25\nhost_ttft request_ms=3388 after_prefill_ms=54\nphase=5 code=1 warm=1 load_ms=0 context_ms=4 prefill_ms=3327 generate_ms=2574 tokens=25\nhost_resource max_rss_kib=1017456 user_ms=13505 system_ms=1296 elapsed_ms=14857\n",
+      "wall_seconds": 14.938,
+      "phase_metrics": [
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 0,
+          "load_ms": 1255,
+          "context_ms": 34,
+          "prefill_ms": 3658,
+          "generate_ms": 3894,
+          "tokens": 25
+        },
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 1,
+          "load_ms": 0,
+          "context_ms": 4,
+          "prefill_ms": 3327,
+          "generate_ms": 2574,
+          "tokens": 25
+        }
+      ],
+      "valid_json": [
+        true,
+        true
+      ]
+    },
+    {
+      "id": "cold-warm-threads-2",
+      "exit": 0,
+      "raw_output": "{ \"line\": \"Привет! Как дела?\" , \"emotion\": \"kind\" , \"action\": \"nod\" }\n{ \"line\": \"Привет! Как дела?\" , \"emotion\": \"kind\" , \"action\": \"nod\" }\n",
+      "stderr": "host_ttft request_ms=4298 after_prefill_ms=70\nphase=5 code=1 warm=0 load_ms=631 context_ms=6 prefill_ms=3588 generate_ms=2988 tokens=25\nhost_ttft request_ms=3747 after_prefill_ms=40\nphase=5 code=1 warm=1 load_ms=0 context_ms=2 prefill_ms=3703 generate_ms=3807 tokens=25\nhost_resource max_rss_kib=1017424 user_ms=25272 system_ms=574 elapsed_ms=14859\n",
+      "wall_seconds": 14.904,
+      "phase_metrics": [
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 0,
+          "load_ms": 631,
+          "context_ms": 6,
+          "prefill_ms": 3588,
+          "generate_ms": 2988,
+          "tokens": 25
+        },
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 1,
+          "load_ms": 0,
+          "context_ms": 2,
+          "prefill_ms": 3703,
+          "generate_ms": 3807,
+          "tokens": 25
+        }
+      ],
+      "valid_json": [
+        true,
+        true
+      ]
+    },
+    {
+      "id": "fresh-context-A-B-A",
+      "exit": 0,
+      "raw_output": "{ \"line\": \"Привет! Как дела?\" , \"emotion\": \"kind\" , \"action\": \"nod\" }\n{ \"line\": \"Нарисуй кота!\", \"emotion\": \"kind\" , \"action\": \"nod\" }\n{ \"line\": \"Привет! Как дела?\" , \"emotion\": \"kind\" , \"action\": \"nod\" }\n",
+      "stderr": "host_ttft request_ms=4473 after_prefill_ms=162\nphase=5 code=1 warm=0 load_ms=683 context_ms=19 prefill_ms=3608 generate_ms=4243 tokens=25\nhost_ttft request_ms=2235 after_prefill_ms=47\nphase=5 code=1 warm=1 load_ms=0 context_ms=4 prefill_ms=2182 generate_ms=3634 tokens=26\nhost_ttft request_ms=1988 after_prefill_ms=36\nphase=5 code=1 warm=1 load_ms=0 context_ms=3 prefill_ms=1946 generate_ms=3778 tokens=25\nhost_resource max_rss_kib=1062864 user_ms=33716 system_ms=855 elapsed_ms=20229\n",
+      "wall_seconds": 20.282,
+      "phase_metrics": [
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 0,
+          "load_ms": 683,
+          "context_ms": 19,
+          "prefill_ms": 3608,
+          "generate_ms": 4243,
+          "tokens": 25
+        },
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 1,
+          "load_ms": 0,
+          "context_ms": 4,
+          "prefill_ms": 2182,
+          "generate_ms": 3634,
+          "tokens": 26
+        },
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 1,
+          "load_ms": 0,
+          "context_ms": 3,
+          "prefill_ms": 1946,
+          "generate_ms": 3778,
+          "tokens": 25
+        }
+      ],
+      "valid_json": [
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "id": "cancel-cold-retry",
+      "exit": 0,
+      "raw_output": "\n{ \"line\": \"Привет! Как дела?\" , \"emotion\": \"kind\" , \"action\": \"nod\" }\n",
+      "stderr": "phase=1 code=2 warm=0 load_ms=610 context_ms=0 prefill_ms=0 generate_ms=0 tokens=0\nhost_ttft request_ms=3796 after_prefill_ms=52\nphase=5 code=1 warm=0 load_ms=568 context_ms=6 prefill_ms=3168 generate_ms=3774 tokens=25\nhost_resource max_rss_kib=1017136 user_ms=13378 system_ms=295 elapsed_ms=8231\n",
+      "wall_seconds": 8.27,
+      "phase_metrics": [
+        {
+          "phase": 1,
+          "code": 2,
+          "warm": 0,
+          "load_ms": 610,
+          "context_ms": 0,
+          "prefill_ms": 0,
+          "generate_ms": 0,
+          "tokens": 0
+        },
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 0,
+          "load_ms": 568,
+          "context_ms": 6,
+          "prefill_ms": 3168,
+          "generate_ms": 3774,
+          "tokens": 25
+        }
+      ],
+      "valid_json": [
+        true
+      ]
+    },
+    {
+      "id": "plain-russian-1",
+      "exit": 0,
+      "raw_output": "Потому что вода стекает с земли.\n",
+      "stderr": "host_ttft request_ms=3273 after_prefill_ms=0\nphase=5 code=1 warm=0 load_ms=617 context_ms=6 prefill_ms=2648 generate_ms=1082 tokens=9\nhost_resource max_rss_kib=929748 user_ms=7969 system_ms=130 elapsed_ms=4458\n",
+      "wall_seconds": 4.51,
+      "phase_metrics": [
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 0,
+          "load_ms": 617,
+          "context_ms": 6,
+          "prefill_ms": 2648,
+          "generate_ms": 1082,
+          "tokens": 9
+        }
+      ],
+      "valid_json": [
+        false
+      ]
+    },
+    {
+      "id": "frog-json-1",
+      "exit": 0,
+      "raw_output": "{ \"line\": \"Дождь смывает грязь, и лужи образуются!\", \"emotion\": \"kind\" , \"action\": \"nod\" }\n",
+      "stderr": "host_ttft request_ms=3963 after_prefill_ms=70\nphase=5 code=1 warm=0 load_ms=761 context_ms=7 prefill_ms=3123 generate_ms=6113 tokens=33\nhost_resource max_rss_kib=1019364 user_ms=15781 system_ms=758 elapsed_ms=10117\n",
+      "wall_seconds": 10.166,
+      "phase_metrics": [
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 0,
+          "load_ms": 761,
+          "context_ms": 7,
+          "prefill_ms": 3123,
+          "generate_ms": 6113,
+          "tokens": 33
+        }
+      ],
+      "valid_json": [
+        true
+      ]
+    },
+    {
+      "id": "plain-russian-2",
+      "exit": 0,
+      "raw_output": "Попробуй нарисовать что-нибудь. \n\nИли, можешь придумать короткую историю?\n",
+      "stderr": "host_ttft request_ms=4096 after_prefill_ms=7\nphase=5 code=1 warm=0 load_ms=704 context_ms=7 prefill_ms=3376 generate_ms=2803 tokens=23\nhost_resource max_rss_kib=929756 user_ms=12831 system_ms=272 elapsed_ms=7075\n",
+      "wall_seconds": 7.122,
+      "phase_metrics": [
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 0,
+          "load_ms": 704,
+          "context_ms": 7,
+          "prefill_ms": 3376,
+          "generate_ms": 2803,
+          "tokens": 23
+        }
+      ],
+      "valid_json": [
+        false,
+        false
+      ]
+    },
+    {
+      "id": "frog-json-2",
+      "exit": 0,
+      "raw_output": "{ \"line\": \"Попробуем вместе порисовать!\", \"emotion\": \"joyful\" , \"action\": \"nod\" }\n",
+      "stderr": "host_ttft request_ms=4692 after_prefill_ms=147\nphase=5 code=1 warm=0 load_ms=817 context_ms=8 prefill_ms=3717 generate_ms=4698 tokens=28\nhost_resource max_rss_kib=1014972 user_ms=15059 system_ms=618 elapsed_ms=9457\n",
+      "wall_seconds": 9.522,
+      "phase_metrics": [
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 0,
+          "load_ms": 817,
+          "context_ms": 8,
+          "prefill_ms": 3717,
+          "generate_ms": 4698,
+          "tokens": 28
+        }
+      ],
+      "valid_json": [
+        true
+      ]
+    },
+    {
+      "id": "plain-russian-3",
+      "exit": 0,
+      "raw_output": "Вот несколько вариантов перефразировки:\n\n*   Я поднялся наверх.\n*   Я поднялся по лестнице.\n",
+      "stderr": "host_ttft request_ms=2686 after_prefill_ms=1\nphase=5 code=1 warm=0 load_ms=737 context_ms=12 prefill_ms=1931 generate_ms=2333 tokens=27\nhost_resource max_rss_kib=929784 user_ms=9201 system_ms=120 elapsed_ms=5168\n",
+      "wall_seconds": 5.245,
+      "phase_metrics": [
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 0,
+          "load_ms": 737,
+          "context_ms": 12,
+          "prefill_ms": 1931,
+          "generate_ms": 2333,
+          "tokens": 27
+        }
+      ],
+      "valid_json": [
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "id": "frog-json-3",
+      "exit": 0,
+      "raw_output": "{\"line\":\"Пошли, вверх!\",\"emotion\":\"kind\",\"action\":\"nod\"}\n",
+      "stderr": "host_ttft request_ms=4037 after_prefill_ms=84\nphase=5 code=1 warm=0 load_ms=784 context_ms=10 prefill_ms=3153 generate_ms=2750 tokens=17\nhost_resource max_rss_kib=1011448 user_ms=11219 system_ms=305 elapsed_ms=6810\n",
+      "wall_seconds": 6.864,
+      "phase_metrics": [
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 0,
+          "load_ms": 784,
+          "context_ms": 10,
+          "prefill_ms": 3153,
+          "generate_ms": 2750,
+          "tokens": 17
+        }
+      ],
+      "valid_json": [
+        true
+      ]
+    },
+    {
+      "id": "descriptor-no-path-reopen",
+      "exit": 0,
+      "raw_output": "{ \"line\": \"Привет! Как дела?\" , \"emotion\": \"kind\" , \"action\": \"nod\" }\n{ \"line\": \"Привет! Как дела?\" , \"emotion\": \"kind\" , \"action\": \"nod\" }\n",
+      "stderr": "host_ttft request_ms=3796 after_prefill_ms=53\nphase=5 code=1 warm=0 load_ms=695 context_ms=23 prefill_ms=3022 generate_ms=4357 tokens=25\nhost_ttft request_ms=2740 after_prefill_ms=37\nphase=5 code=1 warm=1 load_ms=0 context_ms=3 prefill_ms=2699 generate_ms=4363 tokens=25\nhost_resource max_rss_kib=1017492 user_ms=25771 system_ms=596 elapsed_ms=15256\n",
+      "wall_seconds": 15.303,
+      "phase_metrics": [
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 0,
+          "load_ms": 695,
+          "context_ms": 23,
+          "prefill_ms": 3022,
+          "generate_ms": 4357,
+          "tokens": 25
+        },
+        {
+          "phase": 5,
+          "code": 1,
+          "warm": 1,
+          "load_ms": 0,
+          "context_ms": 3,
+          "prefill_ms": 2699,
+          "generate_ms": 4363,
+          "tokens": 25
+        }
+      ],
+      "valid_json": [
+        true,
+        true
+      ]
+    },
+    {
+      "id": "reject-writable-descriptor",
+      "exit": 1,
+      "raw_output": "\n",
+      "stderr": "phase=0 code=15 warm=0 load_ms=0 context_ms=0 prefill_ms=0 generate_ms=0 tokens=0\nhost_resource max_rss_kib=8704 user_ms=3 system_ms=0 elapsed_ms=3\n",
+      "wall_seconds": 0.082,
+      "phase_metrics": [
+        {
+          "phase": 0,
+          "code": 15,
+          "warm": 0,
+          "load_ms": 0,
+          "context_ms": 0,
+          "prefill_ms": 0,
+          "generate_ms": 0,
+          "tokens": 0
+        }
+      ],
+      "valid_json": []
+    }
+  ]
+}

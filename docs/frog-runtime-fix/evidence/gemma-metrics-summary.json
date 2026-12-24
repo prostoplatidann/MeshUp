@@ -1,0 +1,377 @@
+{
+  "actual_production_first_run": "2/2 JSON pass (unmodified host binary)",
+  "instrumented_cases": 12,
+  "production_json_pass": 13,
+  "raw_completed": 3,
+  "cold_cancel_then_retry": "PASS",
+  "read_only_fd_no_reopen": "2/2 PASS",
+  "writable_fd_rejection": "PASS code15",
+  "A_B_A": "PASS, correct A exact before/after B",
+  "peak_rss_kib": 1062864,
+  "ttft_ms_min": 1988,
+  "ttft_ms_max": 5218,
+  "median_generation_tokens_s": 6.6,
+  "ttft_rows": [
+    {
+      "id": "cold-warm-threads-1",
+      "request_ms": 5218,
+      "after_prefill_ms": 267
+    },
+    {
+      "id": "cold-warm-threads-1",
+      "request_ms": 3388,
+      "after_prefill_ms": 54
+    },
+    {
+      "id": "cold-warm-threads-2",
+      "request_ms": 4298,
+      "after_prefill_ms": 70
+    },
+    {
+      "id": "cold-warm-threads-2",
+      "request_ms": 3747,
+      "after_prefill_ms": 40
+    },
+    {
+      "id": "fresh-context-A-B-A",
+      "request_ms": 4473,
+      "after_prefill_ms": 162
+    },
+    {
+      "id": "fresh-context-A-B-A",
+      "request_ms": 2235,
+      "after_prefill_ms": 47
+    },
+    {
+      "id": "fresh-context-A-B-A",
+      "request_ms": 1988,
+      "after_prefill_ms": 36
+    },
+    {
+      "id": "cancel-cold-retry",
+      "request_ms": 3796,
+      "after_prefill_ms": 52
+    },
+    {
+      "id": "plain-russian-1",
+      "request_ms": 3273,
+      "after_prefill_ms": 0
+    },
+    {
+      "id": "frog-json-1",
+      "request_ms": 3963,
+      "after_prefill_ms": 70
+    },
+    {
+      "id": "plain-russian-2",
+      "request_ms": 4096,
+      "after_prefill_ms": 7
+    },
+    {
+      "id": "frog-json-2",
+      "request_ms": 4692,
+      "after_prefill_ms": 147
+    },
+    {
+      "id": "plain-russian-3",
+      "request_ms": 2686,
+      "after_prefill_ms": 1
+    },
+    {
+      "id": "frog-json-3",
+      "request_ms": 4037,
+      "after_prefill_ms": 84
+    },
+    {
+      "id": "descriptor-no-path-reopen",
+      "request_ms": 3796,
+      "after_prefill_ms": 53
+    },
+    {
+      "id": "descriptor-no-path-reopen",
+      "request_ms": 2740,
+      "after_prefill_ms": 37
+    }
+  ],
+  "resource_rows": [
+    {
+      "id": "cold-warm-threads-1",
+      "max_rss_kib": 1017456,
+      "user_ms": 13505,
+      "system_ms": 1296,
+      "elapsed_ms": 14857
+    },
+    {
+      "id": "cold-warm-threads-2",
+      "max_rss_kib": 1017424,
+      "user_ms": 25272,
+      "system_ms": 574,
+      "elapsed_ms": 14859
+    },
+    {
+      "id": "fresh-context-A-B-A",
+      "max_rss_kib": 1062864,
+      "user_ms": 33716,
+      "system_ms": 855,
+      "elapsed_ms": 20229
+    },
+    {
+      "id": "cancel-cold-retry",
+      "max_rss_kib": 1017136,
+      "user_ms": 13378,
+      "system_ms": 295,
+      "elapsed_ms": 8231
+    },
+    {
+      "id": "plain-russian-1",
+      "max_rss_kib": 929748,
+      "user_ms": 7969,
+      "system_ms": 130,
+      "elapsed_ms": 4458
+    },
+    {
+      "id": "frog-json-1",
+      "max_rss_kib": 1019364,
+      "user_ms": 15781,
+      "system_ms": 758,
+      "elapsed_ms": 10117
+    },
+    {
+      "id": "plain-russian-2",
+      "max_rss_kib": 929756,
+      "user_ms": 12831,
+      "system_ms": 272,
+      "elapsed_ms": 7075
+    },
+    {
+      "id": "frog-json-2",
+      "max_rss_kib": 1014972,
+      "user_ms": 15059,
+      "system_ms": 618,
+      "elapsed_ms": 9457
+    },
+    {
+      "id": "plain-russian-3",
+      "max_rss_kib": 929784,
+      "user_ms": 9201,
+      "system_ms": 120,
+      "elapsed_ms": 5168
+    },
+    {
+      "id": "frog-json-3",
+      "max_rss_kib": 1011448,
+      "user_ms": 11219,
+      "system_ms": 305,
+      "elapsed_ms": 6810
+    },
+    {
+      "id": "descriptor-no-path-reopen",
+      "max_rss_kib": 1017492,
+      "user_ms": 25771,
+      "system_ms": 596,
+      "elapsed_ms": 15256
+    },
+    {
+      "id": "reject-writable-descriptor",
+      "max_rss_kib": 8704,
+      "user_ms": 3,
+      "system_ms": 0,
+      "elapsed_ms": 3
+    }
+  ],
+  "phase_rows": [
+    {
+      "id": "cold-warm-threads-1",
+      "phase": 5,
+      "code": 1,
+      "warm": 0,
+      "load_ms": 1255,
+      "context_ms": 34,
+      "prefill_ms": 3658,
+      "generate_ms": 3894,
+      "tokens": 25,
+      "tokens_s": 6.42
+    },
+    {
+      "id": "cold-warm-threads-1",
+      "phase": 5,
+      "code": 1,
+      "warm": 1,
+      "load_ms": 0,
+      "context_ms": 4,
+      "prefill_ms": 3327,
+      "generate_ms": 2574,
+      "tokens": 25,
+      "tokens_s": 9.71
+    },
+    {
+      "id": "cold-warm-threads-2",
+      "phase": 5,
+      "code": 1,
+      "warm": 0,
+      "load_ms": 631,
+      "context_ms": 6,
+      "prefill_ms": 3588,
+      "generate_ms": 2988,
+      "tokens": 25,
+      "tokens_s": 8.37
+    },
+    {
+      "id": "cold-warm-threads-2",
+      "phase": 5,
+      "code": 1,
+      "warm": 1,
+      "load_ms": 0,
+      "context_ms": 2,
+      "prefill_ms": 3703,
+      "generate_ms": 3807,
+      "tokens": 25,
+      "tokens_s": 6.57
+    },
+    {
+      "id": "fresh-context-A-B-A",
+      "phase": 5,
+      "code": 1,
+      "warm": 0,
+      "load_ms": 683,
+      "context_ms": 19,
+      "prefill_ms": 3608,
+      "generate_ms": 4243,
+      "tokens": 25,
+      "tokens_s": 5.89
+    },
+    {
+      "id": "fresh-context-A-B-A",
+      "phase": 5,
+      "code": 1,
+      "warm": 1,
+      "load_ms": 0,
+      "context_ms": 4,
+      "prefill_ms": 2182,
+      "generate_ms": 3634,
+      "tokens": 26,
+      "tokens_s": 7.15
+    },
+    {
+      "id": "fresh-context-A-B-A",
+      "phase": 5,
+      "code": 1,
+      "warm": 1,
+      "load_ms": 0,
+      "context_ms": 3,
+      "prefill_ms": 1946,
+      "generate_ms": 3778,
+      "tokens": 25,
+      "tokens_s": 6.62
+    },
+    {
+      "id": "cancel-cold-retry",
+      "phase": 5,
+      "code": 1,
+      "warm": 0,
+      "load_ms": 568,
+      "context_ms": 6,
+      "prefill_ms": 3168,
+      "generate_ms": 3774,
+      "tokens": 25,
+      "tokens_s": 6.62
+    },
+    {
+      "id": "plain-russian-1",
+      "phase": 5,
+      "code": 1,
+      "warm": 0,
+      "load_ms": 617,
+      "context_ms": 6,
+      "prefill_ms": 2648,
+      "generate_ms": 1082,
+      "tokens": 9,
+      "tokens_s": 8.32
+    },
+    {
+      "id": "frog-json-1",
+      "phase": 5,
+      "code": 1,
+      "warm": 0,
+      "load_ms": 761,
+      "context_ms": 7,
+      "prefill_ms": 3123,
+      "generate_ms": 6113,
+      "tokens": 33,
+      "tokens_s": 5.4
+    },
+    {
+      "id": "plain-russian-2",
+      "phase": 5,
+      "code": 1,
+      "warm": 0,
+      "load_ms": 704,
+      "context_ms": 7,
+      "prefill_ms": 3376,
+      "generate_ms": 2803,
+      "tokens": 23,
+      "tokens_s": 8.21
+    },
+    {
+      "id": "frog-json-2",
+      "phase": 5,
+      "code": 1,
+      "warm": 0,
+      "load_ms": 817,
+      "context_ms": 8,
+      "prefill_ms": 3717,
+      "generate_ms": 4698,
+      "tokens": 28,
+      "tokens_s": 5.96
+    },
+    {
+      "id": "plain-russian-3",
+      "phase": 5,
+      "code": 1,
+      "warm": 0,
+      "load_ms": 737,
+      "context_ms": 12,
+      "prefill_ms": 1931,
+      "generate_ms": 2333,
+      "tokens": 27,
+      "tokens_s": 11.57
+    },
+    {
+      "id": "frog-json-3",
+      "phase": 5,
+      "code": 1,
+      "warm": 0,
+      "load_ms": 784,
+      "context_ms": 10,
+      "prefill_ms": 3153,
+      "generate_ms": 2750,
+      "tokens": 17,
+      "tokens_s": 6.18
+    },
+    {
+      "id": "descriptor-no-path-reopen",
+      "phase": 5,
+      "code": 1,
+      "warm": 0,
+      "load_ms": 695,
+      "context_ms": 23,
+      "prefill_ms": 3022,
+      "generate_ms": 4357,
+      "tokens": 25,
+      "tokens_s": 5.74
+    },
+    {
+      "id": "descriptor-no-path-reopen",
+      "phase": 5,
+      "code": 1,
+      "warm": 1,
+      "load_ms": 0,
+      "context_ms": 3,
+      "prefill_ms": 2699,
+      "generate_ms": 4363,
+      "tokens": 25,
+      "tokens_s": 5.73
+    }
+  ],
+  "limits": "Linux x86_64 generic CPU, native only; no Android runtime or UI transport; TTFT host-only instrumentation; JSON validity not semantic correctness."
+}

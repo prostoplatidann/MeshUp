@@ -1,0 +1,8 @@
+{
+  "status": 206,
+  "host": "dd20bb891979d25aebc8bec07b2b3bbc.r2.cloudflarestorage.com",
+  "Content-Range": "bytes 805000000-805001023/806058400",
+  "Content-Length": "1024",
+  "matches_verified_model_slice": true,
+  "sha256": "d56cea158cfadb8a763034267c98ff52f5843c07894cf85b9f1780e3461dbf26"
+}

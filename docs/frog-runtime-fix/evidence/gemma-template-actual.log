@@ -1,0 +1,7 @@
+template_matches_production=true bos=2 bos_count=1 eos=1 eot_count=1 eot=106 eot_is_eog=true prompt_tokens=26 parameters=999885952
+template_output:
+<start_of_turn>user
+Ответь коротко по-русски.
+
+Почему тает снег?<end_of_turn>
+<start_of_turn>model

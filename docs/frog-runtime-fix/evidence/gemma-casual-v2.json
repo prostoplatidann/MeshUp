@@ -1,0 +1,58 @@
+[
+  {
+    "id": "casual-A-B",
+    "prompts": [
+      "Я сегодня немного устал. Предложи спокойный способ отдохнуть.",
+      "Пожелай удачи перед контрольной одной короткой фразой."
+    ],
+    "exit": 0,
+    "seconds": 20.474,
+    "results": [
+      {
+        "output": {
+          "line": "Попробуй расслабиться, подыши глубоко, и выпей чая.",
+          "emotion": "calm",
+          "action": "rest"
+        },
+        "valid": true
+      },
+      {
+        "output": {
+          "line": "Удачи! Помни, что все будет хорошо.",
+          "emotion": "curious",
+          "action": "nod"
+        },
+        "valid": true
+      }
+    ],
+    "stderr": "phase=5 code=1 warm=0 load_ms=1154 context_ms=10 prefill_ms=5218 generate_ms=6160 tokens=37\nphase=5 code=1 warm=1 load_ms=0 context_ms=2 prefill_ms=3351 generate_ms=4329 tokens=28\nhost_resource max_rss_kib=1025036 user_ms=33949 system_ms=736 elapsed_ms=20376\n"
+  },
+  {
+    "id": "casual-C-D",
+    "prompts": [
+      "Что можно сделать на перемене, если скучно? Не предлагай телефон.",
+      "Придумай короткую добрую шутку про лягушку."
+    ],
+    "exit": 0,
+    "seconds": 19.943,
+    "results": [
+      {
+        "output": {
+          "line": "Попробуй поиграть в игру или почитать книгу.",
+          "emotion": "joyful",
+          "action": "look"
+        },
+        "valid": true
+      },
+      {
+        "output": {
+          "line": "Почему лягушка не может играть в покер? Потому что у нее всегда есть «пока»!",
+          "emotion": "joyful",
+          "action": "nod"
+        },
+        "valid": true
+      }
+    ],
+    "stderr": "phase=5 code=1 warm=0 load_ms=1061 context_ms=10 prefill_ms=3584 generate_ms=5035 tokens=30\nphase=5 code=1 warm=1 load_ms=0 context_ms=3 prefill_ms=2901 generate_ms=7087 tokens=38\nhost_resource max_rss_kib=1017892 user_ms=31992 system_ms=759 elapsed_ms=19863\n"
+  }
+]

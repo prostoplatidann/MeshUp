@@ -1,0 +1,11 @@
+--- production/frog_engine.cpp
++++ experiment/frog_engine.cpp
+@@ -75,7 +75,7 @@
+     for(char& c:q)if(c=='<'||c=='>'||static_cast<unsigned char>(c)<32)c=' ';
+     // Gemma 3 IT has no system role. Its official template folds system text
+     // into the first user turn. add_special=true below contributes the single BOS.
+-    const std::string instruction=constrained?"Ты дружелюбная лягушка. Ответь по-русски одной-двумя короткими фразами. Не выдумывай личные данные, даты или ссылки. JSON: {\"line\":\"ответ\",\"emotion\":\"kind\",\"action\":\"nod\"}.":"Ответь естественно по-русски одной-двумя короткими фразами. Не выдумывай личные данные, даты или ссылки.";
++    const std::string instruction=constrained?"Ответь точно на просьбу пользователя по-русски, как дружелюбная лягушка. Поле line — сам ответ, а не комментарий к вопросу; одна-две короткие фразы. Если не знаешь, скажи, что не уверена. Не выдумывай личные данные, даты или ссылки. Заполни line, emotion и action в JSON.":"Ответь естественно по-русски одной-двумя короткими фразами. Не выдумывай личные данные, даты или ссылки.";
+     const std::string prompt="<start_of_turn>user\n"+instruction+"\n\n"+q+"<end_of_turn>\n<start_of_turn>model\n";
+     // Native loader receives only a capability created from an already-open FD.
+     // MESHUP_VERIFIED_MODEL_FD in pinned ggml duplicates it, never reopens a path.

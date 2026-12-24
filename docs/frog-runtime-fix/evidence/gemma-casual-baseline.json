@@ -1,0 +1,58 @@
+[
+  {
+    "id": "casual-A-B",
+    "prompts": [
+      "Я сегодня немного устал. Предложи спокойный способ отдохнуть.",
+      "Пожелай удачи перед контрольной одной короткой фразой."
+    ],
+    "exit": 0,
+    "seconds": 16.563,
+    "results": [
+      {
+        "output": {
+          "line": "Попробуй расслабиться, - сказал я. -  -",
+          "emotion": "kind",
+          "action": "nod"
+        },
+        "valid": true
+      },
+      {
+        "output": {
+          "line": "Удачи тебе, дружок!",
+          "emotion": "kind",
+          "action": "nod"
+        },
+        "valid": true
+      }
+    ],
+    "stderr": "phase=5 code=1 warm=0 load_ms=892 context_ms=59 prefill_ms=2444 generate_ms=5277 tokens=27\nphase=5 code=1 warm=1 load_ms=0 context_ms=2 prefill_ms=3282 generate_ms=4302 tokens=26\nhost_resource max_rss_kib=1032052 user_ms=26706 system_ms=1046 elapsed_ms=16493\n"
+  },
+  {
+    "id": "casual-C-D",
+    "prompts": [
+      "Что можно сделать на перемене, если скучно? Не предлагай телефон.",
+      "Придумай короткую добрую шутку про лягушку."
+    ],
+    "exit": 0,
+    "seconds": 19.021,
+    "results": [
+      {
+        "output": {
+          "line": "Попробуй поиграть!",
+          "emotion": "curious",
+          "action": "nod"
+        },
+        "valid": true
+      },
+      {
+        "output": {
+          "line": "Почему лягушка не может играть в шахматы? Потому что у неё нет ни одной фигуры! 😊",
+          "emotion": "joyful",
+          "action": "nod"
+        },
+        "valid": true
+      }
+    ],
+    "stderr": "phase=5 code=1 warm=0 load_ms=1101 context_ms=24 prefill_ms=3361 generate_ms=3484 tokens=20\nphase=5 code=1 warm=1 load_ms=0 context_ms=8 prefill_ms=4218 generate_ms=6483 tokens=34\nhost_resource max_rss_kib=1036248 user_ms=31696 system_ms=565 elapsed_ms=18837\n"
+  }
+]

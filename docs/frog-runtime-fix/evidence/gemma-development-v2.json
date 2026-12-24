@@ -1,0 +1,30 @@
+[
+  {
+    "id": "dev-semantic",
+    "prompts": [
+      "Почему после дождя на дороге лужи? Объясни коротко.",
+      "Перефразируй: Я поднялся вверх по лестнице."
+    ],
+    "exit": 0,
+    "seconds": 18.851,
+    "results": [
+      {
+        "output": {
+          "line": "Потому что вода не хочет оставаться на месте!",
+          "emotion": "curious",
+          "action": "look"
+        },
+        "valid": true
+      },
+      {
+        "output": {
+          "line": "По-моему, это было бы приятно.",
+          "emotion": "joyful",
+          "action": "look"
+        },
+        "valid": true
+      }
+    ],
+    "stderr": "phase=5 code=1 warm=0 load_ms=743 context_ms=5 prefill_ms=4473 generate_ms=5886 tokens=29\nphase=5 code=1 warm=1 load_ms=0 context_ms=3 prefill_ms=3060 generate_ms=4483 tokens=27\nhost_resource max_rss_kib=1024888 user_ms=31502 system_ms=762 elapsed_ms=18788\n"
+  }
+]

@@ -1,0 +1,77 @@
+{
+  "file_bytes": 806058400,
+  "gguf_version": 3,
+  "tensor_count": 340,
+  "metadata_count": 42,
+  "tensor_type_ids": {
+    "0": 157,
+    "8": 14,
+    "6": 117,
+    "12": 39,
+    "14": 13
+  },
+  "special_token_ids": {
+    "<pad>": 0,
+    "<eos>": 1,
+    "<bos>": 2,
+    "<unk>": 3,
+    "<start_of_turn>": 105,
+    "<end_of_turn>": 106
+  },
+  "metadata": {
+    "general.architecture": "gemma3",
+    "general.type": "model",
+    "general.sampling.top_k": 64,
+    "general.sampling.top_p": 0.949999988079071,
+    "general.name": "Google Gemma 3 1b It",
+    "general.finetune": "it",
+    "general.basename": "google-gemma-3",
+    "general.size_label": "1B",
+    "general.license": "gemma",
+    "general.base_model.count": 1,
+    "general.base_model.0.name": "Gemma 3 1b Pt",
+    "general.base_model.0.organization": "Google",
+    "general.base_model.0.repo_url": "https://huggingface.co/google/gemma-3-1b-pt",
+    "general.tags": {
+      "array_type": 8,
+      "length": 1
+    },
+    "gemma3.block_count": 26,
+    "gemma3.context_length": 32768,
+    "gemma3.embedding_length": 1152,
+    "gemma3.feed_forward_length": 6912,
+    "gemma3.attention.head_count": 4,
+    "gemma3.attention.head_count_kv": 1,
+    "gemma3.rope.freq_base": 1000000.0,
+    "gemma3.rope.freq_base_swa": 10000.0,
+    "gemma3.attention.layer_norm_rms_epsilon": 9.999999974752427e-07,
+    "gemma3.attention.key_length": 256,
+    "gemma3.attention.value_length": 256,
+    "gemma3.attention.sliding_window": 512,
+    "tokenizer.ggml.model": "llama",
+    "tokenizer.ggml.pre": "default",
+    "tokenizer.ggml.tokens": {
+      "array_type": 8,
+      "length": 262144
+    },
+    "tokenizer.ggml.scores": {
+      "array_type": 6,
+      "length": 262144
+    },
+    "tokenizer.ggml.token_type": {
+      "array_type": 5,
+      "length": 262144
+    },
+    "tokenizer.ggml.bos_token_id": 2,
+    "tokenizer.ggml.eos_token_id": 1,
+    "tokenizer.ggml.unknown_token_id": 3,
+    "tokenizer.ggml.padding_token_id": 0,
+    "tokenizer.ggml.add_bos_token": true,
+    "tokenizer.ggml.add_sep_token": false,
+    "tokenizer.ggml.add_eos_token": false,
+    "tokenizer.chat_template": "{{ bos_token }}\n{%- if messages[0]['role'] == 'system' -%}\n    {%- if messages[0]['content'] is string -%}\n        {%- set first_user_prefix = messages[0]['content'] + '\n\n' -%}\n    {%- else -%}\n        {%- set first_user_prefix = messages[0]['content'][0]['text'] + '\n\n' -%}\n    {%- endif -%}\n    {%- set loop_messages = messages[1:] -%}\n{%- else -%}\n    {%- set first_user_prefix = \"\" -%}\n    {%- set loop_messages = messages -%}\n{%- endif -%}\n{%- for message in loop_messages -%}\n    {%- if (message['role'] == 'user') != (loop.index0 % 2 == 0) -%}\n        {{ raise_exception(\"Conversation roles must alternate user/assistant/user/assistant/...\") }}\n    {%- endif -%}\n    {%- if (message['role'] == 'assistant') -%}\n        {%- set role = \"model\" -%}\n    {%- else -%}\n        {%- set role = message['role'] -%}\n    {%- endif -%}\n    {{ '<start_of_turn>' + role + '\n' + (first_user_prefix if loop.first else \"\") }}\n    {%- if message['content'] is string -%}\n        {{ message['content'] | trim }}\n    {%- elif message['content'] is iterable -%}\n        {%- for item in message['content'] -%}\n            {%- if item['type'] == 'image' -%}\n                {{ '<start_of_image>' }}\n            {%- elif item['type'] == 'text' -%}\n                {{ item['text'] | trim }}\n            {%- endif -%}\n        {%- endfor -%}\n    {%- else -%}\n        {{ raise_exception(\"Invalid content type\") }}\n    {%- endif -%}\n    {{ '<end_of_turn>\n' }}\n{%- endfor -%}\n{%- if add_generation_prompt -%}\n    {{'<start_of_turn>model\n'}}\n{%- endif -%}\n",
+    "tokenizer.ggml.add_space_prefix": false,
+    "general.quantization_version": 2,
+    "general.file_type": 15
+  }
+}
