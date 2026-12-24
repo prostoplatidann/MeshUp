@@ -1,0 +1,21 @@
+{
+  "llama_revision": "0c1f39a9ae68d502bc73b2901e6985ae9f4557a1",
+  "compiled_template": "gemma",
+  "gemma_model_loaded": false,
+  "native_apply_template_output": "<start_of_turn>user\nТы дружелюбная любознательная лягушка. Ответь по-русски кратко, без обид, выдуманных дат и ссылок. Формат JSON: {\"line\":\"короткий полезный ответ\",\"emotion\":\"kind\",\"action\":\"nod\"}. Допустимые эмоции calm, joyful, curious, kind; действия nod, look, hop, rest. Не выдумывай информацию об ученике.\n\nПочему лёд плавает?<end_of_turn>\n<start_of_turn>model\n",
+  "exact_match_with_expected": true,
+  "single_merged_user_matches_two_role_native_helper": true,
+  "gemma_control_tokens": [
+    "<start_of_turn>",
+    "<end_of_turn>"
+  ],
+  "no_explicit_bos_in_render": true,
+  "bos_metadata_expected_id": 2,
+  "end_of_turn_metadata_expected_id": 106,
+  "eog_verified_static": "pinned llama-vocab.cpp discovers <end_of_turn> and adds EOT to special_eog_ids; actual model tokenizer not tested",
+  "google_prompt_format_source": "https://gemma.ai/get-started/prompt-formatting/",
+  "ollama_template_sha256": "e0a42594d802e5d31cdc786deb4823edb8adff66094d49de8fffe976d753e348",
+  "ollama_stop": [
+    "<end_of_turn>"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "all_pass": true,
+  "checks": [
+    "verified FD patch checksum mismatch",
+    "verified FD patch source mismatch: ggml/src/ggml.c",
+    "clean verified patch applied, exact result hashes matched",
+    "reapplication refused because before hashes no longer match"
+  ]
+}

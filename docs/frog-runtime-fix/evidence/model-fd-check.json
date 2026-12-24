@@ -1,0 +1,22 @@
+{
+  "all_pass": true,
+  "exact_base_sha256": "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+  "ordinary_vs_fd_tokens_equal": true,
+  "generated_token_ids": [
+    26338,
+    22621,
+    128440,
+    1959,
+    67879,
+    70895,
+    131138,
+    45077
+  ],
+  "proc_reopen_errno": 13,
+  "mode_zero_dac": true,
+  "model_fd_mmap_enabled_direct_io_disabled": true,
+  "explicit_split_refused": true,
+  "split_metadata_refused": true,
+  "uid": 1000,
+  "limitation": "Linux non-root same UID chmod000 + inherited read-only FD. Not Android SELinux/Binder or APK."
+}

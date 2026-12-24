@@ -34,6 +34,10 @@ flutter:
     - assets/icons/icon128.png
     - assets/frog_guide/frames/
     - assets/LLAMA-LICENSE.txt
+    - assets/GEMMA-TERMS-2026-04-01.txt
+    - assets/GEMMA-PROHIBITED-USE.txt
+    - assets/GEMMA-DISTRIBUTION-LICENSE.txt
+    - assets/GEMMA-NOTICE.txt
     - assets/frog-models-v1.json
     - assets/frog_life/manifest.json
     - assets/frog_transit/secret_door/

@@ -47,9 +47,12 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private val frogModels by lazy { FrogModels(this){owner->localReader.supportsOwner(owner)} }
-    override fun onPause(){frogModels.cancel();super.onPause()}
-    override fun onTrimMemory(level:Int){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)frogModels.cancel()}
+    private val frogModelDelegate = lazy { FrogModels(this){owner->localReader.supportsOwner(owner)} }
+    private val frogModels by frogModelDelegate
+    override fun onPause(){if(frogModelDelegate.isInitialized())frogModels.cancel();super.onPause()}
+    override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(!hasFocus&&frogModelDelegate.isInitialized())frogModels.cancel()}
+    override fun onTrimMemory(level:Int){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&frogModelDelegate.isInitialized())frogModels.memoryPressure()}
+    override fun onDestroy(){if(frogModelDelegate.isInitialized())frogModels.close();super.onDestroy()}
     private var documentScreenshots = false
     private var activityStarted = false
     private var screenCaptureCallback: android.app.Activity.ScreenCaptureCallback? = null

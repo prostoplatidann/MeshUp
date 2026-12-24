@@ -1,0 +1,132 @@
+{
+  "checked_at_utc": "2026-12-24T20:49:26Z",
+  "tag_manifest_url": "https://registry.ollama.ai/v2/library/gemma3/manifests/1b-it-q4_K_M",
+  "tag_manifest_sha256": "97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c",
+  "manifest_hops": [
+    {
+      "status": 200,
+      "host": "registry.ollama.ai",
+      "scheme": "https",
+      "content_length": "1079"
+    }
+  ],
+  "immutable_manifest_url": "https://registry.ollama.ai/v2/library/gemma3/manifests/sha256:97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c",
+  "immutable_manifest_http_status": 404,
+  "immutable_manifest_exact_match": false,
+  "immutable_manifest_hops": [
+    {
+      "status": 404,
+      "host": "registry.ollama.ai",
+      "scheme": "https",
+      "content_length": "69"
+    }
+  ],
+  "layers": {
+    "license": {
+      "url": "https://registry.ollama.ai/v2/library/gemma3/blobs/sha256:dd084c7d92a3c1c14cc09ae77153b903fd2024b64a100a0cc8ec9316063d2dbc",
+      "sha256": "dd084c7d92a3c1c14cc09ae77153b903fd2024b64a100a0cc8ec9316063d2dbc",
+      "bytes": 8432,
+      "hops": [
+        {
+          "status": 307,
+          "host": "registry.ollama.ai",
+          "scheme": "https",
+          "content_length": "0",
+          "redirect_scheme": "https",
+          "redirect_host": "dd20bb891979d25aebc8bec07b2b3bbc.r2.cloudflarestorage.com"
+        },
+        {
+          "status": 200,
+          "host": "dd20bb891979d25aebc8bec07b2b3bbc.r2.cloudflarestorage.com",
+          "scheme": "https",
+          "content_length": "8432"
+        }
+      ]
+    },
+    "template": {
+      "url": "https://registry.ollama.ai/v2/library/gemma3/blobs/sha256:e0a42594d802e5d31cdc786deb4823edb8adff66094d49de8fffe976d753e348",
+      "sha256": "e0a42594d802e5d31cdc786deb4823edb8adff66094d49de8fffe976d753e348",
+      "bytes": 358,
+      "hops": [
+        {
+          "status": 307,
+          "host": "registry.ollama.ai",
+          "scheme": "https",
+          "content_length": "0",
+          "redirect_scheme": "https",
+          "redirect_host": "dd20bb891979d25aebc8bec07b2b3bbc.r2.cloudflarestorage.com"
+        },
+        {
+          "status": 200,
+          "host": "dd20bb891979d25aebc8bec07b2b3bbc.r2.cloudflarestorage.com",
+          "scheme": "https",
+          "content_length": "358"
+        }
+      ]
+    },
+    "params": {
+      "url": "https://registry.ollama.ai/v2/library/gemma3/blobs/sha256:3116c52250752e00dd06b16382e952bd33c34fd79fc4fe3a5d2c77cf7de1b14b",
+      "sha256": "3116c52250752e00dd06b16382e952bd33c34fd79fc4fe3a5d2c77cf7de1b14b",
+      "bytes": 77,
+      "hops": [
+        {
+          "status": 307,
+          "host": "registry.ollama.ai",
+          "scheme": "https",
+          "content_length": "0",
+          "redirect_scheme": "https",
+          "redirect_host": "dd20bb891979d25aebc8bec07b2b3bbc.r2.cloudflarestorage.com"
+        },
+        {
+          "status": 200,
+          "host": "dd20bb891979d25aebc8bec07b2b3bbc.r2.cloudflarestorage.com",
+          "scheme": "https",
+          "content_length": "77"
+        }
+      ]
+    },
+    "model_head": {
+      "url": "https://registry.ollama.ai/v2/library/gemma3/blobs/sha256:2f8c3d137f2496dcb4019e17a50f2974b89c1be1a742db3c80cc86f91cafeeef",
+      "sha256": "2f8c3d137f2496dcb4019e17a50f2974b89c1be1a742db3c80cc86f91cafeeef",
+      "bytes": 806058400,
+      "hops": [
+        {
+          "status": 200,
+          "host": "registry.ollama.ai",
+          "scheme": "https",
+          "content_length": "806058400"
+        }
+      ],
+      "final_status": 200,
+      "body_downloaded": false,
+      "headers": {
+        "Content-Length": "806058400",
+        "Content-Type": "application/octet-stream",
+        "Accept-Ranges": null,
+        "ETag": null,
+        "Docker-Content-Digest": null
+      }
+    }
+  },
+  "weight_downloaded": false,
+  "separate_notice_layer": false,
+  "current_google_documents": {
+    "google-terms-2026.md": {
+      "url": "https://gemma.ai/resources/terms.md.txt",
+      "bytes": 10162,
+      "sha256": "62ecf72b0b40271d6ef66d49368be0cfafe66ecb3b98a39ef0e9746af5983ba3",
+      "observed_version": "April 1, 2026",
+      "fetched_for_review_not_acceptance": true
+    },
+    "google-prohibited-use.md": {
+      "url": "https://gemma.ai/resources/prohibited-use.md.txt",
+      "bytes": 3891,
+      "sha256": "d3ef3b21a7c5c291b15fcdbc1de75505d2e98ffd8b6f7fe191fcb0a9de4c4dfc",
+      "observed_version": "February 21, 2024",
+      "fetched_for_review_not_acceptance": true
+    }
+  },
+  "proposed_notice_sha256": "32ac2e21bc397cf44a98d569dde8229f436f6789ffe91135c0fb8ff664eb0534",
+  "registry_license_observed_version": "February 21, 2024",
+  "manifest_digest_note": "immutable manifest GET by digest returns 404; use direct registry model blob URL pinned by full SHA digest, not a mutable model tag"
+}

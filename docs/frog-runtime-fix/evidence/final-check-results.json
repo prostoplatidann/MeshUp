@@ -1,0 +1,73 @@
+{
+  "base": "f73dc1fff46b9a7f4528fc48c1f7f29e180c2ed6",
+  "flutter": "3.50.0",
+  "flutter_analyze": {
+    "exit": 0,
+    "errors": 0,
+    "warnings": 0,
+    "info": 763
+  },
+  "flutter_test": {
+    "exit": 0,
+    "passed": 455,
+    "skipped": 0,
+    "failed": 0,
+    "wall_reporter": "06:11"
+  },
+  "targeted": {
+    "exit": 0,
+    "passed": 15
+  },
+  "overlay": {
+    "exit": 0,
+    "total": 19,
+    "passed": 16,
+    "skipped": 3
+  },
+  "isolated_policy_groups": 19,
+  "final_kotlin_compile": {
+    "exit": 0,
+    "diagnostics": 0,
+    "frogmodels_sha256": "9fae0b0859b620119a3c672408b43d14e969c795a450a100e39ba142fce683fd"
+  },
+  "host_cpp_link": true,
+  "native_gemma_inference": "NOT RUN (no confirmation of Gemma Terms)",
+  "android_runtime": "NOT RUN",
+  "flutter_build_bundle": {
+    "exit": 1,
+    "dart_kernel_compile": "PASS: 79445808 bytes",
+    "failure": "Target build_hooks failed: Error: Android SDK could not be found."
+  },
+  "real_test_assets": [
+    {
+      "file": "frog-models-v1.json",
+      "bytes": 2347,
+      "source_sha256": "65db4b4c037a9cc3d57c76c34a15e07abab10ffdcf7b1f24b205b8dd2881da58",
+      "test_bundle_sha256": "65db4b4c037a9cc3d57c76c34a15e07abab10ffdcf7b1f24b205b8dd2881da58"
+    },
+    {
+      "file": "GEMMA-TERMS-2026-04-01.txt",
+      "bytes": 10162,
+      "source_sha256": "62ecf72b0b40271d6ef66d49368be0cfafe66ecb3b98a39ef0e9746af5983ba3",
+      "test_bundle_sha256": "62ecf72b0b40271d6ef66d49368be0cfafe66ecb3b98a39ef0e9746af5983ba3"
+    },
+    {
+      "file": "GEMMA-PROHIBITED-USE.txt",
+      "bytes": 3891,
+      "source_sha256": "d3ef3b21a7c5c291b15fcdbc1de75505d2e98ffd8b6f7fe191fcb0a9de4c4dfc",
+      "test_bundle_sha256": "d3ef3b21a7c5c291b15fcdbc1de75505d2e98ffd8b6f7fe191fcb0a9de4c4dfc"
+    },
+    {
+      "file": "GEMMA-DISTRIBUTION-LICENSE.txt",
+      "bytes": 8432,
+      "source_sha256": "dd084c7d92a3c1c14cc09ae77153b903fd2024b64a100a0cc8ec9316063d2dbc",
+      "test_bundle_sha256": "dd084c7d92a3c1c14cc09ae77153b903fd2024b64a100a0cc8ec9316063d2dbc"
+    },
+    {
+      "file": "GEMMA-NOTICE.txt",
+      "bytes": 96,
+      "source_sha256": "32ac2e21bc397cf44a98d569dde8229f436f6789ffe91135c0fb8ff664eb0534",
+      "test_bundle_sha256": "32ac2e21bc397cf44a98d569dde8229f436f6789ffe91135c0fb8ff664eb0534"
+    }
+  ]
+}

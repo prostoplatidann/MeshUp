@@ -1,0 +1,5 @@
+ru/meshup/meshup_app/FrogNative ticket ()J access=0x0119
+ru/meshup/meshup_app/FrogNative cancel ()V access=0x0119
+ru/meshup/meshup_app/FrogNative release ()V access=0x0119
+ru/meshup/meshup_app/FrogNative status ()[J access=0x0119
+ru/meshup/meshup_app/FrogNative answer (I[BJJII)[B access=0x0119

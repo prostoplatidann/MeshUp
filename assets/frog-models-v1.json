@@ -1,7 +1,26 @@
 {
-  "schema": 1,
-  "id": "meshup-frog-models-v1",
+  "schema": 2,
+  "id": "meshup-frog-models-v2",
   "models": [
+    {
+      "id": "gemma1b",
+      "name": "Gemma 3 1B Instruct",
+      "rev": "97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c",
+      "quant": "Q4_K_M",
+      "bytes": 806058400,
+      "ram_mib": 1750,
+      "sha256": "2f8c3d137f2496dcb4019e17a50f2974b89c1be1a742db3c80cc86f91cafeeef",
+      "license": "Gemma Terms of Use",
+      "terms_url": "https://gemma.ai/resources/terms/",
+      "prohibited_use_url": "https://gemma.ai/resources/prohibited-use/",
+      "terms_version": "2026-04-01",
+      "terms_sha256": "62ecf72b0b40271d6ef66d49368be0cfafe66ecb3b98a39ef0e9746af5983ba3",
+      "distribution_license_sha256": "dd084c7d92a3c1c14cc09ae77153b903fd2024b64a100a0cc8ec9316063d2dbc",
+      "source": "https://registry.ollama.ai/v2/library/gemma3/blobs/sha256:2f8c3d137f2496dcb4019e17a50f2974b89c1be1a742db3c80cc86f91cafeeef",
+      "prohibited_use_sha256": "d3ef3b21a7c5c291b15fcdbc1de75505d2e98ffd8b6f7fe191fcb0a9de4c4dfc"
+    }
+  ],
+  "legacy": [
     {
       "id": "q06",
       "name": "Qwen3-0.6B",

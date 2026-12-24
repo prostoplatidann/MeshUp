@@ -1,0 +1,249 @@
+[
+  {
+    "id": "old-cold-four",
+    "args_kind": "synthetic prompt only",
+    "code": 0,
+    "stdout": "{\"line\":\"Поздоровайся,\",\"emotion\":\"kind\",\"action\":\"nod\"}\n",
+    "stderr": "load=0.631 ttft=3.011 generation_tps=3.13 tokens=19\n",
+    "seconds": 8.908,
+    "valid_json": [
+      true
+    ],
+    "phase_metrics": []
+  },
+  {
+    "id": "new-cold-warm-1",
+    "args_kind": "synthetic prompt only",
+    "code": 0,
+    "stdout": "{\"line\":\"поздоровайся\",\"emotion\":\"kind\",\"action\":\"nod\"}\n{\"line\":\"поздоровайся\",\"emotion\":\"kind\",\"action\":\"nod\"}\n",
+    "stderr": "phase=5 code=1 warm=0 load_ms=396 context_ms=19 prefill_ms=2156 generate_ms=1265 tokens=18\nphase=5 code=1 warm=1 load_ms=0 context_ms=19 prefill_ms=2015 generate_ms=905 tokens=18\n",
+    "seconds": 6.9,
+    "valid_json": [
+      true,
+      true
+    ],
+    "phase_metrics": [
+      {
+        "phase": 5,
+        "code": 1,
+        "warm": 0,
+        "load_ms": 396,
+        "context_ms": 19,
+        "prefill_ms": 2156,
+        "generate_ms": 1265,
+        "tokens": 18
+      },
+      {
+        "phase": 5,
+        "code": 1,
+        "warm": 1,
+        "load_ms": 0,
+        "context_ms": 19,
+        "prefill_ms": 2015,
+        "generate_ms": 905,
+        "tokens": 18
+      }
+    ]
+  },
+  {
+    "id": "new-cold-warm-2",
+    "args_kind": "synthetic prompt only",
+    "code": 0,
+    "stdout": "{\"line\":\"поздоровайся\",\"emotion\":\"kind\",\"action\":\"nod\"}\n{\"line\":\"поздоровайся\",\"emotion\":\"kind\",\"action\":\"nod\"}\n",
+    "stderr": "phase=5 code=1 warm=0 load_ms=574 context_ms=34 prefill_ms=1747 generate_ms=1704 tokens=18\nphase=5 code=1 warm=1 load_ms=0 context_ms=18 prefill_ms=1796 generate_ms=1139 tokens=18\n",
+    "seconds": 7.126,
+    "valid_json": [
+      true,
+      true
+    ],
+    "phase_metrics": [
+      {
+        "phase": 5,
+        "code": 1,
+        "warm": 0,
+        "load_ms": 574,
+        "context_ms": 34,
+        "prefill_ms": 1747,
+        "generate_ms": 1704,
+        "tokens": 18
+      },
+      {
+        "phase": 5,
+        "code": 1,
+        "warm": 1,
+        "load_ms": 0,
+        "context_ms": 18,
+        "prefill_ms": 1796,
+        "generate_ms": 1139,
+        "tokens": 18
+      }
+    ]
+  },
+  {
+    "id": "new-cold-warm-4",
+    "args_kind": "synthetic prompt only",
+    "code": 0,
+    "stdout": "{\"line\":\"поздоровайся\",\"emotion\":\"kind\",\"action\":\"nod\"}\n{\"line\":\"поздоровайся\",\"emotion\":\"kind\",\"action\":\"nod\"}\n",
+    "stderr": "phase=5 code=1 warm=0 load_ms=378 context_ms=26 prefill_ms=2051 generate_ms=10684 tokens=18\nphase=5 code=1 warm=1 load_ms=0 context_ms=27 prefill_ms=1513 generate_ms=3652 tokens=18\n",
+    "seconds": 18.466,
+    "valid_json": [
+      true,
+      true
+    ],
+    "phase_metrics": [
+      {
+        "phase": 5,
+        "code": 1,
+        "warm": 0,
+        "load_ms": 378,
+        "context_ms": 26,
+        "prefill_ms": 2051,
+        "generate_ms": 10684,
+        "tokens": 18
+      },
+      {
+        "phase": 5,
+        "code": 1,
+        "warm": 1,
+        "load_ms": 0,
+        "context_ms": 27,
+        "prefill_ms": 1513,
+        "generate_ms": 3652,
+        "tokens": 18
+      }
+    ]
+  },
+  {
+    "id": "new-context-A-B-A",
+    "args_kind": "synthetic prompt only",
+    "code": 0,
+    "stdout": "{\"line\":\"поздоровайся\",\"emotion\":\"kind\",\"action\":\"nod\"}\n{\"line\":\"ответ\",\"emotion\":\"kind\",\"action\":\"nod\"}\n{\"line\":\"поздоровайся\",\"emotion\":\"kind\",\"action\":\"nod\"}\n",
+    "stderr": "phase=5 code=1 warm=0 load_ms=447 context_ms=16 prefill_ms=2069 generate_ms=1601 tokens=18\nphase=5 code=1 warm=1 load_ms=0 context_ms=13 prefill_ms=1255 generate_ms=698 tokens=13\nphase=5 code=1 warm=1 load_ms=0 context_ms=12 prefill_ms=1360 generate_ms=1558 tokens=18\n",
+    "seconds": 9.163,
+    "valid_json": [
+      true,
+      true,
+      true
+    ],
+    "phase_metrics": [
+      {
+        "phase": 5,
+        "code": 1,
+        "warm": 0,
+        "load_ms": 447,
+        "context_ms": 16,
+        "prefill_ms": 2069,
+        "generate_ms": 1601,
+        "tokens": 18
+      },
+      {
+        "phase": 5,
+        "code": 1,
+        "warm": 1,
+        "load_ms": 0,
+        "context_ms": 13,
+        "prefill_ms": 1255,
+        "generate_ms": 698,
+        "tokens": 13
+      },
+      {
+        "phase": 5,
+        "code": 1,
+        "warm": 1,
+        "load_ms": 0,
+        "context_ms": 12,
+        "prefill_ms": 1360,
+        "generate_ms": 1558,
+        "tokens": 18
+      }
+    ]
+  },
+  {
+    "id": "cancel-cold-then-retry",
+    "args_kind": "synthetic prompt only",
+    "code": 0,
+    "stdout": "\n{\"line\":\"поздоровайся\",\"emotion\":\"kind\",\"action\":\"nod\"}\n",
+    "stderr": "phase=1 code=2 warm=0 load_ms=454 context_ms=0 prefill_ms=0 generate_ms=0 tokens=0\nphase=5 code=1 warm=0 load_ms=293 context_ms=18 prefill_ms=1538 generate_ms=961 tokens=18\n",
+    "seconds": 3.37,
+    "valid_json": [
+      true
+    ],
+    "phase_metrics": [
+      {
+        "phase": 1,
+        "code": 2,
+        "warm": 0,
+        "load_ms": 454,
+        "context_ms": 0,
+        "prefill_ms": 0,
+        "generate_ms": 0,
+        "tokens": 0
+      },
+      {
+        "phase": 5,
+        "code": 1,
+        "warm": 0,
+        "load_ms": 293,
+        "context_ms": 18,
+        "prefill_ms": 1538,
+        "generate_ms": 961,
+        "tokens": 18
+      }
+    ]
+  },
+  {
+    "id": "actual-engine-inherited-readonly-FD-path-denied",
+    "args_kind": "synthetic prompt only",
+    "code": 0,
+    "stdout": "{\"line\":\"поздоровайся\",\"emotion\":\"kind\",\"action\":\"nod\"}\n{\"line\":\"поздоровайся\",\"emotion\":\"kind\",\"action\":\"nod\"}\n",
+    "stderr": "phase=5 code=1 warm=0 load_ms=463 context_ms=14 prefill_ms=2364 generate_ms=1349 tokens=18\nphase=5 code=1 warm=1 load_ms=0 context_ms=16 prefill_ms=1269 generate_ms=1297 tokens=18\n",
+    "seconds": 6.901,
+    "valid_json": [
+      true,
+      true
+    ],
+    "phase_metrics": [
+      {
+        "phase": 5,
+        "code": 1,
+        "warm": 0,
+        "load_ms": 463,
+        "context_ms": 14,
+        "prefill_ms": 2364,
+        "generate_ms": 1349,
+        "tokens": 18
+      },
+      {
+        "phase": 5,
+        "code": 1,
+        "warm": 1,
+        "load_ms": 0,
+        "context_ms": 16,
+        "prefill_ms": 1269,
+        "generate_ms": 1297,
+        "tokens": 18
+      }
+    ]
+  },
+  {
+    "id": "reject-writable-inherited-FD",
+    "args_kind": "synthetic prompt only",
+    "code": 1,
+    "stdout": "\n",
+    "stderr": "phase=0 code=15 warm=0 load_ms=0 context_ms=0 prefill_ms=0 generate_ms=0 tokens=0\n",
+    "seconds": 0.005,
+    "valid_json": [],
+    "phase_metrics": [
+      {
+        "phase": 0,
+        "code": 15,
+        "warm": 0,
+        "load_ms": 0,
+        "context_ms": 0,
+        "prefill_ms": 0,
+        "generate_ms": 0,
+        "tokens": 0
+      }
+    ]
+  }
+]

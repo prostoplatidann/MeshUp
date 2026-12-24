@@ -1,0 +1,38 @@
+{
+  "uid": 1000,
+  "checks": [
+    {
+      "check": "ordinary readable file and authorized ordinary symlink unchanged",
+      "passed": true
+    },
+    {
+      "check": "DAC chmod000: path, symlink, /proc/self/fd cannot reopen (EACCES)",
+      "passed": true
+    },
+    {
+      "check": "inherited O_RDONLY regular fd dup CLOEXEC, seek reset, fdopen reads denied file, closes duplicate only",
+      "passed": true
+    },
+    {
+      "check": "reject O_RDWR, O_WRONLY, directory, both pipe ends, O_PATH and symlink O_PATH|NOFOLLOW descriptors",
+      "passed": true
+    },
+    {
+      "check": "reject all non-rb modes; bytes remain unchanged",
+      "passed": true
+    },
+    {
+      "check": "reject empty, negative, sign, leading zero, whitespace, path, extra chars, overflow, unowned and closed FD markers",
+      "passed": true
+    },
+    {
+      "check": "reserved malformed marker filenames/symlinks do not fall back to pathname",
+      "passed": true
+    },
+    {
+      "check": "normal path works after permission restored",
+      "passed": true
+    }
+  ],
+  "all_pass": true
+}

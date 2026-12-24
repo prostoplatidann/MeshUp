@@ -1,0 +1,2 @@
+# Immutable upstream patch includes unified-diff context whitespace; do not normalize.
+frog_verified_fd.patch -diff

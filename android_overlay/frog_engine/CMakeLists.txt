@@ -15,6 +15,9 @@ foreach(opt GGML_NATIVE GGML_BACKEND_DL GGML_OPENMP GGML_LLAMAFILE GGML_CPU_KLEI
  set(${opt} OFF CACHE BOOL "" FORCE)
 endforeach()
 add_subdirectory("${LLAMA_SOURCE}" "${CMAKE_CURRENT_BINARY_DIR}/llama-core" EXCLUDE_FROM_ALL)
+# Verified descriptor capability in the pinned backend; no reopen of a private inode path.
+target_compile_definitions(ggml-base PRIVATE MESHUP_VERIFIED_MODEL_FD)
+target_compile_definitions(llama PRIVATE MESHUP_VERIFIED_MODEL_FD)
 add_library(meshup_frog SHARED frog_engine.cpp)
 target_compile_features(meshup_frog PRIVATE cxx_std_17)
 target_link_libraries(meshup_frog PRIVATE llama log android)
